@@ -1,0 +1,259 @@
+"""TarelGo AIA — operations: dashboard, watch, journal, events, kill switch,
+cleanup/trash, settings (TOTP, backups), order box for the master AIA."""
+import json
+
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
+
+from .. import config, db, security
+from ..engine import cleanup, providers, runner, scheduler
+from .app import PANEL, audit, form_of, render
+
+router = APIRouter()
+
+
+@router.get("/dashboard")
+def dashboard(request: Request):
+    counts = {
+        "aia": db.one("SELECT COUNT(*) c FROM agents WHERE breed='aia'")["c"],
+        "aiki": db.one("SELECT COUNT(*) c FROM agents WHERE breed='aiki' AND status='active'")["c"],
+        "neuro": db.one("SELECT COUNT(*) c FROM agents WHERE breed='neuro' AND status='active'")["c"],
+    }
+    runs24 = db.q(
+        "SELECT status, COUNT(*) c FROM runs WHERE mode='run' AND started_at >= datetime('now','localtime','-1 day') GROUP BY status")
+    ok24 = sum(r["c"] for r in runs24 if r["status"] == "ok")
+    fail24 = sum(r["c"] for r in runs24 if r["status"] == "fail")
+    tokens7 = db.one(
+        "SELECT COALESCE(SUM(tokens),0) t FROM runs WHERE started_at >= datetime('now','localtime','-7 day')")["t"]
+    recent = db.q(
+        "SELECT r.*, a.name AS agent_name FROM runs r JOIN agents a ON a.id=r.agent_id "
+        "WHERE r.mode='run' ORDER BY r.id DESC LIMIT 8")
+    orders = db.q("SELECT * FROM orders ORDER BY id DESC LIMIT 8")
+    return render(request, "dashboard.html", {
+        "counts": counts, "ok24": ok24, "fail24": fail24, "tokens7": tokens7,
+        "recent": recent, "orders": orders, "kill_state": db.kv_get("kill_switch") == "1",
+    })
+
+
+@router.post("/killswitch")
+async def killswitch(request: Request):
+    form = await form_of(request)
+    current = db.kv_get("kill_switch") == "1"
+    new_state = not current
+    db.kv_set("kill_switch", "1" if new_state else "0")
+    db.event("warn" if new_state else "info", "kill-switch",
+             "KILL SWITCH ENGAGED — the whole herd stops" if new_state else "Kill switch released — herd may run again")
+    audit(request, "kill-switch", "ON" if new_state else "OFF")
+    return RedirectResponse(request.headers.get("referer") or PANEL + "/dashboard", status_code=302)
+
+
+@router.post("/orders/add")
+async def order_add(request: Request):
+    form = await form_of(request)
+    text = (form.get("text") or "").strip()
+    if text:
+        db.ex("INSERT INTO orders(text) VALUES(?)", [text[:2000]])
+        audit(request, "order.add", text[:120])
+    return RedirectResponse(PANEL + "/dashboard?msg=Order+recorded", status_code=302)
+
+
+@router.post("/orders/{oid}/draft")
+async def order_draft(request: Request, oid: int):
+    o = db.one("SELECT * FROM orders WHERE id=?", [oid])
+    if not o:
+        return RedirectResponse(PANEL + "/dashboard", status_code=302)
+    text, trace, tokens = providers.ask(
+        f"Decompose this order into concrete AIKI tasks as a short numbered list. Order:\n{o['text']}",
+        system="You are AIA, the chief herder of the TarelGo ecosystem. "
+               "You turn the Architect's orders into concrete, short task lists for worker AIKI agents. "
+               "Answer with a numbered list only, no preamble.")
+    db.ex("UPDATE orders SET suggestion=?, status='drafted' WHERE id=?",
+          [(text or "providers failed: " + json.dumps(trace)[:300]), oid])
+    audit(request, "order.draft", f"#{oid}")
+    return RedirectResponse(PANEL + "/dashboard?msg=Draft+ready", status_code=302)
+
+
+@router.post("/orders/{oid}/done")
+async def order_done(request: Request, oid: int):
+    db.ex("UPDATE orders SET status='done' WHERE id=?", [oid])
+    audit(request, "order.done", f"#{oid}")
+    return RedirectResponse(PANEL + "/dashboard", status_code=302)
+
+
+@router.get("/watch")
+def watch(request: Request):
+    rows = scheduler.snapshot()
+    return render(request, "watch.html", {"rows": rows})
+
+
+@router.get("/journal")
+def journal(request: Request):
+    agent_f = request.query_params.get("agent", "")
+    status_f = request.query_params.get("status", "")
+    mode_f = request.query_params.get("mode", "")
+    sql = "SELECT r.*, a.name AS agent_name, t.name AS task_name FROM runs r " \
+          "JOIN agents a ON a.id=r.agent_id LEFT JOIN tasks t ON t.id=r.task_id WHERE 1=1"
+    args: list = []
+    if agent_f.isdigit():
+        sql += " AND r.agent_id=?"
+        args.append(int(agent_f))
+    if status_f in ("ok", "fail"):
+        sql += " AND r.status=?"
+        args.append(status_f)
+    if mode_f in ("run", "dry"):
+        sql += " AND r.mode=?"
+        args.append(mode_f)
+    sql += " ORDER BY r.id DESC LIMIT 100"
+    rows = db.q(sql, args)
+    agents = db.q("SELECT id,name FROM agents ORDER BY name")
+    return render(request, "journal.html", {
+        "rows": rows, "agents": agents, "agent_f": agent_f,
+        "status_f": status_f, "mode_f": mode_f,
+    })
+
+
+@router.get("/runs/{run_id}")
+def run_detail(request: Request, run_id: int):
+    r = db.one(
+        "SELECT r.*, a.name AS agent_name, t.name AS task_name FROM runs r "
+        "JOIN agents a ON a.id=r.agent_id LEFT JOIN tasks t ON t.id=r.task_id WHERE r.id=?",
+        [run_id])
+    if not r:
+        return RedirectResponse(PANEL + "/journal?err=Run+not+found", status_code=302)
+    return render(request, "run_detail.html", {"r": r})
+
+
+@router.get("/events")
+def events_page(request: Request):
+    rows = db.q("SELECT * FROM events ORDER BY id DESC LIMIT 100")
+    return render(request, "events.html", {"rows": rows})
+
+
+@router.post("/events/read")
+async def events_read(request: Request):
+    db.ex("UPDATE events SET read=1 WHERE read=0")
+    audit(request, "events.read-all")
+    return RedirectResponse(PANEL + "/events", status_code=302)
+
+
+# ------------------------------------------------------------------ cleanup
+@router.get("/cleanup")
+def cleanup_page(request: Request):
+    trash_rows = db.q("SELECT * FROM trash ORDER BY id DESC LIMIT 50")
+    return render(request, "cleanup.html", {"trash_rows": trash_rows,
+                                            "entities": sorted(cleanup.ENTITY_TABLES)})
+
+
+@router.post("/cleanup/preview")
+async def cleanup_preview(request: Request):
+    form = await form_of(request)
+    entity = form.get("entity", "")
+    filters = {
+        "breed": form.get("breed", ""), "status": form.get("status", ""),
+        "older_than": form.get("older_than", ""), "silent_hours": form.get("silent_hours", "24"),
+        "runaways": form.get("runaways"),
+    }
+    count = cleanup.preview(entity, filters)
+    return render(request, "cleanup.html", {
+        "trash_rows": db.q("SELECT * FROM trash ORDER BY id DESC LIMIT 50"),
+        "entities": sorted(cleanup.ENTITY_TABLES),
+        "preview_entity": entity, "preview_count": count, "preview_filters": filters,
+    })
+
+
+@router.post("/cleanup/execute")
+async def cleanup_execute(request: Request):
+    form = await form_of(request)
+    entity = form.get("entity", "")
+    confirm = (form.get("confirm", "") or "").strip()
+    mode = form.get("mode", "soft")
+    if entity not in cleanup.ENTITY_TABLES:
+        return RedirectResponse(PANEL + "/cleanup?err=Unknown+entity", status_code=302)
+    if mode == "hard" and confirm != "DELETE":
+        return RedirectResponse(PANEL + "/cleanup?err=Hard+delete+requires+typing+DELETE", status_code=302)
+    filters = {
+        "breed": form.get("breed", ""), "status": form.get("status", ""),
+        "older_than": form.get("older_than", ""), "silent_hours": form.get("silent_hours", "24"),
+        "runaways": form.get("runaways"),
+    }
+    if mode == "hard":
+        count = cleanup.hard_delete(entity, filters, runaways=bool(form.get("runaways")))
+        audit(request, "cleanup.hard", f"{entity} x{count} {filters}")
+        db.event("warn", "cleanup", f"Hard cleanup: {entity} x{count} (backup taken first)")
+        msg = f"Hard-deleted {count} row(s) from {entity} — backup saved first"
+    else:
+        # soft path: move matching agent rows to trash
+        count = 0
+        if entity in cleanup.SOFT_ENTITIES:
+            rows = db.q(f"SELECT id FROM {cleanup.ENTITY_TABLES[entity]}")
+            for r in rows:
+                if cleanup.soft_delete(entity, r["id"]):
+                    count += 1
+        else:
+            count = cleanup.hard_delete(entity, filters)
+        audit(request, "cleanup.soft", f"{entity} x{count}")
+        db.event("info", "cleanup", f"Cleanup: {entity} x{count} moved to trash")
+        msg = f"Moved {count} row(s) of {entity} to trash"
+    return RedirectResponse(PANEL + f"/cleanup?msg={msg.replace(' ', '+')}", status_code=302)
+
+
+@router.post("/trash/{tid}/restore")
+async def trash_restore(request: Request, tid: int):
+    cleanup.restore(tid)
+    audit(request, "trash.restore", f"#{tid}")
+    return RedirectResponse(PANEL + "/cleanup?msg=Restored", status_code=302)
+
+
+@router.post("/trash/{tid}/purge")
+async def trash_purge_item(request: Request, tid: int):
+    cleanup.purge_trash_item(tid)
+    audit(request, "trash.purge-item", f"#{tid}")
+    return RedirectResponse(PANEL + "/cleanup?msg=Purged", status_code=302)
+
+
+@router.post("/trash/purge-all")
+async def trash_purge_all(request: Request):
+    n = cleanup.purge_trash_all()
+    audit(request, "trash.purge-all", f"x{n}")
+    db.event("warn", "cleanup", f"Trash purged: {n} item(s) deleted forever")
+    return RedirectResponse(PANEL + f"/cleanup?msg=Trash+purged+({n})", status_code=302)
+
+
+# ------------------------------------------------------------------ settings
+@router.get("/settings")
+def settings_page(request: Request):
+    backups = sorted(config.BACKUP_DIR.glob("backup-*.db"), reverse=True)
+    return render(request, "settings.html", {
+        "totp_enabled": security.totp_enabled(),
+        "totp_secret": security.totp_secret() if not security.totp_enabled() else "",
+        "totp_uri": security.totp_uri(security.totp_secret()) if not security.totp_enabled() else "",
+        "qr": security.totp_qr_datauri(security.totp_secret()) if not security.totp_enabled() else "",
+        "backups": [b.name for b in backups[:10]],
+        "admin_path": config.ADMIN_PATH,
+        "retention_days": config.RUNS_RETENTION_DAYS,
+        "trash_days": config.TRASH_DAYS,
+        "families_stamp": config.NEURO_FAMILIES_STAMP,
+        "provider_order": ", ".join(providers.available_providers()) or "none configured",
+        "https": config.HTTPS_ONLY,
+        "allowlist": ", ".join(config.IP_ALLOWLIST) or "off",
+    })
+
+
+@router.post("/settings/totp/confirm")
+async def totp_confirm_route(request: Request):
+    form = await form_of(request)
+    code = form.get("code", "")
+    secret = security.totp_secret()
+    if security.totp_ok(secret, code):
+        security.totp_confirm(secret)
+        audit(request, "totp.enable")
+        db.event("info", "security", "TOTP 2FA confirmed and enabled")
+        return RedirectResponse(PANEL + "/settings?msg=TOTP+enabled", status_code=302)
+    return RedirectResponse(PANEL + "/settings?err=Wrong+code+-+try+again", status_code=302)
+
+
+@router.post("/settings/backup")
+async def backup_now(request: Request):
+    path = scheduler.backup("manual")
+    audit(request, "backup.manual", path)
+    return RedirectResponse(PANEL + f"/settings?msg=Backup+saved+{path.split('/')[-1]}", status_code=302)

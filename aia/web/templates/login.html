@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Login — TarelGo AIA{% endblock %}
+{% block body %}
+<div class="authwrap">
+  <div class="card auth">
+    <div class="brand-name grad-text big">TarelGo AIA</div>
+    <p class="muted">Autonomous Intelligence Agents — admin panel</p>
+    {% if blocked_until %}
+      <div class="flash err">Too many failed attempts. Blocked until {{ blocked_until.strftime('%H:%M') }}.</div>
+    {% endif %}
+    <form method="post" action="{{ panel }}/login">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <label>Passphrase</label>
+      <input type="password" name="passphrase" required autofocus autocomplete="current-password">
+      <label>TOTP code</label>
+      <input type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code">
+      <button class="btn go w100">Enter the panel</button>
+    </form>
+    <p class="muted small">Hidden path protection · argon2id · TOTP 2FA · HMAC sessions</p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% set nav = 'watch' %}
+{% block crumbs %}watch{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>Watch — the herd's day plan</h2>
+  <p class="muted small">Live state of every AIKI binding: window, deterministic jitter, runs today, last result. Red = the window closed with zero runs.</p>
+  <table>
+    <thead><tr><th>AIKI</th><th>Connect</th><th>Window</th><th>Start+jitter</th><th>Runs today</th><th>Last run</th><th>State</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a href="{{ panel }}/agents/{{ r.binding.agent_id }}">{{ r.agent_name }}</a>
+            <span class="badge {{ 'green' if r.agent_status=='active' else ('red' if r.agent_status=='quarantine' else 'grey') }}">{{ r.agent_status }}</span></td>
+        <td>{{ r.endpoint_label }}</td>
+        <td class="mono">{{ r.binding.window_start }}–{{ r.binding.window_end }}</td>
+        <td class="mono">{{ r.effective_start or '—' }} <span class="muted">(+{{ r.jitter_min }}m)</span></td>
+        <td class="mono">{{ r.runs_today }}</td>
+        <td class="mono small">
+          {% if r.last_run %}
+            <span class="badge {{ 'green' if r.last_run.status=='ok' else 'red' }}">{{ r.last_run.status }}</span>
+            {{ r.last_run.started_at }}
+          {% else %}never{% endif %}
+        </td>
+        <td>
+          {% if not r.weekday_ok %}<span class="badge grey">rest day</span>
+          {% elif r.in_window and r.runs_today == 0 %}<span class="badge blue">due now</span>
+          {% elif r.in_window %}<span class="badge green">done today</span>
+          {% elif r.window_passed and r.runs_today == 0 %}<span class="badge red">missed</span>
+          {% else %}<span class="badge grey">waiting</span>{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">No AIKI bindings yet — bind a connect to an AIKI in the Registry.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

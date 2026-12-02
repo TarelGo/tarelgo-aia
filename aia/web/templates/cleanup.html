@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% set nav = 'cleanup' %}
+{% block crumbs %}cleanup{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>Cleanup — sweep the range</h2>
+  <p class="muted small">Three modes: single rows via Delete buttons anywhere, a whole flock by filter (e.g. runaways), or everything of a kind. Soft mode keeps rows in the trash for {{ trash_days }} days; hard mode requires typing DELETE and always takes a SQLite backup first. The audit log is never auto-deleted.</p>
+
+  <form method="post" action="{{ panel }}/cleanup/preview" class="row-form wrap">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <select name="entity">
+      {% for e in entities %}<option value="{{ e }}" {{ 'selected' if preview_entity==e }}>{{ e }}</option>{% endfor %}
+    </select>
+    <select name="breed"><option value="">any breed</option>
+      {% for key, label in breeds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+    <select name="status"><option value="">any status</option>
+      {% for s in ['active','paused','quarantine','archived'] %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
+    <input name="older_than" type="number" min="0" placeholder="older than, days" class="w90">
+    <label class="chk"><input type="checkbox" name="runaways" value="1"> runaways only (3+ fails in a row or silent &gt; hours)</label>
+    <input name="silent_hours" type="number" min="1" value="24" class="w90">
+    <button class="btn ghost">Preview count</button>
+  </form>
+
+  {% if preview_entity is defined and preview_entity %}
+    <div class="flash ok">Would delete: <b class="mono">{{ preview_count }}</b> row(s) from <span class="mono">{{ preview_entity }}</span>
+      {% if preview_filters.runaways %}(runaways filter){% endif %}</div>
+    <form method="post" action="{{ panel }}/cleanup/execute" class="row-form wrap">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <input type="hidden" name="entity" value="{{ preview_entity }}">
+      <input type="hidden" name="breed" value="{{ preview_filters.breed }}">
+      <input type="hidden" name="status" value="{{ preview_filters.status }}">
+      <input type="hidden" name="older_than" value="{{ preview_filters.older_than }}">
+      <input type="hidden" name="silent_hours" value="{{ preview_filters.silent_hours }}">
+      {% if preview_filters.runaways %}<input type="hidden" name="runaways" value="1">{% endif %}
+      <select name="mode"><option value="soft">soft — to trash</option><option value="hard">hard — forever</option></select>
+      <input name="confirm" placeholder="type DELETE for hard mode">
+      <button class="btn danger">Execute</button>
+    </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Trash <span class="muted small">({{ trash_days }} days to restore)</span></h2>
+  <table>
+    <thead><tr><th>When</th><th>Entity</th><th>Id</th><th>Preview</th><th></th></tr></thead>
+    <tbody>
+    {% for t in trash_rows %}
+      <tr>
+        <td class="mono small">{{ t.ts }}</td>
+        <td><span class="badge grey">{{ t.entity }}</span></td>
+        <td class="mono">{{ t.entity_id }}</td>
+        <td class="mono small">{{ t.payload[:80] }}</td>
+        <td class="row-actions">
+          <form method="post" action="{{ panel }}/trash/{{ t.id }}/restore"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn go tiny">Restore</button></form>
+          <form method="post" action="{{ panel }}/trash/{{ t.id }}/purge" onsubmit="return confirm('Delete forever?')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Purge</button></form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">Trash is empty.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="{{ panel }}/trash/purge-all" onsubmit="return confirm('Purge the ENTIRE trash forever?')">
+    <input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger">Purge all</button>
+  </form>
+</div>
+{% endblock %}

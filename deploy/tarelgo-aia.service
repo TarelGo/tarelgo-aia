@@ -1,0 +1,33 @@
+# TarelGo AIA — systemd unit (no Docker needed)
+# Install:
+#   sudo cp deploy/tarelgo-aia.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now tarelgo-aia
+# Edit User, WorkingDirectory and EnvironmentFile paths for your server.
+
+[Unit]
+Description=TarelGo AIA — Autonomous Intelligence Agents orchestrator
+After=network.target
+
+[Service]
+Type=simple
+# Adjust to the user that owns the project directory:
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/tarelgo-aia
+EnvironmentFile=/opt/tarelgo-aia/.env
+ExecStart=/opt/tarelgo-aia/.venv/bin/uvicorn aia.web.app:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=always
+RestartSec=5
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/tarelgo-aia/data
+
+# Low-RAM profile: the whole stack stays under ~200 MB
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

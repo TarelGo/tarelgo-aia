@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% set nav = 'registry' %}
+{% block crumbs %}registry / {{ 'edit' if a else 'new' }}{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>{{ 'Edit agent' if a else 'New agent' }}</h2>
+  <form method="post" action="{{ panel }}/agents/save">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    {% if a %}<input type="hidden" name="id" value="{{ a.id }}">{% endif %}
+    <div class="grid2">
+      <div>
+        <label>Name</label>
+        <input name="name" required value="{{ a.name if a else '' }}">
+        <label>Breed</label>
+        <select name="breed" {{ 'disabled' if a }}>
+          {% for key, label in breeds.items() %}
+          <option value="{{ key }}" {{ 'selected' if a and a.breed==key }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        {% if a %}<input type="hidden" name="breed" value="{{ a.breed }}">{% endif %}
+        <label>Status</label>
+        <select name="status">
+          {% for s in ['active','paused','quarantine','archived'] %}
+          <option value="{{ s }}" {{ 'selected' if a and a.status==s }}>{{ s }}</option>
+          {% endfor %}
+        </select>
+        <label>Category</label>
+        <input name="category" value="{{ a.category if a else '' }}" placeholder="e.g. social, monitoring, content">
+        <label>Tags (comma-separated)</label>
+        <input name="tags" value="{{ a.tags if a else '' }}" placeholder="demo,scout">
+        <label>Daily limit (runs/day)</label>
+        <input name="daily_limit" type="number" min="1" value="{{ a.daily_limit if a else 1 }}">
+      </div>
+      <div>
+        <label>Persona / role prompt</label>
+        <textarea name="persona" rows="7" placeholder="Who this agent is, how it behaves, its limits">{{ a.persona if a else '' }}</textarea>
+        {% if not a or a.breed == 'neuro' %}
+        <label>World AI family (NEURO categorization)</label>
+        <select name="family">
+          {% for f in families %}
+          <option value="{{ f }}" {{ 'selected' if a and a.family==f }}>{{ f }}</option>
+          {% endfor %}
+        </select>
+        <p class="muted small">{{ families_stamp }}</p>
+        {% endif %}
+        <label>Provider (NEURO)</label>
+        <select name="provider">
+          <option value=""></option>
+          {% for p in ['gemini','groq','openrouter'] %}
+          <option value="{{ p }}" {{ 'selected' if a and a.provider==p }}>{{ p }}</option>
+          {% endfor %}
+        </select>
+        <label>Model override</label>
+        <input name="model" value="{{ a.model if a else '' }}" class="mono">
+        <label>Notes</label>
+        <input name="notes" value="{{ a.notes if a else '' }}">
+      </div>
+    </div>
+    <button class="btn go">Save</button>
+    <a class="btn ghost" href="{{ panel }}/registry">Cancel</a>
+  </form>
+</div>
+{% endblock %}

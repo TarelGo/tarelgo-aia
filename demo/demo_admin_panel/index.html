@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Dashboard · TarelGo AIA demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="layout demo">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-name grad-text">TarelGo <span>AIA</span></div>
+      <div class="brand-sub mono">v0.2.0 · <span class="demo-pill">DEMO</span></div>
+    </div>
+    <nav>
+<a href="../demo_admin_panel/" class="on">Dashboard</a>
+<a href="../demo_aiki/" class="">Registry</a>
+<a href="../demo_connects/" class="">Connects</a>
+<a href="../demo_tasks/" class="">Templates</a>
+<a href="../demo_watch/" class="">Watch</a>
+<a href="../demo_runs/" class="">Journal</a>
+<a href="../demo_events/" class="">Events <span class="bell mono">2</span></a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Chat NEURO</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Cleanup</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Settings</a>
+    </nav>
+    <form class="logout">
+      <button class="btn ghost w100" disabled title="Disabled in the static demo">Log out</button>
+    </form>
+  </aside>
+  <main>
+    <div class="topbar">
+      <div class="crumbs mono">dashboard</div>
+      <button class="btn danger" disabled title="Disabled in the static demo">STOP ALL</button>
+    </div>
+    <div class="demo-banner"><b>Static demo</b> &mdash; sample data, every action disabled. The real panel ships in the repo and lives on a secret URL. <a href="https://tarelgo.com">tarelgo.com</a></div>
+    
+<div class="grid4">
+  <div class="card stat"><div class="k mono">2</div><div class="l">AIKI active</div></div>
+  <div class="card stat"><div class="k mono">3</div><div class="l">NEURO active</div></div>
+  <div class="card stat"><div class="k mono">3<span class="muted">/1</span></div><div class="l">runs 24h ok/fail</div></div>
+  <div class="card stat"><div class="k mono">1 538</div><div class="l">tokens 7d</div></div>
+</div>
+
+<div class="card">
+  <h2>Order to AIA</h2>
+  <p class="muted small">Give the master AIA an order. It can draft a task list with a NEURO, or you wire tasks by hand in the Registry.</p>
+  <div class="row-form">
+    <textarea rows="2" disabled>Walk every AIKI tomorrow morning, one action each, monitoring first</textarea>
+    <button class="btn go" disabled title="Disabled in the static demo">Record order</button>
+  </div>
+  <table>
+    <thead><tr><th>#</th><th>Order</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="mono">12</td>
+        <td>Walk every AIKI tomorrow morning, one action each, monitoring first
+            <details><summary class="mono small">draft</summary>
+<pre class="mono small">1. Aiki-Alpha  — 08:00+30m — visit_read + one XOR action (http_call / notify)
+2. Aiki-Bravo  — 19:00+20m — visit_read + notify (monitor_first = 1)
+3. Aiki-Gamma  — skip: quarantine (3 fails in a row)</pre></details></td>
+        <td><span class="badge amber">drafted</span></td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Draft with NEURO</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Done</button></td>
+      </tr>
+      <tr>
+        <td class="mono">11</td>
+        <td>Set up a connect for the Digest Webhook</td>
+        <td><span class="badge grey">done</span></td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Draft with NEURO</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Done</button></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Recent runs</h2>
+  <table>
+    <thead><tr><th>When</th><th>Agent</th><th>Status</th><th>Duration</th><th></th></tr></thead>
+    <tbody>
+      <tr><td class="mono">2026-12-02 08:31:07</td><td>Aiki-Alpha</td><td><span class="badge green">ok</span></td><td class="mono">12 ms</td><td><span class="mono small muted">trace</span></td></tr>
+      <tr><td class="mono">2026-12-02 08:29:44</td><td>Aiki-Alpha</td><td><span class="badge blue">dry</span></td><td class="mono">8 ms</td><td><span class="mono small muted">trace</span></td></tr>
+      <tr><td class="mono">2026-12-01 19:20:11</td><td>Aiki-Bravo</td><td><span class="badge green">ok</span></td><td class="mono">640 ms</td><td><span class="mono small muted">trace</span></td></tr>
+      <tr><td class="mono">2026-12-01 09:07:32</td><td>Aiki-Gamma</td><td><span class="badge red">fail</span></td><td class="mono">210 ms</td><td><span class="mono small muted">trace</span></td></tr>
+      <tr><td class="mono">2026-12-01 08:33:05</td><td>Aiki-Delta</td><td><span class="badge green">ok</span></td><td class="mono">1 240 ms</td><td><span class="mono small muted">trace</span></td></tr>
+    </tbody>
+  </table>
+</div>
+
+    <footer class="footer">
+      <span>Powered by <a href="https://tarelgo.com" target="_blank" rel="noopener">TarelGo</a></span>
+      <span class="mono">tarelgo.com · v0.2.0</span>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% set nav = 'registry' %}
+{% block crumbs %}registry{% endblock %}
+{% block body %}
+<div class="card">
+  <div class="filters">
+    <form method="get" class="row-form">
+      <input type="text" name="q" value="{{ q }}" placeholder="Search name, tag, category, persona">
+      <select name="breed">
+        <option value="">All breeds</option>
+        {% for key, label in breeds.items() %}
+        <option value="{{ key }}" {{ 'selected' if breed==key }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <select name="status">
+        <option value="">All statuses</option>
+        {% for s in ['active','paused','quarantine','archived'] %}
+        <option value="{{ s }}" {{ 'selected' if status_f==s }}>{{ s }}</option>
+        {% endfor %}
+      </select>
+      <select name="sort">
+        <option value="name" {{ 'selected' if sort=='name' }}>Sort: name</option>
+        <option value="created" {{ 'selected' if sort=='created' }}>Sort: newest</option>
+        <option value="activity" {{ 'selected' if sort=='activity' }}>Sort: last seen</option>
+        <option value="status" {{ 'selected' if sort=='status' }}>Sort: status</option>
+      </select>
+      <button class="btn ghost">Filter</button>
+    </form>
+    <div class="grow"></div>
+    <a class="btn go" href="{{ panel }}/agents/new">+ Agent</a>
+    <details class="import">
+      <summary class="btn ghost">Import YAML</summary>
+      <form method="post" action="{{ panel }}/agents/import">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <textarea name="yaml" rows="8" class="mono" placeholder="agent: {name: ..., breed: aiki, ...}"></textarea>
+        <button class="btn go">Import</button>
+      </form>
+    </details>
+  </div>
+
+  <table>
+    <thead><tr><th>Name</th><th>Breed</th><th>Status</th><th>Family/Category</th><th>Runs ok/fail</th><th>Last seen</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a href="{{ panel }}/agents/{{ r.id }}"><b>{{ r.name }}</b></a>
+            <div class="muted small">{{ r.tags }}</div></td>
+        <td><span class="badge {{ 'blue' if r.breed=='aia' else ('green' if r.breed=='aiki' else 'cyan') }}">{{ breeds[r.breed] }}</span></td>
+        <td><span class="badge {{ 'green' if r.status=='active' else ('amber' if r.status=='paused' else ('red' if r.status=='quarantine' else 'grey')) }}">{{ r.status }}</span></td>
+        <td class="small">{{ r.family or r.category or '—' }}</td>
+        <td class="mono">{{ stats[r.id].ok }}/{{ stats[r.id].fail }}</td>
+        <td class="mono small">{{ r.last_seen or 'never' }}</td>
+        <td class="row-actions">
+          <form method="post" action="{{ panel }}/agents/{{ r.id }}/clone"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Clone</button></form>
+          <a class="btn ghost tiny" href="{{ panel }}/agents/{{ r.id }}/export">YAML</a>
+          <form method="post" action="{{ panel }}/agents/{{ r.id }}/delete" onsubmit="return confirm('Move {{ r.name }} to trash?')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Delete</button></form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">Nobody here yet — create the first agent or import a YAML block.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Setup — TarelGo AIA{% endblock %}
+{% block body %}
+<div class="authwrap">
+  <div class="card auth wide">
+    <div class="brand-name grad-text big">First-run setup</div>
+    <p class="muted">Create the admin passphrase and enroll TOTP 2FA. This runs once.</p>
+    {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+    <ol class="setup-steps">
+      <li>
+        <label>Admin passphrase (16+ characters)</label>
+        <input type="password" name="p1" id="p1" autocomplete="new-password">
+        <label>Repeat passphrase</label>
+        <input type="password" name="p2" id="p2" autocomplete="new-password">
+      </li>
+      <li>
+        <label>Scan this QR with your authenticator (Aegis, Google Authenticator, ...)</label>
+        <img src="{{ qr }}" alt="TOTP QR" class="qr" width="180">
+        <p class="mono small wrap">{{ totp_uri }}</p>
+        <p class="mono small">Secret: <span class="copyable" data-copy="{{ totp_secret }}">{{ totp_secret }}</span>
+          <button class="btn ghost tiny" onclick="copyText('{{ totp_secret }}')">copy</button></p>
+      </li>
+      <li>
+        <label>Enter the 6-digit code to confirm</label>
+        <input type="text" id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6">
+      </li>
+    </ol>
+    <button class="btn go w100" onclick="submitSetup('{{ panel }}')">Create admin + enable 2FA</button>
+    <form id="setupForm" method="post" action="{{ panel }}/setup" class="hidden">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <input type="hidden" name="passphrase">
+      <input type="hidden" name="passphrase2">
+      <input type="hidden" name="code">
+    </form>
+  </div>
+</div>
+{% endblock %}

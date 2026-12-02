@@ -1,0 +1,100 @@
+"""TarelGo AIA — central configuration. Reads .env, provides constants."""
+import os
+import pathlib
+import secrets
+
+from dotenv import load_dotenv
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+load_dotenv()  # also pick up CWD .env if different
+
+
+def env(key: str, default: str = "") -> str:
+    return os.getenv(key, default).strip()
+
+
+VERSION = "0.2.0"
+ECOSYSTEM_URL = "https://tarelgo.com"
+ECOSYSTEM_NAME = "TarelGo"
+
+# --- Server ---
+HOST = env("AIA_HOST", "127.0.0.1")
+PORT = int(env("AIA_PORT", "8000"))
+TIMEZONE = env("AIA_TIMEZONE", "UTC")
+
+# --- Data locations ---
+DATA_DIR = pathlib.Path(env("AIA_DATA_DIR", str(ROOT / "data"))).resolve()
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = DATA_DIR / "aia.db"
+MASTER_KEY_FILE = DATA_DIR / "master.key"
+BACKUP_DIR = DATA_DIR / "backups"
+BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+
+# --- Hidden admin panel ---
+ADMIN_PATH = env("AIA_ADMIN_PATH", "").strip("/")
+if not ADMIN_PATH:
+    # No secret path configured: generate a random one for this run and warn.
+    ADMIN_PATH = "panel-" + secrets.token_urlsafe(8)
+    _WARN_NO_ADMIN_PATH = True
+else:
+    _WARN_NO_ADMIN_PATH = False
+
+SESSION_TTL_MIN = max(5, int(env("AIA_SESSION_TTL_MIN", "30")))
+HTTPS_ONLY = env("AIA_HTTPS_ONLY", "0") == "1"
+PUBLIC_URL = env("AIA_PUBLIC_URL", "")
+IP_ALLOWLIST = [x for x in env("AIA_IP_ALLOWLIST", "").split(",") if x]
+
+# --- LLM provider OR-chain ---
+PROVIDER_ORDER = [x for x in env("PROVIDER_ORDER", "gemini,groq,openrouter").split(",") if x]
+PROVIDERS = {
+    "gemini": {
+        "key": env("GEMINI_API_KEY"),
+        "model": env("GEMINI_MODEL", "gemini-2.5-flash"),
+        "base": env("GEMINI_BASE", "https://generativelanguage.googleapis.com"),
+    },
+    "groq": {
+        "key": env("GROQ_API_KEY"),
+        "model": env("GROQ_MODEL", "llama-3.3-70b-versatile"),
+        "base": env("GROQ_BASE", "https://api.groq.com"),
+    },
+    "openrouter": {
+        "key": env("OPENROUTER_API_KEY"),
+        "model": env("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
+        "base": env("OPENROUTER_BASE", "https://openrouter.ai"),
+    },
+}
+
+# --- Retention / maintenance ---
+RUNS_RETENTION_DAYS = max(1, int(env("AIA_RUNS_RETENTION_DAYS", "30")))
+TRASH_DAYS = max(1, int(env("AIA_TRASH_DAYS", "7")))
+DEMO_SEED = env("AIA_DEMO_SEED", "1") == "1"
+SCHEDULER_ON = env("AIA_SCHEDULER", "1") == "1"
+
+# --- NEURO family taxonomy (AI model families) ---
+# Categorization reference: top-10 world AI model families by public
+# leaderboards (Artificial Analysis Intelligence Index, BenchLM frontier
+# top-10, BenchLeader), verified on 2026-12-02. Edit freely as ratings move.
+NEURO_FAMILIES = [
+    "Anthropic",      # Claude Fable 5.2 — #1
+    "OpenAI",         # GPT-6.2 Astra — #2
+    "Google",         # Gemini 4 Neon/Carbon — #3
+    "Moonshot AI",    # Kimi K3.1 Pro
+    "Alibaba",        # Qwen4 Max
+    "xAI",            # Grok 4.7
+    "Tencent",        # Hunyuan Hy4
+    "DeepSeek",       # V4.1 Flash
+    "Zhipu",          # GLM-5.3
+    "Mistral AI",     # Mistral Large 4
+    "Other",
+]
+NEURO_FAMILIES_STAMP = "Top-10 world AI model families by rating, December 2026"
+
+# --- Action tree vocabulary ---
+TREE_OPS = ["THEN", "AND", "OR", "XOR", "IF", "NOT", "NOR", "NAND"]
+TREE_MAX_DEPTH = 3  # nesting levels of operator nodes (frozen in v0.2.0)
+
+BREEDS = {"aia": "AIA", "aiki": "AIKI", "neuro": "NEURO"}
+AGENT_STATUSES = ["active", "paused", "quarantine", "archived"]
+# Statuses that auto-quarantine an AIKI after repeated failures
+RUNAWAY_FAIL_STREAK = 3

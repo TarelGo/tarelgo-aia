@@ -1,0 +1,41 @@
+# TarelGo AIA — nginx reverse proxy example (HTTPS via certbot)
+#
+# sudo certbot --nginx -d aia.yourdomain.tld
+# Replace aia.yourdomain.tld with your domain. The panel path stays hidden
+# in the app (AIA_ADMIN_PATH); nginx adds a second layer of TLS.
+
+server {
+    listen 80;
+    server_name aia.yourdomain.tld;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name aia.yourdomain.tld;
+
+    # certbot manages these:
+    ssl_certificate     /etc/letsencrypt/live/aia.yourdomain.tld/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/aia.yourdomain.tld/privkey.pem;
+
+    add_header Strict-Transport-Security "max-age=63072000" always;
+    client_max_body_size 2m;
+
+    # --- Static demo pages (tarelgo.com/aia/) — optional -------------------
+    # Upload the repo's demo/ folder there; every subfolder carries its own
+    # index.html, so a plain directory index is enough.
+    #location /aia/ {
+    #    alias /var/www/tarelgo.com/aia/;
+    #    index index.html;
+    #    add_header X-Robots-Tag "noindex" always;
+    #}
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+}

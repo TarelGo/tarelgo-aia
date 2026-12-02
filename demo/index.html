@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>TarelGo AIA — live demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="hub">
+<main class="hubmain">
+  <div class="hubbrand">
+    <div class="brand-name big grad-text">TarelGo AIA</div>
+    <p class="tagline mono">AIA thinks. NEURO reason. AIKI act.</p>
+    <p class="hubsub">A featherweight orchestrator for a herd of AI agents — one master <b>AIA</b>,
+    worker <b>AIKI</b> grazing over whitelisted connects, and reasoning <b>NEURO</b> born in chat.
+    FastAPI + SQLite, no Docker, ~150 MB RAM. Below is a static walk-through of the admin panel
+    with sample data — every action is disabled.</p>
+  </div>
+  <div class="hubgrid">
+<a class="hub-card" href="demo_admin_panel/"><h3>Dashboard</h3><p>Herd stats, orders to AIA, recent runs, kill switch.</p><span class="mono small">open &rarr;</span></a>
+<a class="hub-card" href="demo_aiki/"><h3>Registry · AIKI</h3><p>The working herd: statuses, tags, quotas, bindings, YAML mass-setup.</p><span class="mono small">open &rarr;</span></a>
+<a class="hub-card" href="demo_neuro/"><h3>Registry · NEURO</h3><p>Chat-born reasoning agents, categorized by world AI family.</p><span class="mono small">open &rarr;</span></a>
+<a class="hub-card" href="demo_connects/"><h3>Connects</h3><p>Host, port, path, masked key, domain whitelist, daily quota.</p><span class="mono small">open &rarr;</span></a>
+<a class="hub-card" href="demo_tasks/"><h3>Templates & Tasks</h3><p>Action trees (THEN / OR / XOR / IF), dry-run before the real walk.</p><span class="mono small">open &rarr;</span></a>
+<a class="hub-card" href="demo_watch/"><h3>Watch</h3><p>The herd's live day plan: windows, jitter, missed grazing in red.</p><span class="mono small">open &rarr;</span></a>
+<a class="hub-card" href="demo_runs/"><h3>Journal</h3><p>Every run on record: tree trace, provider OR-chain, tokens.</p><span class="mono small">open &rarr;</span></a>
+<a class="hub-card" href="demo_events/"><h3>Events</h3><p>The bell: missed windows, fallbacks, quarantines, backups.</p><span class="mono small">open &rarr;</span></a>
+  </div>
+  <div class="hubnote">
+    <p><b>Repo:</b> <span class="mono">github.com/TarelGo/tarelgo-aia</span> (MIT) ·
+    <b>Ecosystem:</b> <a href="https://tarelgo.com">tarelgo.com</a> ·
+    <b>Health probe:</b> <span class="mono">/health</span></p>
+    <p class="small muted">The live panel is served under a hidden path (<span class="mono">AIA_ADMIN_PATH</span>)
+    protected by argon2id + TOTP + HMAC cookies. What you see here is a read-only snapshot.</p>
+  </div>
+  <footer class="footer">
+    <span>Powered by <a href="https://tarelgo.com" target="_blank" rel="noopener">TarelGo</a></span>
+    <span class="mono">tarelgo.com · v0.2.0</span>
+  </footer>
+</main>
+</body>
+</html>

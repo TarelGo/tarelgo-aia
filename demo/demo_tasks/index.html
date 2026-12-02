@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Templates & Tasks · TarelGo AIA demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="layout demo">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-name grad-text">TarelGo <span>AIA</span></div>
+      <div class="brand-sub mono">v0.2.0 · <span class="demo-pill">DEMO</span></div>
+    </div>
+    <nav>
+<a href="../demo_admin_panel/" class="">Dashboard</a>
+<a href="../demo_aiki/" class="">Registry</a>
+<a href="../demo_connects/" class="">Connects</a>
+<a href="../demo_tasks/" class="on">Templates</a>
+<a href="../demo_watch/" class="">Watch</a>
+<a href="../demo_runs/" class="">Journal</a>
+<a href="../demo_events/" class="">Events <span class="bell mono">2</span></a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Chat NEURO</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Cleanup</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Settings</a>
+    </nav>
+    <form class="logout">
+      <button class="btn ghost w100" disabled title="Disabled in the static demo">Log out</button>
+    </form>
+  </aside>
+  <main>
+    <div class="topbar">
+      <div class="crumbs mono">templates · tasks</div>
+      <button class="btn danger" disabled title="Disabled in the static demo">STOP ALL</button>
+    </div>
+    <div class="demo-banner"><b>Static demo</b> &mdash; sample data, every action disabled. The real panel ships in the repo and lives on a secret URL. <a href="https://tarelgo.com">tarelgo.com</a></div>
+    
+<div class="grid2">
+  <div class="card">
+    <div class="filters"><h2>Templates</h2><div class="grow"></div><button class="btn go" disabled title="Disabled in the static demo">+ Template</button></div>
+    <table>
+      <thead><tr><th>Name</th><th>Actions</th><th></th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>Visit + act</b><div class="muted small">Read a connect, then perform exactly one random action (XOR).</div></td>
+          <td class="mono small">THEN &rarr; XOR</td>
+          <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Edit</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Dry-run</button></td>
+        </tr>
+        <tr>
+          <td><b>Evening monitoring</b><div class="muted small">Read the perimeter, report to the Architect.</div></td>
+          <td class="mono small">THEN</td>
+          <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Edit</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Dry-run</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h2>Task tree — Visit + act</h2>
+    <p class="muted small">Nesting depth capped at 3. Dry-run evaluates the tree against current facts before anything real happens.</p>
+<pre class="block mono">{
+  "op": "THEN",
+  "items": [
+    {"act": "visit_read",
+      "params": {"url": "http://127.0.0.1:8000/health"}},
+    {"op": "XOR",
+      "items": [
+        {"act": "http_call",
+          "params": {"method": "GET",
+                      "url": "http://127.0.0.1:8000/health"}},
+        {"act": "notify_admin",
+          "params": {"message": "XOR fallback fired"}}
+      ]}
+  ]
+}</pre>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Tasks on the herd</h2>
+  <table>
+    <thead><tr><th>Task</th><th>AIKI</th><th>Binding</th><th>Priority</th><th>Status</th><th>Last run</th><th></th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>Morning visit</b></td><td>Aiki-Alpha</td><td>08:00–10:00 · Mon–Fri</td><td class="mono">0</td>
+        <td><span class="badge green">active</span></td><td class="mono small">2026-12-02 08:31</td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Run</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Dry-run</button></td>
+      </tr>
+      <tr>
+        <td><b>Evening monitoring</b></td><td>Aiki-Bravo</td><td>19:00–21:00 · every day</td><td class="mono">10</td>
+        <td><span class="badge green">active</span></td><td class="mono small">2026-12-01 19:20</td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Run</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Dry-run</button></td>
+      </tr>
+      <tr>
+        <td><b>Morning visit</b></td><td>Aiki-Gamma</td><td>09:00–09:40 · Mon–Fri</td><td class="mono">0</td>
+        <td><span class="badge red">quarantine</span></td><td class="mono small">2026-12-01 09:07</td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Run</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Dry-run</button></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+    <footer class="footer">
+      <span>Powered by <a href="https://tarelgo.com" target="_blank" rel="noopener">TarelGo</a></span>
+      <span class="mono">tarelgo.com · v0.2.0</span>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

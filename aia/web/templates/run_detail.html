@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% set nav = 'journal' %}
+{% block crumbs %}journal / run {{ r.id }}{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>Run #{{ r.id }} <span class="badge {{ 'green' if r.status=='ok' else 'red' }}">{{ r.status }}</span>
+    <span class="badge {{ 'blue' if r.mode=='dry' else 'grey' }}">{{ r.mode }}</span></h2>
+  <p class="muted small mono">{{ r.agent_name }} · {{ r.task_name or '—' }} · {{ r.started_at }} → {{ r.finished_at }} · {{ r.duration_ms }} ms · {{ r.tokens }} tokens</p>
+  {% if r.error %}<div class="flash err">{{ r.error }}</div>{% endif %}
+
+  <h3>Tree trace</h3>
+  <pre class="mono block">{{ r.trace | pretty_json }}</pre>
+
+  <h3>Actions executed</h3>
+  <pre class="mono block">{{ r.acts | pretty_json }}</pre>
+
+  <h3>Provider OR-chain trace</h3>
+  <pre class="mono block">{{ r.provider_trace | pretty_json }}</pre>
+
+  <a class="btn ghost" href="{{ panel }}/journal">Back to journal</a>
+</div>
+{% endblock %}

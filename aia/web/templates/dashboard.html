@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% set nav = 'dash' %}
+{% block crumbs %}dashboard{% endblock %}
+{% block body %}
+<div class="grid4">
+  <div class="card stat"><div class="k mono">{{ counts.aiki }}</div><div class="l">AIKI active</div></div>
+  <div class="card stat"><div class="k mono">{{ counts.neuro }}</div><div class="l">NEURO active</div></div>
+  <div class="card stat"><div class="k mono">{{ ok24 }}<span class="muted">/{{ fail24 }}</span></div><div class="l">runs 24h ok/fail</div></div>
+  <div class="card stat"><div class="k mono">{{ tokens7 }}</div><div class="l">tokens 7d</div></div>
+</div>
+
+<div class="card">
+  <h2>Order to AIA</h2>
+  <p class="muted small">Give the master AIA an order. It can draft a task list with a NEURO, or you wire tasks by hand in the Registry.</p>
+  <form method="post" action="{{ panel }}/orders/add" class="row-form">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <textarea name="text" rows="2" placeholder="e.g. Walk every AIKI tomorrow morning, one action each, monitoring first"></textarea>
+    <button class="btn go">Record order</button>
+  </form>
+  {% if orders %}
+  <table>
+    <thead><tr><th>#</th><th>Order</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for o in orders %}
+      <tr>
+        <td class="mono">{{ o.id }}</td>
+        <td>{{ o.text[:120] }}{% if o.suggestion %}<details><summary class="mono small">draft</summary><pre class="mono small">{{ o.suggestion }}</pre></details>{% endif %}</td>
+        <td><span class="badge {{ 'amber' if o.status=='drafted' else ('grey' if o.status=='done' else 'blue') }}">{{ o.status }}</span></td>
+        <td class="row-actions">
+          <form method="post" action="{{ panel }}/orders/{{ o.id }}/draft"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Draft with NEURO</button></form>
+          <form method="post" action="{{ panel }}/orders/{{ o.id }}/done"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Done</button></form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Recent runs</h2>
+  <table>
+    <thead><tr><th>When</th><th>Agent</th><th>Status</th><th>Duration</th><th></th></tr></thead>
+    <tbody>
+    {% for r in recent %}
+      <tr>
+        <td class="mono">{{ r.started_at }}</td>
+        <td>{{ r.agent_name }}</td>
+        <td><span class="badge {{ 'green' if r.status=='ok' else 'red' }}">{{ r.status }}</span></td>
+        <td class="mono">{{ r.duration_ms }} ms</td>
+        <td><a class="mono small" href="{{ panel }}/runs/{{ r.id }}">trace</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">No runs yet — give the herd time or press Run on a task.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

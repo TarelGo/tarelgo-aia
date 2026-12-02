@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% set nav = 'journal' %}
+{% block crumbs %}journal{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>Journal — every action on record</h2>
+  <form method="get" class="row-form filters">
+    <select name="agent"><option value="">All agents</option>
+      {% for a in agents %}<option value="{{ a.id }}" {{ 'selected' if agent_f==a.id|string }}>{{ a.name }}</option>{% endfor %}</select>
+    <select name="status"><option value="">Any status</option>
+      <option value="ok" {{ 'selected' if status_f=='ok' }}>ok</option>
+      <option value="fail" {{ 'selected' if status_f=='fail' }}>fail</option></select>
+    <select name="mode"><option value="">Any mode</option>
+      <option value="run" {{ 'selected' if mode_f=='run' }}>run</option>
+      <option value="dry" {{ 'selected' if mode_f=='dry' }}>dry</option></select>
+    <button class="btn ghost">Filter</button>
+  </form>
+  <table>
+    <thead><tr><th>#</th><th>When</th><th>Agent</th><th>Task</th><th>Mode</th><th>Status</th><th>Tokens</th><th>Duration</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="mono">{{ r.id }}</td>
+        <td class="mono small">{{ r.started_at }}</td>
+        <td>{{ r.agent_name }}</td>
+        <td class="small">{{ r.task_name or '—' }}</td>
+        <td class="mono">{{ r.mode }}</td>
+        <td><span class="badge {{ 'green' if r.status=='ok' else 'red' }}">{{ r.status }}</span></td>
+        <td class="mono">{{ r.tokens }}</td>
+        <td class="mono">{{ r.duration_ms }} ms</td>
+        <td><a class="mono small" href="{{ panel }}/runs/{{ r.id }}">trace</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="muted">Nothing here yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

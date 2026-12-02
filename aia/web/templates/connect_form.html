@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% set nav = 'connects' %}
+{% block crumbs %}connects / {{ 'edit' if e else 'new' }}{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>{{ 'Edit connect' if e else 'New connect' }}</h2>
+  <form method="post" action="{{ panel }}/connects/save">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    {% if e %}<input type="hidden" name="id" value="{{ e.id }}">{% endif %}
+    <div class="grid2">
+      <div>
+        <label>Label</label>
+        <input name="label" required value="{{ e.label if e else '' }}">
+        <label>Host (IP or domain)</label>
+        <input name="host" required value="{{ e.host if e else '' }}" class="mono">
+        <label>Port</label>
+        <input name="port" type="number" required value="{{ e.port if e else 80 }}" class="mono">
+        <label>Path</label>
+        <input name="path" value="{{ e.path if e else '/' }}" class="mono">
+        <label>Auth type</label>
+        <select name="auth_type">
+          {% for a in ['none','bearer','header','query'] %}
+          <option value="{{ a }}" {{ 'selected' if e and e.auth_type==a }}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Key / secret {% if e %}(stored as <span class="mono">{{ mask or '—' }}</span>; type a new value to rotate){% else %}(will be masked after save){% endif %}</label>
+        <input name="secret_new" type="password" placeholder="{{ 'leave empty to keep current' if e else 'sk-... will become sk-****7f3a' }}" autocomplete="off">
+        <label>Domain whitelist (comma-separated)</label>
+        <input name="domains" value="{{ (e.domains | domains_str) if e else '' }}" class="mono" placeholder="example.org, api.example.org">
+        <label>Daily quota (runs)</label>
+        <input name="quota_daily" type="number" min="1" value="{{ e.quota_daily if e else 10 }}">
+        <label>Status</label>
+        <select name="status">
+          <option value="active" {{ 'selected' if e and e.status=='active' }}>active</option>
+          <option value="paused" {{ 'selected' if e and e.status=='paused' }}>paused</option>
+        </select>
+        <label>Notes</label>
+        <input name="notes" value="{{ e.notes if e else '' }}">
+      </div>
+    </div>
+    <button class="btn go">Save connect</button>
+    <a class="btn ghost" href="{{ panel }}/connects">Cancel</a>
+  </form>
+</div>
+{% endblock %}

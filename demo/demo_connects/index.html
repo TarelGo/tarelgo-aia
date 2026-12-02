@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Connects · TarelGo AIA demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="layout demo">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-name grad-text">TarelGo <span>AIA</span></div>
+      <div class="brand-sub mono">v0.2.0 · <span class="demo-pill">DEMO</span></div>
+    </div>
+    <nav>
+<a href="../demo_admin_panel/" class="">Dashboard</a>
+<a href="../demo_aiki/" class="">Registry</a>
+<a href="../demo_connects/" class="on">Connects</a>
+<a href="../demo_tasks/" class="">Templates</a>
+<a href="../demo_watch/" class="">Watch</a>
+<a href="../demo_runs/" class="">Journal</a>
+<a href="../demo_events/" class="">Events <span class="bell mono">2</span></a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Chat NEURO</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Cleanup</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Settings</a>
+    </nav>
+    <form class="logout">
+      <button class="btn ghost w100" disabled title="Disabled in the static demo">Log out</button>
+    </form>
+  </aside>
+  <main>
+    <div class="topbar">
+      <div class="crumbs mono">connects</div>
+      <button class="btn danger" disabled title="Disabled in the static demo">STOP ALL</button>
+    </div>
+    <div class="demo-banner"><b>Static demo</b> &mdash; sample data, every action disabled. The real panel ships in the repo and lives on a secret URL. <a href="https://tarelgo.com">tarelgo.com</a></div>
+    
+<div class="card">
+  <div class="filters"><h2>Connects</h2><div class="grow"></div><button class="btn go" disabled title="Disabled in the static demo">+ Connect</button></div>
+  <p class="muted small">A connect = host, port, path, key (stored encrypted, shown masked), domain whitelist and daily quota.
+  The schedule of each AIKI lives on its binding to a connect. Keys are masked after entry — the full value can be
+  revealed once, for five seconds.</p>
+  <table>
+    <thead><tr><th>Label</th><th>Target</th><th>Auth</th><th>Key</th><th>Whitelist</th><th>Quota today</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+<tr>
+        <td><b>Local AIA Health</b><div class="muted small">Demo connect: safe loopback probe</div></td>
+        <td class="mono">127.0.0.1:8000/health</td>
+        <td class="small">none</td>
+        <td class="mono">—</td>
+        <td class="mono small">127.0.0.1, localhost</td>
+        <td class="mono">3/100</td>
+        <td><span class="badge green">active</span></td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Edit</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Test</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+<tr>
+        <td><b>Gemini Flash</b><div class="muted small">Free tier, first in the OR-chain</div></td>
+        <td class="mono">generativelanguage.googleapis.com:443</td>
+        <td class="small">bearer</td>
+        <td class="mono">AIza****…****9f2c</td>
+        <td class="mono small">generativelanguage.googleapis.com</td>
+        <td class="mono">18/50</td>
+        <td><span class="badge green">active</span></td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Edit</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Test</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+<tr>
+        <td><b>Groq Llama</b><div class="muted small">Fast fallback</div></td>
+        <td class="mono">api.groq.com:443</td>
+        <td class="small">bearer</td>
+        <td class="mono">gsk_****…****7f3a</td>
+        <td class="mono small">api.groq.com</td>
+        <td class="mono">9/50</td>
+        <td><span class="badge green">active</span></td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Edit</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Test</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+<tr>
+        <td><b>OpenRouter :free</b><div class="muted small">Last resort of the chain</div></td>
+        <td class="mono">openrouter.ai:443</td>
+        <td class="small">bearer</td>
+        <td class="mono">sk-or-****…****11ae</td>
+        <td class="mono small">openrouter.ai</td>
+        <td class="mono">2/50</td>
+        <td><span class="badge green">active</span></td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Edit</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Test</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+<tr>
+        <td><b>Digest Webhook</b><div class="muted small">Where digests get published</div></td>
+        <td class="mono">hooks.example.org:443/v1/post</td>
+        <td class="small">header</td>
+        <td class="mono">wh_****…****c04d</td>
+        <td class="mono small">hooks.example.org</td>
+        <td class="mono">1/30</td>
+        <td><span class="badge green">active</span></td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Edit</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Test</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+    <footer class="footer">
+      <span>Powered by <a href="https://tarelgo.com" target="_blank" rel="noopener">TarelGo</a></span>
+      <span class="mono">tarelgo.com · v0.2.0</span>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

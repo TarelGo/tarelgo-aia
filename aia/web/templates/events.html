@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% set nav = 'events' %}
+{% block crumbs %}events{% endblock %}
+{% block body %}
+<div class="card">
+  <div class="filters"><h2>Events — the bell</h2><div class="grow"></div>
+    <form method="post" action="{{ panel }}/events/read"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost">Mark all read</button></form>
+  </div>
+  <table>
+    <thead><tr><th>When</th><th>Level</th><th>Kind</th><th>Message</th></tr></thead>
+    <tbody>
+    {% for e in rows %}
+      <tr class="{{ 'unread' if not e.read }}">
+        <td class="mono small">{{ e.ts }}</td>
+        <td><span class="badge {{ 'green' if e.level=='info' else ('amber' if e.level=='warn' else 'red') }}">{{ e.level }}</span></td>
+        <td class="mono small">{{ e.kind }}</td>
+        <td>{{ e.message }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="muted">Quiet. The herd is calm.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

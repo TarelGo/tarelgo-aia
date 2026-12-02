@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Registry · AIKI · TarelGo AIA demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="layout demo">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-name grad-text">TarelGo <span>AIA</span></div>
+      <div class="brand-sub mono">v0.2.0 · <span class="demo-pill">DEMO</span></div>
+    </div>
+    <nav>
+<a href="../demo_admin_panel/" class="">Dashboard</a>
+<a href="../demo_aiki/" class="on">Registry</a>
+<a href="../demo_connects/" class="">Connects</a>
+<a href="../demo_tasks/" class="">Templates</a>
+<a href="../demo_watch/" class="">Watch</a>
+<a href="../demo_runs/" class="">Journal</a>
+<a href="../demo_events/" class="">Events <span class="bell mono">2</span></a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Chat NEURO</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Cleanup</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Settings</a>
+    </nav>
+    <form class="logout">
+      <button class="btn ghost w100" disabled title="Disabled in the static demo">Log out</button>
+    </form>
+  </aside>
+  <main>
+    <div class="topbar">
+      <div class="crumbs mono">registry · breed=aiki</div>
+      <button class="btn danger" disabled title="Disabled in the static demo">STOP ALL</button>
+    </div>
+    <div class="demo-banner"><b>Static demo</b> &mdash; sample data, every action disabled. The real panel ships in the repo and lives on a secret URL. <a href="https://tarelgo.com">tarelgo.com</a></div>
+    
+<div class="card">
+  <div class="filters">
+    <div class="row-form">
+      <input type="text" value="" placeholder="Search name, tag, category, persona" disabled>
+      <select disabled><option>AIKI</option></select>
+      <select disabled><option>All statuses</option></select>
+      <select disabled><option>Sort: name</option></select>
+      <button class="btn ghost tiny" disabled title="Disabled in the static demo">Filter</button>
+    </div>
+    <div class="grow"></div>
+    <button class="btn go" disabled title="Disabled in the static demo">+ Agent</button>
+    <button class="btn ghost" disabled title="Disabled in the static demo">Import YAML</button>
+  </div>
+  <p class="chips">
+    <span class="chip on">AIKI</span>
+    <a class="chip" href="../demo_neuro/">NEURO</a>
+    <span class="chip">AIA</span>
+  </p>
+  <table>
+    <thead><tr><th>Name</th><th>Breed</th><th>Status</th><th>Family/Category</th><th>Runs ok/fail</th><th>Last seen</th><th></th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>Aiki-Alpha</b><div class="muted small">demo,scout</div></td>
+        <td><span class="badge green">AIKI</span></td>
+        <td><span class="badge green">active</span></td>
+        <td class="small">morning patrol</td>
+        <td class="mono">12/1</td>
+        <td class="mono small">2026-12-02 08:31</td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Clone</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">YAML</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+      <tr>
+        <td><b>Aiki-Bravo</b><div class="muted small">demo,monitor</div></td>
+        <td><span class="badge green">AIKI</span></td>
+        <td><span class="badge green">active</span></td>
+        <td class="small">evening monitoring</td>
+        <td class="mono">9/0</td>
+        <td class="mono small">2026-12-01 19:20</td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Clone</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">YAML</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+      <tr>
+        <td><b>Aiki-Gamma</b><div class="muted small">demo,flaky</div></td>
+        <td><span class="badge green">AIKI</span></td>
+        <td><span class="badge red">quarantine</span></td>
+        <td class="small">—</td>
+        <td class="mono">4/3</td>
+        <td class="mono small">2026-12-01 09:07</td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Clone</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">YAML</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+      <tr>
+        <td><b>Aiki-Delta</b><div class="muted small">demo,digest</div></td>
+        <td><span class="badge green">AIKI</span></td>
+        <td><span class="badge amber">paused</span></td>
+        <td class="small">tech digests</td>
+        <td class="mono">7/0</td>
+        <td class="mono small">2026-12-01 08:33</td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Clone</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">YAML</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Bindings — where and when this herd walks</h2>
+  <p class="muted small">The schedule lives on the connect&harr;AIKI pair: window, deterministic jitter, runs per day, weekdays.</p>
+  <table>
+    <thead><tr><th>AIKI</th><th>Connect</th><th>Rights</th><th>Window</th><th>Days</th><th>Jitter</th><th>Runs/day</th><th>Monitor first</th></tr></thead>
+    <tbody>
+      <tr><td>Aiki-Alpha</td><td>Local AIA Health</td><td class="mono">act</td><td class="mono">08:00–10:00</td><td class="mono">Mon–Fri</td><td class="mono">+30m</td><td class="mono">1</td><td>—</td></tr>
+      <tr><td>Aiki-Bravo</td><td>Digest Webhook</td><td class="mono">act</td><td class="mono">19:00–21:00</td><td class="mono">every day</td><td class="mono">+20m</td><td class="mono">1</td><td><span class="badge cyan">monitor first</span></td></tr>
+      <tr><td>Aiki-Gamma</td><td>Gemini Flash</td><td class="mono">act</td><td class="mono">09:00–09:40</td><td class="mono">Mon–Fri</td><td class="mono">+10m</td><td class="mono">1</td><td>—</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Mass setup — copy, paste, tweak</h2>
+  <p class="muted small">Export any agent to YAML, clone the block twenty times, change names and endpoint ids, import back.</p>
+<pre class="block mono">agent:
+  name: Aiki-Echo
+  breed: aiki
+  status: active
+  persona: Night watcher. One quiet action after midnight.
+  tags: demo,night
+  daily_limit: 1
+bindings:
+  - endpoint_id: 5          # Digest Webhook, see Connects
+    rights: act
+    window_start: "23:10"
+    window_end: "23:50"
+    jitter_min: 15
+    runs_per_day: 1
+    days: "1,2,3,4,5,6,7"
+tasks:
+  - name: Night whisper
+    tree: {op: THEN, items: [
+      {act: visit_read, params: {url: "https://status.example.org"}},
+      {act: notify_admin, params: {message: "all quiet"}}]}</pre>
+  <button class="btn ghost" disabled title="Disabled in the static demo">Copy YAML</button>
+</div>
+
+    <footer class="footer">
+      <span>Powered by <a href="https://tarelgo.com" target="_blank" rel="noopener">TarelGo</a></span>
+      <span class="mono">tarelgo.com · v0.2.0</span>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

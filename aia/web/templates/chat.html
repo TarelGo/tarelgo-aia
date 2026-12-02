@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% set nav = 'chat' %}
+{% block crumbs %}chat{% endblock %}
+{% block body %}
+<div class="chatwrap">
+  <div class="card chatlist">
+    <h3>NEURO</h3>
+    <p class="muted small">{{ families_stamp }}</p>
+    <a class="btn ghost w100 {{ 'on' if not current }}" href="{{ panel }}/chat">Scratchpad (not saved)</a>
+    {% for n in neuros %}
+      <a class="btn ghost w100 {{ 'on' if current and current.id==n.id }}" href="{{ panel }}/chat?id={{ n.id }}">
+        {{ n.name }} <span class="muted small">· {{ n.family or 'Other' }}</span></a>
+    {% else %}
+      <p class="muted small">No NEURO saved yet — chat below, then save the profile.</p>
+    {% endfor %}
+    <p class="muted small">Providers live: <span class="mono">{{ providers_avail | join(', ') or 'none — set API keys in .env' }}</span></p>
+  </div>
+
+  <div class="card chatmain">
+    {% if current %}
+      <h2>{{ current.name }} <span class="badge cyan">{{ current.family or 'Other' }}</span>
+        <a class="btn ghost tiny" href="{{ panel }}/agents/{{ current.id }}">card</a></h2>
+      <p class="muted small">{{ current.persona }}</p>
+      <form method="post" action="{{ panel }}/chat/{{ current.id }}/clear" onsubmit="return confirm('Clear this thread?')">
+        <input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Clear thread</button>
+      </form>
+    {% else %}
+      <h2>Scratchpad</h2>
+      <p class="muted small">Talk freely — nothing is tied to a NEURO yet. Save the profile below when the persona feels right.</p>
+    {% endif %}
+
+    <div class="thread">
+      {% for m in thread %}
+        <div class="msg {{ m.role }}"><span class="mono small">{{ m.role }}</span>{{ m.content }}</div>
+      {% else %}
+        <p class="muted">Empty thread — say something.</p>
+      {% endfor %}
+    </div>
+
+    <form method="post" action="{{ panel }}/chat/send" class="row-form">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      {% if current %}<input type="hidden" name="neuro_id" value="{{ current.id }}">{% endif %}
+      <textarea name="message" rows="2" placeholder="Message..."></textarea>
+      <button class="btn go">Send</button>
+    </form>
+  </div>
+
+  <div class="card chatlist">
+    <h3>Save as NEURO</h3>
+    <form method="post" action="{{ panel }}/chat/save_as_neuro">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <label>Name</label><input name="name" required>
+      <label>World AI family</label>
+      <select name="family">{% for f in families %}<option value="{{ f }}">{{ f }}</option>{% endfor %}</select>
+      <label>Persona (system prompt)</label>
+      <textarea name="persona" rows="5" placeholder="Who this NEURO is and how it writes"></textarea>
+      <label>Provider</label>
+      <select name="provider"><option value=""></option>
+        {% for p in ['gemini','groq','openrouter'] %}<option value="{{ p }}">{{ p }}</option>{% endfor %}</select>
+      <label>Model override</label><input name="model" class="mono">
+      <label>Category</label><input name="category" placeholder="content, analytics...">
+      <label>Tags</label><input name="tags" placeholder="comma,separated">
+      <button class="btn go w100">Save into registry</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

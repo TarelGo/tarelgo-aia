@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Registry · NEURO · TarelGo AIA demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="layout demo">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-name grad-text">TarelGo <span>AIA</span></div>
+      <div class="brand-sub mono">v0.2.0 · <span class="demo-pill">DEMO</span></div>
+    </div>
+    <nav>
+<a href="../demo_admin_panel/" class="">Dashboard</a>
+<a href="../demo_aiki/" class="on">Registry</a>
+<a href="../demo_connects/" class="">Connects</a>
+<a href="../demo_tasks/" class="">Templates</a>
+<a href="../demo_watch/" class="">Watch</a>
+<a href="../demo_runs/" class="">Journal</a>
+<a href="../demo_events/" class="">Events <span class="bell mono">2</span></a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Chat NEURO</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Cleanup</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Settings</a>
+    </nav>
+    <form class="logout">
+      <button class="btn ghost w100" disabled title="Disabled in the static demo">Log out</button>
+    </form>
+  </aside>
+  <main>
+    <div class="topbar">
+      <div class="crumbs mono">registry · breed=neuro</div>
+      <button class="btn danger" disabled title="Disabled in the static demo">STOP ALL</button>
+    </div>
+    <div class="demo-banner"><b>Static demo</b> &mdash; sample data, every action disabled. The real panel ships in the repo and lives on a secret URL. <a href="https://tarelgo.com">tarelgo.com</a></div>
+    
+<div class="card">
+  <div class="filters">
+    <div class="row-form">
+      <input type="text" value="" placeholder="Search name, tag, category, persona" disabled>
+      <select disabled><option>NEURO</option></select>
+      <select disabled><option>All statuses</option></select>
+      <button class="btn ghost tiny" disabled title="Disabled in the static demo">Filter</button>
+    </div>
+    <div class="grow"></div>
+    <button class="btn go" disabled title="Disabled in the static demo">+ Agent</button>
+  </div>
+  <p class="chips">
+    <a class="chip" href="../demo_aiki/">AIKI</a>
+    <span class="chip on">NEURO</span>
+    <span class="chip">AIA</span>
+  </p>
+  <table>
+    <thead><tr><th>Name</th><th>Breed</th><th>Status</th><th>Family/Category</th><th>Runs ok/fail</th><th>Last seen</th><th></th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>Neuro Scribe</b><div class="muted small">demo,content</div></td>
+        <td><span class="badge cyan">NEURO</span></td>
+        <td><span class="badge green">active</span></td>
+        <td class="small">Anthropic · posts</td>
+        <td class="mono">31/0</td>
+        <td class="mono small">2026-12-02 08:02</td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Clone</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">YAML</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+      <tr>
+        <td><b>Neuro Analyst</b><div class="muted small">demo,analytics</div></td>
+        <td><span class="badge cyan">NEURO</span></td>
+        <td><span class="badge green">active</span></td>
+        <td class="small">OpenAI · digests</td>
+        <td class="mono">14/1</td>
+        <td class="mono small">2026-12-01 21:44</td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Clone</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">YAML</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+      <tr>
+        <td><b>Neuro Loom</b><div class="muted small">demo,drafts</div></td>
+        <td><span class="badge cyan">NEURO</span></td>
+        <td><span class="badge green">active</span></td>
+        <td class="small">Google · drafts</td>
+        <td class="mono">6/0</td>
+        <td class="mono small">2026-11-30 12:10</td>
+        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Clone</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">YAML</button> <button class="btn danger tiny" disabled title="Disabled in the static demo">Delete</button></td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="small muted">Family taxonomy — Top-10 world AI model families by rating, December 2026</p>
+  <p class="chips">
+    <span class="chip">Anthropic</span><span class="chip">OpenAI</span><span class="chip">Google</span>
+    <span class="chip">Moonshot AI</span><span class="chip">Alibaba</span><span class="chip">xAI</span>
+    <span class="chip">Tencent</span><span class="chip">DeepSeek</span><span class="chip">Zhipu</span>
+    <span class="chip">Mistral AI</span><span class="chip">Other</span>
+  </p>
+</div>
+
+<div class="card">
+  <h2>Chat NEURO — where NEURO are born</h2>
+  <p class="muted small">Talk through the provider OR-chain (Gemini &rarr; Groq &rarr; OpenRouter <span class="mono">:free</span>).
+  A good conversationalist is saved into the Registry with one click: persona, family, tags.</p>
+  <div class="row-form">
+    <textarea rows="2" disabled>Draft a morning digest: three tech headlines, neutral tone, under 300 characters</textarea>
+    <button class="btn go" disabled title="Disabled in the static demo">Send</button>
+  </div>
+  <div class="thread">
+    <div class="msg user"><span class="mono">user · 08:01</span>Scribe, summarize yesterday's herd journal in two lines.</div>
+    <div class="msg assistant"><span class="mono">neuro · 08:02</span>Alpha walked at 08:31 — clean run. Gamma missed its window and is quarantined; Bravo's evening patrol is still ahead.</div>
+  </div>
+  <button class="btn ghost tiny" disabled title="Disabled in the static demo">Save as NEURO</button>
+</div>
+
+    <footer class="footer">
+      <span>Powered by <a href="https://tarelgo.com" target="_blank" rel="noopener">TarelGo</a></span>
+      <span class="mono">tarelgo.com · v0.2.0</span>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

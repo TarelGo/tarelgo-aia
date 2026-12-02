@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Events · TarelGo AIA demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="layout demo">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-name grad-text">TarelGo <span>AIA</span></div>
+      <div class="brand-sub mono">v0.2.0 · <span class="demo-pill">DEMO</span></div>
+    </div>
+    <nav>
+<a href="../demo_admin_panel/" class="">Dashboard</a>
+<a href="../demo_aiki/" class="">Registry</a>
+<a href="../demo_connects/" class="">Connects</a>
+<a href="../demo_tasks/" class="">Templates</a>
+<a href="../demo_watch/" class="">Watch</a>
+<a href="../demo_runs/" class="">Journal</a>
+<a href="../demo_events/" class="on">Events <span class="bell mono">2</span></a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Chat NEURO</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Cleanup</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Settings</a>
+    </nav>
+    <form class="logout">
+      <button class="btn ghost w100" disabled title="Disabled in the static demo">Log out</button>
+    </form>
+  </aside>
+  <main>
+    <div class="topbar">
+      <div class="crumbs mono">events</div>
+      <button class="btn danger" disabled title="Disabled in the static demo">STOP ALL</button>
+    </div>
+    <div class="demo-banner"><b>Static demo</b> &mdash; sample data, every action disabled. The real panel ships in the repo and lives on a secret URL. <a href="https://tarelgo.com">tarelgo.com</a></div>
+    
+<div class="card">
+  <div class="filters"><h2>Events — the bell</h2><div class="grow"></div><button class="btn ghost tiny" disabled title="Disabled in the static demo">Mark all read</button></div>
+  <table>
+    <thead><tr><th>When</th><th>Level</th><th>Kind</th><th>Message</th></tr></thead>
+    <tbody>
+      <tr class="unread"><td class="mono small">2026-12-02 09:41</td><td><span class="badge amber">warn</span></td><td class="mono small">grazing</td><td>Aiki-Gamma window closed with zero runs — marked missed.</td></tr>
+      <tr class="unread"><td class="mono small">2026-12-02 09:12</td><td><span class="badge red">error</span></td><td class="mono small">security</td><td>Aiki-Gamma auto-quarantined after 3 consecutive failures.</td></tr>
+      <tr><td class="mono small">2026-12-01 19:20</td><td><span class="badge green">info</span></td><td class="mono small">grazing</td><td>Aiki-Bravo: evening patrol completed (Digest Webhook).</td></tr>
+      <tr><td class="mono small">2026-12-01 08:33</td><td><span class="badge amber">warn</span></td><td class="mono small">provider</td><td>Groq returned 429 for Aiki-Delta — OR-chain fell through to OpenRouter :free.</td></tr>
+      <tr><td class="mono small">2026-12-01 03:30</td><td><span class="badge green">info</span></td><td class="mono small">system</td><td>Nightly maintenance: SQLite backup created (7 kept), runs retention checked.</td></tr>
+      <tr><td class="mono small">2026-12-01 03:30</td><td><span class="badge green">info</span></td><td class="mono small">trash</td><td>Trash purged: 2 rows older than 7 days. Audit log untouched.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+    <footer class="footer">
+      <span>Powered by <a href="https://tarelgo.com" target="_blank" rel="noopener">TarelGo</a></span>
+      <span class="mono">tarelgo.com · v0.2.0</span>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

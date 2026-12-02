@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% set nav = 'settings' %}
+{% block crumbs %}settings{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>Security</h2>
+  <table>
+    <tbody>
+    <tr><td>Hidden panel path</td><td class="mono">{{ admin_path }}</td></tr>
+    <tr><td>Passphrase</td><td>argon2id, set at first run</td></tr>
+    <tr><td>TOTP 2FA</td>
+      <td>{% if totp_enabled %}<span class="badge green">enabled</span>
+        {% else %}
+          <span class="badge amber">not confirmed yet</span>
+          <img src="{{ qr }}" alt="TOTP QR" class="qr" width="150">
+          <p class="mono small wrap">{{ totp_uri }}</p>
+          <form method="post" action="{{ panel }}/settings/totp/confirm" class="row-form">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            <input name="code" inputmode="numeric" maxlength="6" placeholder="6-digit code">
+            <button class="btn go">Confirm TOTP</button>
+          </form>
+        {% endif %}</td></tr>
+    <tr><td>HTTPS-only cookies</td><td>{{ 'on' if https else 'off (enable after HTTPS)' }}</td></tr>
+    <tr><td>IP allowlist</td><td class="mono">{{ allowlist }}</td></tr>
+    <tr><td>Session TTL</td><td>30 min, sliding, HMAC-signed cookie</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Maintenance</h2>
+  <p class="muted small">Providers in the OR-chain: <span class="mono">{{ provider_order }}</span></p>
+  <p class="muted small">NEURO family taxonomy: <span class="mono">{{ families_stamp }}</span></p>
+  <p class="muted small">Retention: runs older than {{ retention_days }} days are cleaned nightly; trash purges after {{ trash_days }} days. A nightly backup is stored in data/backups (last 7 kept).</p>
+  <form method="post" action="{{ panel }}/settings/backup">
+    <input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn go">Backup now</button>
+  </form>
+  <table>
+    <tbody>
+    {% for b in backups %}<tr><td class="mono small">{{ b }}</td></tr>
+    {% else %}<tr><td class="muted">No backups yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>About</h2>
+  <p>TarelGo AIA v{{ version }} — an orchestrator for <b>AIA</b> (master), <b>AIKI</b> (worker agents) and <b>NEURO</b> (chat-based reasoning agents).</p>
+  <p>Powered by <a href="{{ ecosystem_url }}" target="_blank" rel="noopener">TarelGo</a> · <span class="mono">{{ ecosystem_url }}</span></p>
+</div>
+{% endblock %}

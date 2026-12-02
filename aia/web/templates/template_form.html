@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% set nav = 'templates' %}
+{% block crumbs %}templates / {{ 'edit' if t else 'new' }}{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>{{ 'Edit template' if t else 'New template' }}</h2>
+  <form method="post" action="{{ panel }}/templates/save">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    {% if t %}<input type="hidden" name="id" value="{{ t.id }}">{% endif %}
+    <div class="grid2">
+      <div>
+        <label>Name</label><input name="name" required value="{{ t.name if t else '' }}">
+        <label>Description</label><input name="description" value="{{ t.description if t else '' }}">
+        <p class="muted small">Operators: THEN, AND, OR (fallback chain), XOR (one random action), IF/ELSE, NOT, NOR, NAND. Nesting depth ≤ 3.</p>
+        <p class="muted small">Actions: visit_read · check_replies · http_call · post · comment · like · generate_text · notify_admin</p>
+        <p class="muted small">Conditions: {"cond":"posted_today"} etc.</p>
+      </div>
+      <div>
+        <label>Action tree (JSON)</label>
+        <textarea name="tree" rows="14" class="mono">{{ tree_str }}</textarea>
+      </div>
+    </div>
+    <button class="btn go">Save template</button>
+    <a class="btn ghost" href="{{ panel }}/templates">Cancel</a>
+  </form>
+</div>
+{% endblock %}
