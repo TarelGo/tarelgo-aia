@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% set nav = 'plugins' %}
+{% block crumbs %}plugins{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>Plugin subsystem <span class="badge {{ 'green' if plugins_on else 'red' }}">{{ 'ON' if plugins_on else 'OFF (AIA_PLUGINS=0)' }}</span></h2>
+  <p class="muted small">Plugin API <span class="mono">v{{ api_version }}</span> · hooks answer within <span class="mono">{{ hook_timeout }}s</span> · plugin actions within <span class="mono">{{ action_timeout }}s</span> · a hung or crashing plugin is marked <span class="badge amber">degraded</span> and can never take the kernel down.</p>
+  <p class="muted small">Drop a folder with <span class="mono">plugin.yaml</span> into <span class="mono wrap">{{ plugins_dir }}</span> and rescan. Read every manifest before enabling: permissions below are the plugin's declared capabilities.</p>
+  <form method="post" action="{{ panel }}/plugins/rescan">
+    <input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn go">Rescan folder</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Discovered plugins</h2>
+  <table>
+    <thead><tr><th>Plugin</th><th>Version</th><th>Status</th><th>Actions</th><th>Permissions</th><th></th></tr></thead>
+    <tbody>
+    {% for p in rows %}
+      <tr>
+        <td>
+          <span class="mono">{{ p.row.name }}</span>
+          {% if p.row.summary %}<div class="muted small">{{ p.row.summary }}</div>{% endif %}
+          {% if p.row.error %}<div class="small" style="color:#f87171">{{ p.row.error }}</div>{% endif %}
+        </td>
+        <td class="mono small">v{{ p.row.version }}<br>api {{ p.row.api }}</td>
+        <td><span class="badge {{ p.badge }}">{{ p.row.status }}</span>
+          {% if not p.row.enabled %}<span class="badge grey">disabled</span>{% endif %}</td>
+        <td class="small">
+          {% for a in p.actions %}<span class="mono small">{{ a.name }}</span>{% if not loop.last %}, {% endif %}{% else %}<span class="muted small">—</span>{% endfor %}
+        </td>
+        <td class="small">
+          net: <span class="mono small">{{ p.perms.network | join(', ') if p.perms.network else 'none' }}</span><br>
+          secrets: <span class="mono small">{{ p.perms.secrets | join(', ') if p.perms.secrets else 'none' }}</span><br>
+          fs: <span class="mono small">{{ 'yes' if p.perms.fs else 'no' }}</span>
+        </td>
+        <td>
+          <form method="post" action="{{ panel }}/plugins/{{ p.row.name }}/{{ 'disable' if p.row.enabled else 'enable' }}" class="row-form">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            <button class="btn {{ 'ghost' if p.row.enabled else 'go' }}">{{ 'Disable' if p.row.enabled else 'Enable' }}</button>
+          </form>
+        </td>
+      </tr>
+      {% if p.secrets %}
+      <tr>
+        <td colspan="6">
+          <div class="small muted">Plugin secrets (stored Fernet-encrypted, shown masked, decrypted only at call time):</div>
+          {% for s in p.secrets %}
+          <form method="post" action="{{ panel }}/plugins/{{ p.row.name }}/secret" class="row-form">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            <input type="hidden" name="key" value="{{ s.key }}">
+            <input name="value" type="password" placeholder="{{ s.key }} {{ '(%s)' % s.mask if s.mask else '(not set)' }}" autocomplete="off">
+            <button class="btn ghost">Save {{ s.key }}</button>
+            {% if s.mask %}<span class="mono small">{{ s.mask }}</span>{% endif %}
+          </form>
+          {% endfor %}
+        </td>
+      </tr>
+      {% endif %}
+    {% else %}
+      <tr><td colspan="6" class="muted">No plugins discovered yet. Drop a folder with plugin.yaml into the plugins dir and press Rescan.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Human-in-the-loop (HITL)</h2>
+  <p class="muted small">The core action <span class="mono">wait_approval</span> pauses a run and asks for a human verdict. Pending verdicts live on the run page in the <a href="{{ panel }}/journal?status=waiting">Journal</a>. An approval that nobody answers within its TTL counts as <b>REJECT</b> — silence never approves an action. A transport plugin (e.g. Telegram buttons) can deliver verdicts later; the kernel itself never depends on any chat.</p>
+  <p><a class="btn ghost" href="{{ panel }}/journal?status=waiting">Open waiting runs</a></p>
+</div>
+{% endblock %}

@@ -1,4 +1,5 @@
-# TarelGo AIA v0.2.0 — dependencies (all free/open-source, no Docker needed)
+# TarelGo AIA v0.3.0 — dependencies (all free/open-source, no Docker needed)
+# No new dependencies in v0.3.0: plugins run in-process on stdlib + existing libs.
 fastapi>=0.110
 uvicorn[standard]>=0.29
 jinja2>=3.1

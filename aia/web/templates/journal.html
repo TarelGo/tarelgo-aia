@@ -9,7 +9,8 @@
       {% for a in agents %}<option value="{{ a.id }}" {{ 'selected' if agent_f==a.id|string }}>{{ a.name }}</option>{% endfor %}</select>
     <select name="status"><option value="">Any status</option>
       <option value="ok" {{ 'selected' if status_f=='ok' }}>ok</option>
-      <option value="fail" {{ 'selected' if status_f=='fail' }}>fail</option></select>
+      <option value="fail" {{ 'selected' if status_f=='fail' }}>fail</option>
+      <option value="waiting" {{ 'selected' if status_f=='waiting' }}>waiting (HITL)</option></select>
     <select name="mode"><option value="">Any mode</option>
       <option value="run" {{ 'selected' if mode_f=='run' }}>run</option>
       <option value="dry" {{ 'selected' if mode_f=='dry' }}>dry</option></select>
@@ -25,7 +26,7 @@
         <td>{{ r.agent_name }}</td>
         <td class="small">{{ r.task_name or '—' }}</td>
         <td class="mono">{{ r.mode }}</td>
-        <td><span class="badge {{ 'green' if r.status=='ok' else 'red' }}">{{ r.status }}</span></td>
+        <td><span class="badge {{ 'green' if r.status=='ok' else 'amber' if r.status=='waiting' else 'red' }}">{{ r.status }}</span></td>
         <td class="mono">{{ r.tokens }}</td>
         <td class="mono">{{ r.duration_ms }} ms</td>
         <td><a class="mono small" href="{{ panel }}/runs/{{ r.id }}">trace</a></td>

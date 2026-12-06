@@ -3,14 +3,19 @@
 Every action returns (ok: bool, detail: str|dict). Outbound HTTP calls are
 hard-locked to the domains whitelisted on the connect (endpoint) the AIKI
 holds — an AIKI physically cannot phone a domain outside its own connects.
+
+v0.3.0: plugins may register extra action types (see aia/plugins/); unknown
+or disabled plugin actions degrade gracefully instead of crashing runs.
+Core also provides the HITL pause node: wait_approval.
 """
 import json
 import re
+from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
 import httpx
 
-from .. import crypto, db
+from .. import config, crypto, db
 from . import providers
 
 TIMEOUT = 20.0
@@ -19,6 +24,15 @@ TAG = re.compile(r"<[^>]+>")
 
 class ActionError(Exception):
     pass
+
+
+class ApprovalNeeded(Exception):
+    """Raised by wait_approval: the run must pause until a human verdict.
+    The interpreter serializes its stack and the run status becomes 'waiting'."""
+
+    def __init__(self, approval_id: int):
+        self.approval_id = approval_id
+        super().__init__(f"approval #{approval_id} required")
 
 
 REGISTRY = {
@@ -31,11 +45,68 @@ REGISTRY = {
     "like": ("Send a like via POST to a whitelisted connect", False),
     "generate_text": ("Draft text through the LLM provider OR-chain", False),
     "notify_admin": ("Drop a message into the admin event bell", False),
+    "wait_approval": ("HITL: pause the run until a human verdict (approve/reject)", False),
 }
 
 
 def exists(name: str) -> bool:
     return name in REGISTRY
+
+
+# ----------------------------------------------------- plugin registrations
+# Action types contributed by plugins. DISPATCH stays the single execution
+# table; PLUGIN_OWNERS only remembers who contributed what so that disabled
+# or uninstalled plugins degrade gracefully instead of crashing runs.
+PLUGIN_OWNERS: dict[str, str] = {}
+
+
+def register_plugin_action(owner: str, name: str, fn) -> None:
+    """Called by the PluginManager on load. Raises on collision."""
+    if name in DISPATCH:
+        raise ValueError(f"action '{name}' is already provided by the kernel")
+    if name in PLUGIN_OWNERS:
+        raise ValueError(f"action '{name}' is already registered by plugin '{PLUGIN_OWNERS[name]}'")
+    DISPATCH[name] = fn
+    PLUGIN_OWNERS[name] = owner
+
+
+def unregister_plugin_action(owner: str, name: str) -> None:
+    if PLUGIN_OWNERS.get(name) == owner:
+        DISPATCH.pop(name, None)
+        PLUGIN_OWNERS.pop(name, None)
+
+
+def owner_of(name: str) -> str | None:
+    """Plugin that declares this action — loaded or merely discovered."""
+    if name in PLUGIN_OWNERS:
+        return PLUGIN_OWNERS[name]
+    try:
+        from ..plugins import manager  # late import, avoids a module cycle
+    except Exception:  # noqa: BLE001 — plugin subsystem may be unavailable
+        return None
+    return manager.known_action(name)
+
+
+def known(name: str) -> bool:
+    """True if the action is core, loaded from a plugin, or declared by a
+    discovered plugin manifest (trees stay valid even while it is disabled)."""
+    if exists(name) or name in PLUGIN_OWNERS:
+        return True
+    return owner_of(name) is not None
+
+
+def availability(name: str) -> tuple[bool, str]:
+    """For dry-runs: would this action execute right now, and if not — why."""
+    if name in REGISTRY:
+        if name == "wait_approval":
+            return True, "will pause the run for a human verdict"
+        return True, ""
+    if name in DISPATCH:
+        return True, ""
+    owner = owner_of(name)
+    if owner:
+        return False, f"plugin '{owner}' is not loaded"
+    return False, "unknown action"
 
 
 def list_actions() -> dict:
@@ -65,7 +136,7 @@ def _base_url(ep) -> str:
 
 
 def _headers(ep, extra: dict | None = None) -> dict:
-    h = {"User-Agent": "TarelGo-AIA/0.2 (+https://tarelgo.com)"}
+    h = {"User-Agent": "TarelGo-AIA/0.3 (+https://tarelgo.com)"}
     secret = crypto.decrypt(ep["secret_enc"])
     auth = ep["auth_type"]
     if auth == "bearer" and secret:
@@ -180,6 +251,25 @@ def act_notify_admin(params: dict, ctx: dict):
     return True, msg
 
 
+def act_wait_approval(params: dict, ctx: dict):
+    """Create a pending approval row, then force the run to pause.
+    Fail-safe: if nobody answers within the TTL, the verdict counts as REJECT."""
+    prompt = (params.get("prompt") or "Approve this action?") \
+        .replace("{text}", ctx.get("llm_output", ""))[:500]
+    try:
+        ttl = max(1, int(params.get("timeout_hours") or config.APPROVAL_TTL_HOURS))
+    except (TypeError, ValueError):
+        ttl = config.APPROVAL_TTL_HOURS
+    expires = (datetime.now() + timedelta(hours=ttl)).strftime("%Y-%m-%d %H:%M:%S")
+    aid = db.ex(
+        "INSERT INTO approvals(run_id,task_id,agent_id,plugin,prompt,expires_at) "
+        "VALUES(?,?,?,?,?,?)",
+        [ctx.get("run_id"), ctx.get("task_id"), ctx.get("agent_id"),
+         (params.get("via") or "")[:32], prompt, expires],
+    )
+    raise ApprovalNeeded(aid)
+
+
 DISPATCH = {
     "http_call": act_http_call,
     "visit_read": act_visit_read,
@@ -189,15 +279,22 @@ DISPATCH = {
     "like": act_like,
     "generate_text": act_generate_text,
     "notify_admin": act_notify_admin,
+    "wait_approval": act_wait_approval,
 }
 
 
 def run_action(name: str, params: dict, ctx: dict):
     fn = DISPATCH.get(name)
     if not fn:
-        return False, f"unknown action {name}"
+        owner = owner_of(name)
+        if owner:
+            return False, (f"action '{name}' belongs to plugin '{owner}' "
+                           f"which is disabled or failed to load")
+        return False, f"unknown action '{name}'"
     try:
         return fn(params or {}, ctx)
+    except ApprovalNeeded:
+        raise  # the interpreter must see the pause request
     except ActionError as exc:
         return False, str(exc)
     except Exception as exc:  # noqa: BLE001 — a failing action must not kill the run

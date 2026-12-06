@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -94,7 +94,23 @@ NEURO_FAMILIES_STAMP = "Top-10 world AI model families by rating, December 2026"
 TREE_OPS = ["THEN", "AND", "OR", "XOR", "IF", "NOT", "NOR", "NAND"]
 TREE_MAX_DEPTH = 3  # nesting levels of operator nodes (frozen in v0.2.0)
 
+# --- Plugins (v0.3.0) ---
+# Master switch: AIA_PLUGINS=0 hard-disables the whole plugin system.
+PLUGINS_ON = env("AIA_PLUGINS", "1") == "1"
+PLUGINS_DIR = pathlib.Path(env("AIA_PLUGINS_DIR", str(ROOT / "plugins"))).resolve()
+PLUGIN_API_VERSION = "1.0"          # bump on breaking Plugin API changes
+# Hooks must answer within these budgets; a hung hook degrades the plugin,
+# never the kernel.
+PLUGIN_HOOK_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_HOOK_TIMEOUT", "15")))
+PLUGIN_ACTION_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_ACTION_TIMEOUT", "20")))
+
+# --- Human-in-the-loop approvals (v0.3.0) ---
+# A pending wait_approval older than this expires nightly and counts as
+# REJECTED (fail-safe: silence never approves an action).
+APPROVAL_TTL_HOURS = max(1, int(env("AIA_APPROVAL_TTL_HOURS", "48")))
+
 BREEDS = {"aia": "AIA", "aiki": "AIKI", "neuro": "NEURO"}
 AGENT_STATUSES = ["active", "paused", "quarantine", "archived"]
+RUN_STATUSES = ["ok", "fail", "waiting"]  # waiting = paused on wait_approval
 # Statuses that auto-quarantine an AIKI after repeated failures
 RUNAWAY_FAIL_STREAK = 3

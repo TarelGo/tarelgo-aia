@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS runs(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   task_id INTEGER, agent_id INTEGER, binding_id INTEGER,
   mode TEXT DEFAULT 'run',           -- run | dry
-  status TEXT DEFAULT 'ok',          -- ok | fail
+  status TEXT DEFAULT 'ok',          -- ok | fail | waiting (paused on wait_approval)
   started_at TEXT DEFAULT (datetime('now')),
   finished_at TEXT,
   duration_ms INTEGER DEFAULT 0,
@@ -82,7 +82,30 @@ CREATE TABLE IF NOT EXISTS runs(
   provider_trace TEXT DEFAULT '[]',
   acts TEXT DEFAULT '[]',            -- executed action summaries
   trace TEXT DEFAULT '[]',           -- tree evaluation trace
-  error TEXT DEFAULT '');
+  error TEXT DEFAULT '',
+  state TEXT DEFAULT '');            -- serialized interpreter stack while waiting
+CREATE TABLE IF NOT EXISTS plugins(
+  name TEXT PRIMARY KEY,
+  version TEXT DEFAULT '',
+  api TEXT DEFAULT '',               -- declared Plugin API constraint, e.g. ">=1.0"
+  summary TEXT DEFAULT '',
+  permissions TEXT DEFAULT '{}',     -- declared permissions as JSON
+  actions TEXT DEFAULT '[]',         -- declared action types as JSON
+  enabled INTEGER DEFAULT 0,         -- admin intent: run this plugin
+  status TEXT DEFAULT 'discovered',  -- discovered | loaded | degraded | error
+  error TEXT DEFAULT '',
+  discovered_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT);
+CREATE TABLE IF NOT EXISTS approvals(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER, task_id INTEGER, agent_id INTEGER,
+  plugin TEXT DEFAULT '',            -- transport plugin expected to deliver it (future)
+  prompt TEXT DEFAULT '',
+  status TEXT DEFAULT 'pending',     -- pending | approved | rejected | expired
+  verdict_by TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now')),
+  resolved_at TEXT,
+  expires_at TEXT);
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts TEXT DEFAULT (datetime('now')),
@@ -120,6 +143,8 @@ CREATE INDEX IF NOT EXISTS idx_runs_task ON runs(task_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_agent ON tasks(agent_id);
 CREATE INDEX IF NOT EXISTS idx_bindings_agent ON bindings(agent_id);
 CREATE INDEX IF NOT EXISTS idx_events_read ON events(read);
+CREATE INDEX IF NOT EXISTS idx_approvals_run ON approvals(run_id);
+CREATE INDEX IF NOT EXISTS idx_approvals_pending ON approvals(status, expires_at);
 """
 
 
@@ -244,10 +269,18 @@ def seed_demo() -> None:
     kv_set("seeded", "1")
 
 
+def _migrate(con: sqlite3.Connection) -> None:
+    """Lightweight in-place migrations for databases created by older versions."""
+    cols = {r[1] for r in con.execute("PRAGMA table_info(runs)")}
+    if "state" not in cols:
+        con.execute("ALTER TABLE runs ADD COLUMN state TEXT DEFAULT ''")
+
+
 def init() -> None:
     con = connect()
     try:
         con.executescript(SCHEMA)
+        _migrate(con)
         con.commit()
     finally:
         con.close()

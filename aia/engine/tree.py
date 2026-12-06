@@ -14,7 +14,14 @@ Operators (frozen v0.2.0):
 
 Constraints: operator nesting depth <= 3; guards (IF/NOT/NOR/NAND) accept
 conditions or other guard operators, never executors.
+
+v0.3.0: the executor is a stepwise interpreter with an explicit stack, so a
+wait_approval node can PAUSE the whole run: the stack is serialized into
+runs.state, the run waits, and a human verdict resumes it exactly where it
+stopped — including mid-THEN, mid-OR and inside IF branches. Semantics are
+identical to the v0.2.0 recursive evaluator (verified by tests).
 """
+import json
 import random
 
 from .. import config
@@ -23,6 +30,7 @@ OPS = set(config.TREE_OPS)
 EXECUTORS = {"THEN", "AND", "OR", "XOR"}
 GUARDS = {"IF", "NOT", "NOR", "NAND"}
 MAX_DEPTH = config.TREE_MAX_DEPTH
+MAX_STEPS = 10000  # defensive cap: a corrupt state can never spin forever
 
 CONDITIONS = [
     "always_true",
@@ -46,9 +54,9 @@ def _validate(node, depth: int = 0) -> str:
     if not isinstance(node, dict):
         raise TreeError("node must be an object")
     if "act" in node:
-        from .actions import exists  # late import, avoids cycle
+        from .actions import known  # late import, avoids cycle
 
-        if not exists(node["act"]):
+        if not known(node["act"]):
             raise TreeError(f"unknown action: {node['act']}")
         if not isinstance(node.get("params", {}), dict):
             raise TreeError("params must be an object")
@@ -100,90 +108,204 @@ def eval_cond(name: str, facts: dict) -> bool:
     return bool(facts.get(name, False))
 
 
-def execute(node, ctx: dict, run_action):
-    """Execute tree for real. ctx carries facts; run_action(act, params, ctx)
-    returns (ok, detail). Returns (ok, trace, acts, facts)."""
+def _new_frame(node: dict) -> dict:
+    fr = {"node": node, "results": [], "idx": 0,
+          "chosen": None, "phase": None, "paused": False}
+    if "op" in node:
+        fr["tr"] = {"op": node["op"], "items": []}
+    return fr
+
+
+def _integrate(frames: list, ok: bool, tr):
+    """Pop the finished top frame and feed its result to the parent.
+    Returns (ok, root_trace) when the stack is empty, else None."""
+    frames.pop()
+    if not frames:
+        return ok, tr
+    parent = frames[-1]
+    parent["results"].append(ok)
+    parent["tr"]["items"].append(tr)
+    return None
+
+
+def execute(node, ctx: dict, run_action, state: dict | None = None):
+    """Execute a tree for real — resumable across HITL pause points.
+
+    ctx carries facts/acts/tokens; run_action(act, params, ctx) returns
+    (ok, detail) and may raise ApprovalNeeded to pause the run.
+
+    Returns (status, ok, trace, state) where status is:
+      "done"   — the tree fully evaluated; ok is the root result
+      "paused" — a wait_approval is pending; `state` holds the serialized
+                 interpreter stack, `trace` is the partial trace so far
+    """
+    from .actions import ApprovalNeeded  # late import, avoids cycle
     facts = ctx.setdefault("facts", {})
     acts = ctx.setdefault("acts", [])
 
-    def go(n, depth=0):
-        if "cond" in n:
+    if state:
+        frames = state.get("frames") or []
+        if not frames:
+            return "done", False, {"error": "empty saved state"}, {"frames": []}
+    else:
+        frames = [_new_frame(node)]
+
+    steps = 0
+    while True:
+        steps += 1
+        if steps > MAX_STEPS:
+            raise TreeError("interpreter step limit exceeded")
+
+        top = frames[-1]
+
+        # -- a paused wait_approval frame: integrate the verdict, or report
+        if top.get("paused"):
+            verdict = top.get("verdict")
+            if verdict is None:
+                return "paused", False, {"op": "WAIT", "approval_id": top.get("approval_id")}, \
+                    {"frames": frames, "approval_id": top.get("approval_id")}
+            detail = top.get("verdict_detail", "")
+            res = _integrate(frames, bool(verdict),
+                             {"act": "wait_approval", "ok": bool(verdict), "detail": detail})
+            if res:
+                return "done", res[0], res[1], {"frames": frames}
+            continue
+
+        n = top["node"]
+        kind = "cond" if "cond" in n else ("act" if "act" in n else "op")
+
+        if kind == "cond":
             ok = eval_cond(n["cond"], facts)
-            return ok, {"cond": n["cond"], "ok": ok}
-        if "act" in n:
-            ok, detail = run_action(n["act"], n.get("params", {}), ctx)
+            res = _integrate(frames, ok, {"cond": n["cond"], "ok": ok})
+            if res:
+                return "done", res[0], res[1], {"frames": frames}
+            continue
+
+        if kind == "act":
+            try:
+                ok, detail = run_action(n["act"], n.get("params", {}), ctx)
+            except ApprovalNeeded as exc:
+                top["paused"] = True
+                top["approval_id"] = exc.approval_id
+                acts.append({"act": n["act"], "ok": None, "wait": exc.approval_id})
+                return "paused", False, {"act": n["act"], "ok": None, "wait": exc.approval_id}, \
+                    {"frames": frames, "approval_id": exc.approval_id}
             acts.append({"act": n["act"], "ok": ok})
-            return ok, {"act": n["act"], "ok": ok, "detail": str(detail)[:300]}
+            res = _integrate(frames, ok,
+                             {"act": n["act"], "ok": ok, "detail": str(detail)[:300]})
+            if res:
+                return "done", res[0], res[1], {"frames": frames}
+            continue
+
+        # ------------------------------ operator frames
         op = n["op"]
         items = n["items"]
-        tr = {"op": op, "items": []}
-
-        def rec(child):
-            ok, sub = go(child, depth + 1)
-            tr["items"].append(sub)
-            return ok, sub
 
         if op == "THEN":
-            for it in items:
-                ok, _ = rec(it)
-                if not ok:
-                    return False, tr
-            return True, tr
-        if op == "AND":
-            all_ok = True
-            for it in items:
-                ok, _ = rec(it)
-                all_ok = all_ok and ok
-            return all_ok, tr
-        if op == "OR":
-            any_ok = False
-            for it in items:
-                ok, _ = rec(it)
-                any_ok = any_ok or ok
-                if ok:
-                    break
-            return any_ok, tr
-        if op == "XOR":
-            chosen = random.choice(items)
-            ok, _ = rec(chosen)
-            tr["chosen"] = items.index(chosen)
-            return ok, tr
-        if op == "IF":
-            cond_ok, _ = rec(items[0])
-            branch = items[1] if cond_ok else (items[2] if len(items) > 2 else None)
-            if branch is None:
-                return True, tr
-            ok, _ = rec(branch)
-            return ok, tr
-        # guards over conditions
-        vals = []
-        for it in items:
-            if "cond" in it or "op" in it:
-                ok, _ = rec(it)
-                vals.append(ok)
+            if top["results"] and not top["results"][-1]:
+                res = _integrate(frames, False, top["tr"])
+            elif top["idx"] >= len(items):
+                res = _integrate(frames, True, top["tr"])
             else:
-                vals.append(False)
-        if op == "NOT":
-            return not vals[0], tr
-        if op == "NOR":
-            return not any(vals), tr
-        if op == "NAND":
-            return not all(vals), tr
+                frames.append(_new_frame(items[top["idx"]]))
+                top["idx"] += 1
+                continue
+            if res:
+                return "done", res[0], res[1], {"frames": frames}
+            continue
+
+        if op == "AND":
+            if top["idx"] >= len(items):
+                res = _integrate(frames, all(top["results"]), top["tr"])
+            else:
+                frames.append(_new_frame(items[top["idx"]]))
+                top["idx"] += 1
+                continue
+            if res:
+                return "done", res[0], res[1], {"frames": frames}
+            continue
+
+        if op == "OR":
+            if top["results"] and top["results"][-1]:
+                res = _integrate(frames, True, top["tr"])
+            elif top["idx"] >= len(items):
+                res = _integrate(frames, any(top["results"]), top["tr"])
+            else:
+                frames.append(_new_frame(items[top["idx"]]))
+                top["idx"] += 1
+                continue
+            if res:
+                return "done", res[0], res[1], {"frames": frames}
+            continue
+
+        if op == "XOR":
+            if top["chosen"] is None:
+                top["chosen"] = random.randrange(len(items))
+                top["tr"]["chosen"] = top["chosen"]
+                frames.append(_new_frame(items[top["chosen"]]))
+                continue
+            res = _integrate(frames, top["results"][0], top["tr"])
+            if res:
+                return "done", res[0], res[1], {"frames": frames}
+            continue
+
+        if op == "IF":
+            if top["phase"] is None:
+                top["phase"] = "cond"
+                frames.append(_new_frame(items[0]))
+                continue
+            if top["phase"] == "cond":
+                cond_ok = top["results"][0]
+                top["phase"] = "branch"
+                branch = items[1] if cond_ok else (items[2] if len(items) > 2 else None)
+                if branch is None:
+                    res = _integrate(frames, True, top["tr"])
+                    if res:
+                        return "done", res[0], res[1], {"frames": frames}
+                    continue
+                frames.append(_new_frame(branch))
+                continue
+            res = _integrate(frames, top["results"][-1], top["tr"])
+            if res:
+                return "done", res[0], res[1], {"frames": frames}
+            continue
+
+        if op in ("NOT", "NOR", "NAND"):
+            if top["idx"] < len(items):
+                frames.append(_new_frame(items[top["idx"]]))
+                top["idx"] += 1
+                continue
+            vals = top["results"]
+            ok = (not vals[0]) if op == "NOT" else \
+                 (not any(vals)) if op == "NOR" else (not all(vals))
+            res = _integrate(frames, ok, top["tr"])
+            if res:
+                return "done", res[0], res[1], {"frames": frames}
+            continue
+
         raise TreeError(f"unhandled operator {op}")
 
-    ok, trace = go(node)
-    return ok, trace, acts, facts
+
+def serialize_state(state: dict) -> str:
+    return json.dumps(state, ensure_ascii=False)
 
 
 def dry_run(node, facts: dict):
     """Evaluate the tree against current facts WITHOUT side effects.
-    Returns (predicted_ok, trace)."""
+    Returns (predicted_ok, trace). Plugin actions that are declared but not
+    loaded predict False with the reason in the trace."""
+    from .actions import availability  # late import, avoids cycle
+
     def go(n, depth=0):
         if "cond" in n:
             ok = eval_cond(n["cond"], facts)
             return ok, {"cond": n["cond"], "ok": ok}
         if "act" in n:
-            return True, {"act": n["act"], "ok": True, "dry": True}
+            ok, note = availability(n["act"])
+            d = {"act": n["act"], "ok": ok, "dry": True}
+            if note:
+                d["detail"] = note
+            return ok, d
         op = n["op"]
         items = n["items"]
         tr = {"op": op, "items": []}

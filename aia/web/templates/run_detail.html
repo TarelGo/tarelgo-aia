@@ -3,10 +3,26 @@
 {% block crumbs %}journal / run {{ r.id }}{% endblock %}
 {% block body %}
 <div class="card">
-  <h2>Run #{{ r.id }} <span class="badge {{ 'green' if r.status=='ok' else 'red' }}">{{ r.status }}</span>
+  <h2>Run #{{ r.id }}
+    <span class="badge {{ 'green' if r.status=='ok' else 'amber' if r.status=='waiting' else 'red' }}">{{ r.status }}</span>
     <span class="badge {{ 'blue' if r.mode=='dry' else 'grey' }}">{{ r.mode }}</span></h2>
-  <p class="muted small mono">{{ r.agent_name }} · {{ r.task_name or '—' }} · {{ r.started_at }} → {{ r.finished_at }} · {{ r.duration_ms }} ms · {{ r.tokens }} tokens</p>
+  <p class="muted small mono">{{ r.agent_name }} · {{ r.task_name or '—' }} · {{ r.started_at }} → {{ r.finished_at or '(not finished yet)' }} · {{ r.duration_ms }} ms · {{ r.tokens }} tokens</p>
   {% if r.error %}<div class="flash err">{{ r.error }}</div>{% endif %}
+
+  {% if r.status == 'waiting' and approval %}
+  <div class="card" style="border-color:#f59e0b">
+    <h3>Human verdict required</h3>
+    <p><b>{{ approval.prompt }}</b></p>
+    <p class="muted small mono">approval #{{ approval.id }} · created {{ approval.created_at }} · expires {{ approval.expires_at }} · silence = REJECT</p>
+    <form method="post" action="{{ panel }}/approvals/{{ approval.id }}/resolve" class="row-form">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <button class="btn go" name="verdict" value="approve">Approve</button>
+      <button class="btn danger" name="verdict" value="reject">Reject</button>
+    </form>
+  </div>
+  {% elif r.status == 'waiting' %}
+  <div class="flash err">This run is waiting, but no pending approval was found — the state may be stale. Nightly cleanup resolves expired approvals as REJECT.</div>
+  {% endif %}
 
   <h3>Tree trace</h3>
   <pre class="mono block">{{ r.trace | pretty_json }}</pre>

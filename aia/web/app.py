@@ -190,15 +190,27 @@ def _startup():
         db.event("warn", "security",
                  "AIA_ADMIN_PATH is empty — a random panel path was generated for this run. "
                  "Set it in .env for a stable hidden URL.")
+    # Plugins (v0.3.0): discover manifests, load everything enabled.
+    # Wrapped: a broken plugin subsystem must never block boot.
+    try:
+        from ..plugins import manager
+        manager.startup()
+    except Exception as _exc:  # noqa: BLE001
+        db.event("error", "plugin", f"plugin subsystem failed to start: {_exc}")
 
 
 @app.on_event("shutdown")
 def _shutdown():
     scheduler.stop()
+    try:
+        from ..plugins import manager
+        manager.shutdown()
+    except Exception:
+        pass
 
 
 # ------------------------------------------------------------------ routers
-from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat  # noqa: E402
+from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat, routes_plugins  # noqa: E402
 
 prefix = PANEL
 app.include_router(routes_auth.router, prefix=prefix)
@@ -207,3 +219,4 @@ app.include_router(routes_endpoints.router, prefix=prefix)
 app.include_router(routes_tasks.router, prefix=prefix)
 app.include_router(routes_ops.router, prefix=prefix)
 app.include_router(routes_chat.router, prefix=prefix)
+app.include_router(routes_plugins.router, prefix=prefix)

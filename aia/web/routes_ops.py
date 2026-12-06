@@ -97,7 +97,7 @@ def journal(request: Request):
     if agent_f.isdigit():
         sql += " AND r.agent_id=?"
         args.append(int(agent_f))
-    if status_f in ("ok", "fail"):
+    if status_f in ("ok", "fail", "waiting"):
         sql += " AND r.status=?"
         args.append(status_f)
     if mode_f in ("run", "dry"):
@@ -120,7 +120,31 @@ def run_detail(request: Request, run_id: int):
         [run_id])
     if not r:
         return RedirectResponse(PANEL + "/journal?err=Run+not+found", status_code=302)
-    return render(request, "run_detail.html", {"r": r})
+    approval = None
+    if r["status"] == "waiting":
+        approval = db.one(
+            "SELECT * FROM approvals WHERE run_id=? AND status='pending' ORDER BY id DESC LIMIT 1",
+            [run_id])
+    return render(request, "run_detail.html", {"r": r, "approval": approval})
+
+
+@router.post("/approvals/{aid}/resolve")
+async def approval_resolve(request: Request, aid: int):
+    form = await form_of(request)
+    verdict = form.get("verdict", "")
+    ap = db.one("SELECT * FROM approvals WHERE id=? AND status='pending'", [aid])
+    if not ap:
+        return RedirectResponse(PANEL + "/journal?err=Approval+not+found+or+already+resolved",
+                                status_code=302)
+    if verdict not in ("approve", "reject"):
+        return RedirectResponse(PANEL + f"/runs/{ap['run_id']}?err=Unknown+verdict", status_code=302)
+    approved = verdict == "approve"
+    # resume_run owns the approval record: it marks the verdict and resumes
+    audit(request, "approval.resolve", f"#{aid} {verdict}")
+    ok, msg = runner.resume_run(ap["run_id"], approved=approved, verdict_by="admin")
+    dest = "msg" if ok else "err"
+    return RedirectResponse(PANEL + f"/runs/{ap['run_id']}?{dest}=" + msg.replace(" ", "+"),
+                            status_code=302)
 
 
 @router.get("/events")

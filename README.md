@@ -4,7 +4,8 @@
 for a herd of AI agents: one master **AIA**, a flock of worker **AIKI**
 (managed agents acting over whitelisted HTTP connects), and reasoning
 **NEURO** agents you create from a chat and categorize by the top-10 world
-AI model families.
+AI model families. Extendable through **plugins** — thin kernel, thick
+plugins.
 
 Part of the **TarelGo** ecosystem — [tarelgo.com](https://tarelgo.com)
 (neighbors: Gate, Gate AI, Captcha AI, Pay).
@@ -84,6 +85,17 @@ searches, tags and clones everyone.
   SQLite backup taken before any mass deletion. `audit_log` never
   auto-deletes.
 - **Kill switch** — one button stops the entire herd.
+- **Plugins (v0.3.0)** — manifest-driven (`plugin.yaml`), capability-scoped
+  (network / secrets / fs), hook-based (`on_load`, `on_unload`,
+  `on_action`, `on_error` via action wrappers), hard timeouts with a
+  *degraded* flag: a hung or crashing plugin can never take the kernel
+  down. The reference plugin `example-hello` ships disabled.
+- **Human-in-the-loop** — the core action `wait_approval` pauses a run
+  (status `waiting`), the interpreter stack is serialized into the run
+  row, and an admin verdict (Approve / Reject on the run page — or later
+  through a transport plugin, e.g. Telegram buttons) resumes the tree
+  exactly where it stopped. Fail-safe: an unanswered approval expires and
+  counts as **REJECT** — silence never approves an action.
 
 ## Security posture (the panel must be hostile to strangers)
 
@@ -134,6 +146,39 @@ point `AIA_PUBLIC_URL` at your domain, optionally set `AIA_IP_ALLOWLIST`.
 
 `/health` is the unauthenticated liveness probe.
 
+## Plugins in 60 seconds
+
+A plugin is a folder with a manifest; discovery is strict, loading is
+explicit (enable on the Plugins page), and every capability is declared:
+
+```yaml
+name: my-plugin
+version: 1.0.0
+api: ">=1.0"
+entry: plugin.py
+permissions:
+  network: [api.example.com]
+  secrets: [token]
+  fs: false
+actions:
+  - name: my_action
+    description: does one thing
+    function: action_my_action
+```
+
+Rules that make this safe on a small VPS:
+
+1. Every hook and plugin action runs on a worker pool with hard timeouts.
+2. A timeout or crash marks the plugin `degraded` and returns
+   `(False, reason)` to the run — the kernel never falls with it.
+3. Secrets are Fernet-encrypted under a plugin-only namespace and
+   decrypted only at call time.
+4. `ctx.http()` is locked to the hosts declared in `permissions.network`.
+5. Trees referencing a disabled plugin action validate fine and fail
+   gracefully at run time with a clear message — nothing crashes.
+
+Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
+
 ## Action tree in 60 seconds
 
 ```json
@@ -162,17 +207,19 @@ point `AIA_PUBLIC_URL` at your domain, optionally set `AIA_IP_ALLOWLIST`.
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.2.0: `visit_read`, `check_replies`, `http_call`,
-`post`, `comment`, `like`, `generate_text`, `notify_admin`. Publishing
-actions are plain HTTP templates executed against the connect's whitelist —
-point them at whatever API your target site exposes.
+Actions available in v0.3.0: `visit_read`, `check_replies`, `http_call`,
+`post`, `comment`, `like`, `generate_text`, `notify_admin`,
+`wait_approval` (HITL pause) — plus anything your enabled plugins
+register. Publishing actions are plain HTTP templates executed against the
+connect's whitelist — point them at whatever API your target site exposes.
 
 ## Data & maintenance
 
 - SQLite at `data/aia.db` (WAL). Nightly backup to `data/backups/` (7 kept),
   manual backup from Settings, automatic pre-mass-delete backup.
 - Retention: runs older than `AIA_RUNS_RETENTION_DAYS` (default 30) are
-  pruned nightly; trash purges after `AIA_TRASH_DAYS` (default 7).
+  pruned nightly; trash purges after `AIA_TRASH_DAYS` (default 7);
+  expired `wait_approval` verdicts resolve as REJECT nightly.
 - `audit_log` and `login_attempts` are never auto-pruned.
 
 ## Glossary
@@ -186,6 +233,9 @@ point them at whatever API your target site exposes.
 | Binding | the connect<->AIKI pair carrying the grazing schedule |
 | Grazing | one scheduled run inside a window (with jitter) |
 | Watch | the page where you see who walked, who missed, who failed |
+| Plugin | a manifest-driven extension adding action types and hooks |
+| Approval | a human verdict on a paused (HITL) run: approve / reject |
+| waiting | run status: paused on `wait_approval`, resumes on a verdict |
 
 NEURO family taxonomy: top-10 world AI model families by public leaderboards
 (Artificial Analysis Intelligence Index, BenchLM frontier top-10,

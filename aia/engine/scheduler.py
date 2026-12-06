@@ -8,7 +8,9 @@ Every minute:
     pick the highest-priority task not yet run today and execute it
   - watchdog: if a binding's window closed with zero runs -> warn once
 
-Nightly: retention (runs older than N days), trash purge, SQLite backup.
+Nightly: retention (runs older than N days), trash purge, SQLite backup,
+approval expiry — a pending wait_approval older than its TTL counts as
+REJECT (fail-safe: silence never approves an action).
 """
 import hashlib
 import json
@@ -152,11 +154,32 @@ def retention() -> None:
     db.event("info", "system", "Nightly retention done (runs + trash)")
 
 
+def expire_approvals() -> None:
+    """HITL fail-safe: expired approvals resolve as REJECTED and the paused
+    runs continue down their fallback branches."""
+    rows = db.q(
+        "SELECT id, run_id FROM approvals WHERE status='pending' "
+        "AND expires_at IS NOT NULL AND expires_at <= datetime('now','localtime')"
+    )
+    for r in rows:
+        db.ex("UPDATE approvals SET status='expired', resolved_at=datetime('now','localtime'), "
+              "verdict_by='timeout' WHERE id=?", [r["id"]])
+        db.event("warn", "approval",
+                 f"Approval #{r['id']} expired — counted as REJECT (fail-safe)")
+        try:
+            runner.resume_run(r["run_id"], approved=False, verdict_by="timeout")
+        except Exception as exc:  # noqa: BLE001 — nightly job must survive
+            db.event("error", "approval", f"resume after expiry failed: {exc}")
+    if rows:
+        db.event("info", "approval", f"{len(rows)} expired approval(s) resolved as REJECT")
+
+
 def _nightly() -> None:
     if db.kv_get("kill_switch") == "1":
         return
     backup("nightly")
     retention()
+    expire_approvals()
 
 
 def start() -> None:

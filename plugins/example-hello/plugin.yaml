@@ -1,0 +1,16 @@
+name: example-hello
+version: 1.0.0
+api: ">=1.0"
+description: >
+  Minimal reference plugin. Registers one safe demo action (hello_ping),
+  greets on load and unload. Ships disabled — enable it from the Plugins
+  page to see the whole loop: manifest, hooks, action registration.
+entry: plugin.py
+permissions:
+  network: []
+  secrets: []
+  fs: false
+actions:
+  - name: hello_ping
+    description: Log a hello message into the event bell (safe demo action).
+    function: action_hello_ping
