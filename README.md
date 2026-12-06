@@ -16,9 +16,9 @@ Part of the **TarelGo** ecosystem — [tarelgo.com](https://tarelgo.com)
 
 ## Live demo (static walkthrough)
 
-The repository is private for now — the demo lives on the site instead.
-Every page below is a **static preview with sample data**: same layout, same
-design tokens as the real admin panel, but every action is disabled.
+The demo lives on the site — every page below is a **static preview with
+sample data**: same layout, same design tokens as the real admin panel, but
+every action is disabled. Clone the repo to run the real thing.
 
 | Page | Preview |
 |---|---|
