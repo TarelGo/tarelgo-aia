@@ -32,7 +32,8 @@
         <td class="small">
           net: <span class="mono small">{{ p.perms.network | join(', ') if p.perms.network else 'none' }}</span><br>
           secrets: <span class="mono small">{{ p.perms.secrets | join(', ') if p.perms.secrets else 'none' }}</span><br>
-          fs: <span class="mono small">{{ 'yes' if p.perms.fs else 'no' }}</span>
+          fs: <span class="mono small">{{ 'yes' if p.perms.fs else 'no' }}</span><br>
+          approvals: <span class="mono small">{{ 'yes — can resolve HITL verdicts' if p.perms.approvals else 'no' }}</span>
         </td>
         <td>
           <form method="post" action="{{ panel }}/plugins/{{ p.row.name }}/{{ 'disable' if p.row.enabled else 'enable' }}" class="row-form">
@@ -57,6 +58,22 @@
         </td>
       </tr>
       {% endif %}
+      {% if p.config %}
+      <tr>
+        <td colspan="6">
+          <div class="small muted">Plugin configuration (plain settings, never put secrets here — use the secrets block):</div>
+          <form method="post" action="{{ panel }}/plugins/{{ p.row.name }}/config" class="row-form">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            {% for c in p.config %}
+            <label class="small muted">{{ c.title }} <span class="mono">({{ c.key }})</span>
+              <input name="{{ c.key }}" value="{{ c.value }}" placeholder="{{ c.default or c.key }}" maxlength="200" autocomplete="off">
+            </label>
+            {% endfor %}
+            <button class="btn ghost">Save config</button>
+          </form>
+        </td>
+      </tr>
+      {% endif %}
     {% else %}
       <tr><td colspan="6" class="muted">No plugins discovered yet. Drop a folder with plugin.yaml into the plugins dir and press Rescan.</td></tr>
     {% endfor %}
@@ -66,7 +83,7 @@
 
 <div class="card">
   <h2>Human-in-the-loop (HITL)</h2>
-  <p class="muted small">The core action <span class="mono">wait_approval</span> pauses a run and asks for a human verdict. Pending verdicts live on the run page in the <a href="{{ panel }}/journal?status=waiting">Journal</a>. An approval that nobody answers within its TTL counts as <b>REJECT</b> — silence never approves an action. A transport plugin (e.g. Telegram buttons) can deliver verdicts later; the kernel itself never depends on any chat.</p>
+  <p class="muted small">The core action <span class="mono">wait_approval</span> pauses a run and asks for a human verdict. Pending verdicts live on the run page in the <a href="{{ panel }}/journal?status=waiting">Journal</a>. An approval that nobody answers within its TTL counts as <b>REJECT</b> — silence never approves an action. Transport plugins (Telegram, Discord) can deliver and resolve verdicts from chat: they declare <span class="mono">approvals: true</span> and every verdict is attributed to its chat user in the journal. The kernel itself never depends on any chat.</p>
   <p><a class="btn ghost" href="{{ panel }}/journal?status=waiting">Open waiting runs</a></p>
 </div>
 {% endblock %}

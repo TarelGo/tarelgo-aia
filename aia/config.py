@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -98,7 +98,7 @@ TREE_MAX_DEPTH = 3  # nesting levels of operator nodes (frozen in v0.2.0)
 # Master switch: AIA_PLUGINS=0 hard-disables the whole plugin system.
 PLUGINS_ON = env("AIA_PLUGINS", "1") == "1"
 PLUGINS_DIR = pathlib.Path(env("AIA_PLUGINS_DIR", str(ROOT / "plugins"))).resolve()
-PLUGIN_API_VERSION = "1.0"          # bump on breaking Plugin API changes
+PLUGIN_API_VERSION = "1.1"          # 1.1: config keys + approvals transport
 # Hooks must answer within these budgets; a hung hook degrades the plugin,
 # never the kernel.
 PLUGIN_HOOK_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_HOOK_TIMEOUT", "15")))

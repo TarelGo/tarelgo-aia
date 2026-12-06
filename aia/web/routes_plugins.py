@@ -39,11 +39,16 @@ def _plugin_rows() -> list[dict]:
             "mask": manager.secret_mask(r["name"], k) if db.kv_get(
                 f"plugin_secret:{r['name']}:{k}") else "",
         } for k in (perms.get("secrets") or [])]
+        config_keys = [{
+            **c,
+            "value": db.kv_get(f"plugin_config:{r['name']}:{c['key']}", c.get("default", "")),
+        } for c in (perms.get("config") or [])]
         out.append({
             "row": r,
             "perms": perms,
             "actions": actions,
             "secrets": secrets,
+            "config": config_keys,
             "badge": BADGE.get(r["status"], "grey"),
             "loaded": manager.is_loaded(r["name"]),
         })
@@ -112,4 +117,19 @@ async def plugin_secret_set(request: Request, name: str):
                                 status_code=302)
     audit(request, "plugin.secret.set", f"{name}:{key}")
     return RedirectResponse(PANEL + f"/plugins?msg=Secret+{key}+saved+for+{name}",
+                            status_code=302)
+
+
+@router.post("/plugins/{name}/config")
+async def plugin_config_set(request: Request, name: str):
+    form = await form_of(request)
+    values = {k: (v or "").strip() for k, v in form.items() if k != "_csrf"}
+    try:
+        saved = manager.set_config_values(name, values)
+    except ValueError as exc:
+        return RedirectResponse(PANEL + f"/plugins?err={str(exc).replace(' ', '+')}",
+                                status_code=302)
+    audit(request, "plugin.config.set", f"{name}: {', '.join(sorted(saved))}")
+    db.event("info", "plugin", f"config updated for '{name}': {', '.join(sorted(saved))}")
+    return RedirectResponse(PANEL + f"/plugins?msg=Config+saved+for+{name}",
                             status_code=302)

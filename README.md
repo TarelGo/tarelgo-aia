@@ -85,17 +85,27 @@ searches, tags and clones everyone.
   SQLite backup taken before any mass deletion. `audit_log` never
   auto-deletes.
 - **Kill switch** — one button stops the entire herd.
-- **Plugins (v0.3.0)** — manifest-driven (`plugin.yaml`), capability-scoped
-  (network / secrets / fs), hook-based (`on_load`, `on_unload`,
-  `on_action`, `on_error` via action wrappers), hard timeouts with a
-  *degraded* flag: a hung or crashing plugin can never take the kernel
-  down. The reference plugin `example-hello` ships disabled.
+- **Plugins (v0.3.0, API 1.1)** — manifest-driven (`plugin.yaml`),
+  capability-scoped (network / secrets / fs / config / approvals),
+  hook-based (`on_load`, `on_unload`, `on_error` via action wrappers),
+  hard timeouts with a *degraded* flag: a hung or crashing plugin can
+  never take the kernel down. `permissions.config` renders a settings form
+  on the Plugins page; `permissions.approvals` unlocks the HITL transport
+  capability. The reference plugin `example-hello` ships disabled.
+- **Bundled transport plugins (v0.3.1, free)** — `telegram-approval`
+  (long polling, no webhook) and `discord-approval` (REST polling, no
+  gateway): announce pending approvals in your chat and resolve them with
+  `approve 12` / `!aia approve 12`; add `telegram_send` / `discord_send`
+  tree actions. Allowlist-based: only your user ids can issue verdicts,
+  every verdict is attributed to its chat user in the journal.
 - **Human-in-the-loop** — the core action `wait_approval` pauses a run
   (status `waiting`), the interpreter stack is serialized into the run
-  row, and an admin verdict (Approve / Reject on the run page — or later
-  through a transport plugin, e.g. Telegram buttons) resumes the tree
-  exactly where it stopped. Fail-safe: an unanswered approval expires and
-  counts as **REJECT** — silence never approves an action.
+  row, and a human verdict (Approve / Reject on the run page, or from chat
+  through a transport plugin) resumes the tree exactly where it stopped.
+  Verdict application is serialized — two transports racing on the same
+  approval cannot double-execute the tree. Fail-safe: an unanswered
+  approval expires and counts as **REJECT** — silence never approves an
+  action.
 
 ## Security posture (the panel must be hostile to strangers)
 
@@ -207,11 +217,12 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.3.0: `visit_read`, `check_replies`, `http_call`,
+Actions available in v0.3.1: `visit_read`, `check_replies`, `http_call`,
 `post`, `comment`, `like`, `generate_text`, `notify_admin`,
 `wait_approval` (HITL pause) — plus anything your enabled plugins
-register. Publishing actions are plain HTTP templates executed against the
-connect's whitelist — point them at whatever API your target site exposes.
+register (`telegram_send`, `discord_send`, ...). Publishing actions are
+plain HTTP templates executed against the connect's whitelist — point them
+at whatever API your target site exposes.
 
 ## Data & maintenance
 

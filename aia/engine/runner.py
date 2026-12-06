@@ -6,11 +6,17 @@ verdict (approve/reject) resumes the tree exactly where it stopped.
 Fail-safe: a pending approval that expires is treated as REJECT.
 """
 import json
+import threading
 import time
 from datetime import datetime
 
 from .. import config, db
 from . import actions, tree
+
+# One verdict at a time, process-wide: two simultaneous resumes of the same
+# run (admin double-click, Telegram AND Discord transport) must never both
+# execute the tree — side-effectful actions would run twice.
+_RESUME_LOCK = threading.Lock()
 
 
 def _today() -> str:
@@ -244,12 +250,25 @@ def execute_task(task_id: int, mode: str = "run") -> tuple[int, str]:
     return run_id, ("dry-run complete" if mode == "dry" else "ok") if ok else error
 
 
-def resume_run(run_id: int, approved: bool, verdict_by: str = "") -> tuple[bool, str]:
+def resume_run(run_id: int, approved: bool, verdict_by: str = "",
+               approval_id: int | None = None) -> tuple[bool, str]:
     """Apply a human verdict to a waiting run and continue the tree.
     Returns (resumed, detail): resumed=False only when the verdict could NOT
     be applied (wrong state, kill switch, corrupt data). When resumed=True
     the tree continued — detail says whether it finished ok, failed, or
-    paused again on the next HITL node."""
+    paused again on the next HITL node.
+
+    approval_id targets the verdict at ONE pending approval. Transport
+    plugins must pass it: a stale verdict for an already-resolved approval
+    then refuses cleanly instead of leaking onto the run's NEXT pending
+    approval. Admin UI / expiry path may omit it (applies to the oldest
+    pending approval of the run, preserving the v0.3.0 behavior)."""
+    with _RESUME_LOCK:
+        return _resume_run_locked(run_id, approved, verdict_by, approval_id)
+
+
+def _resume_run_locked(run_id: int, approved: bool, verdict_by: str,
+                       approval_id: int | None) -> tuple[bool, str]:
     run = db.one("SELECT * FROM runs WHERE id=?", [run_id])
     if not run:
         return False, "run not found"
@@ -274,10 +293,19 @@ def resume_run(run_id: int, approved: bool, verdict_by: str = "") -> tuple[bool,
         return False, "no pause point in saved state"
 
     # The kernel owns the approval state: whoever calls resume (admin UI,
-    # transport plugin, CLI) gets a consistent verdict record.
+    # transport plugin, CLI) gets a consistent verdict record. Targeted
+    # mode (approval_id) refuses stale verdicts instead of mis-applying.
+    pending = db.one("SELECT id FROM approvals WHERE run_id=? AND status='pending' "
+                     "ORDER BY id LIMIT 1", [run_id])
+    if approval_id is not None:
+        if not pending or int(pending["id"]) != int(approval_id):
+            return False, f"approval #{approval_id} already resolved (stale verdict ignored)"
+        target_id = pending["id"]
+    else:
+        target_id = pending["id"] if pending else None
     db.ex("UPDATE approvals SET status=?, verdict_by=?, resolved_at=datetime('now','localtime') "
-          "WHERE run_id=? AND status='pending'",
-          ["approved" if approved else "rejected", verdict_by or "admin", run_id])
+          "WHERE id=?",
+          ["approved" if approved else "rejected", verdict_by or "admin", target_id])
 
     ctx = _load_context(run, task, agent)
     frames[-1]["verdict"] = bool(approved)

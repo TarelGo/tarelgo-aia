@@ -6,6 +6,9 @@ A PluginContext is the ONLY supported way for a plugin to touch the world:
   ctx.data_path(rel)               -> jailed path inside data/plugins/<name>/
   ctx.http(method, url, ...)       -> HTTP restricted to declared network hosts
   ctx.secret(key)                  -> decrypted ONLY at call time, declared keys
+  ctx.config(key)                  -> admin-editable setting from the Plugins page
+  ctx.approvals_pending()          -> HITL transport: list pending approvals
+  ctx.approval_resolve(id, ok, by) -> HITL transport: apply a human verdict
 
 Every capability is checked against the plugin's declared permissions from
 plugin.yaml. Python cannot sandbox arbitrary code inside a process, so the
@@ -27,6 +30,7 @@ class PermissionDenied(PermissionError):
 
 LEVELS = {"info", "warn", "error"}
 HTTP_TIMEOUT = 20.0
+HTTP_MAX_TEXT = 20_000  # response cap: bounded memory, still room for real APIs
 
 
 class PluginContext:
@@ -76,7 +80,7 @@ class PluginContext:
                 r = c.request(method.upper(), url, headers=headers or {},
                               content=body if body is not None else None)
             return {"ok": 200 <= r.status_code < 300, "status": r.status_code,
-                    "text": r.text[:2000], "error": ""}
+                    "text": r.text[:HTTP_MAX_TEXT], "error": ""}
         except Exception as exc:  # noqa: BLE001 — network errors are results, not crashes
             return {"ok": False, "status": 0, "text": "", "error": f"{type(exc).__name__}: {exc}"}
 
@@ -89,3 +93,51 @@ class PluginContext:
                 f"secret '{key}' is not declared in plugin.yaml of '{self.plugin_name}'")
         token = db.kv_get(f"plugin_secret:{self.plugin_name}:{key}")
         return crypto.decrypt(token)
+
+    # ------------------------------------------------------------- config
+    def config(self, key: str) -> str:
+        """Read one of the plugin's declared config keys. Values are plain
+        (non-secret) settings edited by the admin on the Plugins page;
+        secrets must use ctx.secret() instead."""
+        declared = {c["key"]: c for c in (self.permissions.get("config") or [])}
+        if key not in declared:
+            raise PermissionDenied(
+                f"config key '{key}' is not declared in plugin.yaml of '{self.plugin_name}'")
+        return db.kv_get(f"plugin_config:{self.plugin_name}:{key}",
+                         declared[key].get("default", ""))
+
+    # ------------------------------------------------- approvals transport
+    def approvals_pending(self) -> list[dict]:
+        """HITL transport capability: every pending human verdict.
+        Requires permissions.approvals: true in plugin.yaml."""
+        if not self.permissions.get("approvals"):
+            raise PermissionDenied(
+                f"plugin '{self.plugin_name}' has no approvals permission")
+        rows = db.q(
+            "SELECT a.id, a.run_id, a.task_id, a.agent_id, a.prompt, "
+            "a.created_at, a.expires_at, ag.name AS agent_name "
+            "FROM approvals a LEFT JOIN agents ag ON ag.id = a.agent_id "
+            "WHERE a.status='pending' ORDER BY a.id")
+        return [dict(r) for r in rows]
+
+    def approval_resolve(self, approval_id: int, approved: bool,
+                         by: str = "") -> tuple[bool, str]:
+        """HITL transport capability: apply one human verdict. The kernel
+        owns the approval record; the verdict is attributed to `by`
+        (e.g. 'telegram:12345'). Targeted by approval id, so a stale verdict
+        for an already-resolved approval can never hit a NEW pending one."""
+        if not self.permissions.get("approvals"):
+            raise PermissionDenied(
+                f"plugin '{self.plugin_name}' has no approvals permission")
+        try:
+            approval_id = int(approval_id)
+        except (TypeError, ValueError):
+            return False, "bad approval id"
+        ap = db.one("SELECT id, run_id FROM approvals WHERE id=?", [approval_id])
+        if not ap:
+            return False, f"approval #{approval_id} not found"
+        from ..engine import runner  # local import: no plugin can force a cycle
+        return runner.resume_run(
+            ap["run_id"], bool(approved),
+            verdict_by=(by or f"plugin:{self.plugin_name}")[:80],
+            approval_id=approval_id)

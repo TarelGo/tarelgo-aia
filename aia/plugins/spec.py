@@ -15,6 +15,9 @@ Manifest contract (Plugin API 1.0):
       network: []                #   hostnames the plugin's ctx.http() may call
       secrets: []                #   secret keys the plugin may read
       fs: false                  #   data dir under data/plugins/<name>/
+      approvals: false           #   HITL transport: list/resolve pending approvals
+      config:                    #   admin-editable settings shown on the Plugins page
+        - {key: chat_id, title: "Chat to serve", default: ""}
     actions:                     # new Action Tree node types
       - name: hello_ping
         description: ...
@@ -33,9 +36,11 @@ ACTION_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
 FUNC_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 SECRET_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
+CONFIG_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 
 TOP_LEVEL = {"name", "version", "api", "description", "entry", "permissions", "actions"}
-PERM_KEYS = {"network", "secrets", "fs"}
+PERM_KEYS = {"network", "secrets", "fs", "approvals", "config"}
+CONFIG_KEYS = {"key", "title", "default"}
 ACTION_KEYS = {"name", "description", "function"}
 
 RESERVED_NAMES = {"core", "aia", "system"}
@@ -103,7 +108,26 @@ def parse(path) -> dict:
         raise PluginSpecError(f"unknown permission keys: {sorted(unknown_p)}")
     permissions = {
         "network": [], "secrets": [], "fs": bool(perms_in.get("fs", False)),
+        "approvals": bool(perms_in.get("approvals", False)),
+        "config": [],
     }
+    if "approvals" in perms_in and not isinstance(perms_in["approvals"], bool):
+        raise PluginSpecError("permissions.approvals must be a boolean")
+    for i, c in enumerate(perms_in.get("config") or []):
+        if not isinstance(c, dict):
+            raise PluginSpecError(f"permissions.config[{i}] must be a mapping")
+        unknown_c = set(c) - CONFIG_KEYS
+        if unknown_c:
+            raise PluginSpecError(f"permissions.config[{i}]: unknown keys {sorted(unknown_c)}")
+        ckey = str(c.get("key") or "")
+        if not CONFIG_KEY_RE.match(ckey):
+            raise PluginSpecError(
+                f"permissions.config[{i}]: bad key {ckey!r}: lowercase letters/digits/underscore")
+        permissions["config"].append({
+            "key": ckey,
+            "title": str(c.get("title") or ckey)[:100],
+            "default": str(c.get("default") or "")[:200],
+        })
     for host in perms_in.get("network") or []:
         if not isinstance(host, str) or not HOST_RE.match(host.strip().lower()):
             raise PluginSpecError(f"bad network permission: {host!r}")

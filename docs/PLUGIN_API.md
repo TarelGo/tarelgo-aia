@@ -1,10 +1,13 @@
-# TarelGo AIA — Plugin API 1.0
+# TarelGo AIA — Plugin API 1.1
 
 Thin kernel, thick plugins. A plugin adds **action types** to Action Trees,
 **hooks** to the lifecycle, and gets **scoped capabilities** (network /
-secrets / fs) through one context object. The kernel never depends on any
-plugin; a hung or crashing plugin is flagged *degraded* and can never take
-the kernel down.
+secrets / fs / config / approvals) through one context object. The kernel
+never depends on any plugin; a hung or crashing plugin is flagged *degraded*
+and can never take the kernel down.
+
+1.1 adds `permissions.config` (admin-editable settings) and the
+`approvals` transport capability for HITL verdicts from chat.
 
 ## 1. Layout
 
@@ -24,7 +27,7 @@ repo root), press **Rescan** on the Plugins page, then **Enable**.
 ```yaml
 name: my-plugin            # [a-z][a-z0-9-]{1,31}, must match the folder name
 version: 1.0.0
-api: ">=1.0"               # Plugin API constraint (only >= is supported)
+api: ">=1.1"               # Plugin API constraint (only >= is supported)
 description: what it does
 entry: plugin.py
 permissions:               # declarative capabilities
@@ -33,6 +36,9 @@ permissions:               # declarative capabilities
   secrets:                 # keys the plugin may read via ctx.secret()
     - token
   fs: false                # private data dir data/plugins/<name>/
+  approvals: false         # HITL transport: list/resolve pending verdicts
+  config:                  # admin-editable settings on the Plugins page
+    - {key: chat_id, title: "Chat to serve", default: ""}
 actions:
   - name: my_action        # new Action Tree node type, [a-z][a-z0-9_]{1,39}
     description: one line
@@ -93,9 +99,12 @@ kernel publish actions do it — that part is your responsibility.
 | Call | Gate |
 |---|---|
 | `ctx.log(level, message)` | goes to the event bell, prefixed `[plugin:<name>]` |
-| `ctx.http(method, url, headers=, body=, timeout=)` | host must be in `permissions.network`; returns `{ok, status, text, error}`, never raises |
+| `ctx.http(method, url, headers=, body=, timeout=)` | host must be in `permissions.network`; returns `{ok, status, text, error}`, never raises; response body capped at 20 KB |
 | `ctx.secret(key)` | key must be in `permissions.secrets`; Fernet-decrypted only at call time; admin sets values on the Plugins page |
+| `ctx.config(key)` | key must be in `permissions.config`; plain (non-secret) value from the Plugins page, falls back to the manifest default |
 | `ctx.data_path(rel)` | requires `fs: true`; jailed under `data/plugins/<name>/`, traversal rejected |
+| `ctx.approvals_pending()` | requires `approvals: true`; returns every pending HITL approval (id, run_id, agent_name, prompt, expires_at, ...) |
+| `ctx.approval_resolve(id, approved, by=)` | requires `approvals: true`; applies one human verdict through the kernel; targeted by approval id, so a stale verdict can never hit a newer pending one; `by` is recorded verbatim (e.g. `telegram:12345`) |
 
 **Trust model.** Python does not sandbox in-process code. Permissions gate
 the provided capabilities and make misuse loud and auditable; they are not
@@ -115,8 +124,9 @@ serialized into `runs.state`, and a pending approval row is created.
 ```
 
 - Verdicts happen on the run page (Approve / Reject) — or through a
-  transport plugin (e.g. Telegram buttons) that calls the same verdict
-  endpoint. The kernel never depends on any chat.
+  transport plugin that calls `ctx.approval_resolve()`. The kernel never
+  depends on any chat; verdicts from chats are attributed to their user id
+  in the journal (`telegram:12345`, `discord:67890`, ...).
 - **Fail-safe:** when the TTL passes, nightly maintenance resolves the
   approval as **REJECT** and the tree continues down its fallback branches.
   Silence never approves an action.
@@ -124,6 +134,11 @@ serialized into `runs.state`, and a pending approval row is created.
   at the next one after a verdict.
 - Dry-runs predict `wait_approval` as ok with the note "will pause the run
   for a human verdict".
+- Transport plugins announce pending approvals by polling
+  `ctx.approvals_pending()` on a background thread (see the bundled
+  `telegram-approval` / `discord-approval` plugins as reference). Verdict
+  application is serialized in the kernel — two transports racing on the
+  same approval cannot double-execute the tree.
 
 ## 7. Compatibility rules
 
@@ -133,10 +148,13 @@ serialized into `runs.state`, and a pending approval row is created.
 - Uninstalling a plugin folder leaves old runs readable: their traces are
   stored data, not live trees.
 - `api` is a hard gate: a plugin demanding `>=2.0` refuses to load on a
-  1.x kernel instead of misbehaving.
+  1.x kernel instead of misbehaving. The bundled transport plugins demand
+  `>=1.1` because they use the approvals capability.
 
 ## 8. Publishing
 
 Name repos `tarelgo-plugin-<name>`, MIT license, ship `plugin.yaml` +
 entry module + a README with the permissions table. Fork
-`tarelgo-plugin-template` (coming in v0.3.1) for the skeleton.
+`tarelgo-plugin-template` (coming in v0.3.2) for the skeleton. The bundled
+`telegram-approval` and `discord-approval` plugins are the reference
+implementation of a transport plugin.

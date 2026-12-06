@@ -141,7 +141,8 @@ async def approval_resolve(request: Request, aid: int):
     approved = verdict == "approve"
     # resume_run owns the approval record: it marks the verdict and resumes
     audit(request, "approval.resolve", f"#{aid} {verdict}")
-    ok, msg = runner.resume_run(ap["run_id"], approved=approved, verdict_by="admin")
+    ok, msg = runner.resume_run(ap["run_id"], approved=approved, verdict_by="admin",
+                                approval_id=ap["id"])
     dest = "msg" if ok else "err"
     return RedirectResponse(PANEL + f"/runs/{ap['run_id']}?{dest}=" + msg.replace(" ", "+"),
                             status_code=302)

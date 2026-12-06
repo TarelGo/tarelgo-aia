@@ -1,0 +1,24 @@
+name: discord-approval
+version: 1.0.0
+api: ">=1.1"
+description: >
+  Free transport plugin: delivers pending HITL approvals to a Discord
+  channel and resolves them with commands (!aia approve 12 / !aia reject 12
+  / !aia status). Plain REST polling against discord.com — no gateway
+  websocket, no public endpoint, no extra dependencies. Adds a discord_send
+  action so trees can post to the channel. Ships disabled; see README.md.
+entry: plugin.py
+permissions:
+  network:
+    - discord.com
+  secrets:
+    - bot_token
+  fs: false
+  approvals: true
+  config:
+    - {key: channel_id, title: "Discord channel id the bot serves (Developer Mode -> Copy ID)", default: ""}
+    - {key: allowed_users, title: "Discord user ids allowed to approve/reject, comma-separated", default: ""}
+actions:
+  - name: discord_send
+    description: Send a text message to the configured Discord channel ({text} placeholder supported).
+    function: action_send

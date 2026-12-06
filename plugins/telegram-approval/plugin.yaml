@@ -1,0 +1,24 @@
+name: telegram-approval
+version: 1.0.0
+api: ">=1.1"
+description: >
+  Free transport plugin: delivers pending HITL approvals to a Telegram chat
+  and resolves them with plain commands (approve 12 / reject 12 / status).
+  Long polling against api.telegram.org only — no webhook, no public
+  endpoint, no extra dependencies. Adds a telegram_send action so trees can
+  post messages to the chat. Ships disabled; see README.md inside for setup.
+entry: plugin.py
+permissions:
+  network:
+    - api.telegram.org
+  secrets:
+    - bot_token
+  fs: false
+  approvals: true
+  config:
+    - {key: chat_id, title: "Telegram chat id the bot serves (see setup hint)", default: ""}
+    - {key: allowed_users, title: "Telegram user ids allowed to approve/reject, comma-separated", default: ""}
+actions:
+  - name: telegram_send
+    description: Send a text message to the configured Telegram chat ({text} placeholder supported).
+    function: action_send

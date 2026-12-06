@@ -256,6 +256,30 @@ class PluginManager:
         except ValueError:
             return []
 
+    # ------------------------------------------------------------- config
+    def declared_config(self, name: str) -> list[dict]:
+        row = db.one("SELECT permissions FROM plugins WHERE name=?", [name])
+        if not row:
+            return []
+        try:
+            return json.loads(row["permissions"] or "{}").get("config") or []
+        except ValueError:
+            return []
+
+    def set_config_values(self, name: str, values: dict) -> list[str]:
+        """Store declared, non-secret config keys for a plugin. Unknown keys
+        are rejected — the manifest is the only source of truth."""
+        declared = {c["key"] for c in self.declared_config(name)}
+        if not declared:
+            raise ValueError(f"plugin '{name}' declares no config keys")
+        saved = []
+        for key, value in (values or {}).items():
+            if key not in declared:
+                raise ValueError(f"config key '{key}' is not declared in plugin.yaml of '{name}'")
+            db.kv_set(f"plugin_config:{name}:{key}", str(value)[:200])
+            saved.append(key)
+        return saved
+
     def declared_actions(self, name: str) -> list[str]:
         row = db.one("SELECT actions FROM plugins WHERE name=?", [name])
         if not row:
