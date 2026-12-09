@@ -97,7 +97,9 @@ searches, tags and clones everyone.
   gateway): announce pending approvals in your chat and resolve them with
   `approve 12` / `!aia approve 12`; add `telegram_send` / `discord_send`
   tree actions. Allowlist-based: only your user ids can issue verdicts,
-  every verdict is attributed to its chat user in the journal.
+  every verdict is attributed to its chat user in the journal. The
+  canonical, up-to-date plugin registry lives in the free companion repo
+  [TarelGo/tarelgo-aia-plugins](https://github.com/TarelGo/tarelgo-aia-plugins).
 - **Human-in-the-loop** — the core action `wait_approval` pauses a run
   (status `waiting`), the interpreter stack is serialized into the run
   row, and a human verdict (Approve / Reject on the run page, or from chat

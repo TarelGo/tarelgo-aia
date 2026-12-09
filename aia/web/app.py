@@ -75,7 +75,16 @@ def render(request: Request, name: str, ctx: dict):
 
 
 async def form_of(request: Request) -> dict:
-    f = await request.form()
+    # Guard (below) parses every authenticated panel POST body once for the
+    # CSRF check and caches it on request.state.form (State is backed by the
+    # ASGI scope, so the endpoint sees the same object). On starlette >= 1.0
+    # form() consumes the body via stream() and the middleware replays an
+    # empty body downstream — re-reading request.form() here would return {}.
+    # Pre-auth POSTs (setup/login) bypass the CSRF block, so state.form is
+    # unset there and we parse the fresh body as before.
+    f = getattr(request.state, "form", None)
+    if f is None:
+        f = await request.form()
     return dict(f)
 
 
