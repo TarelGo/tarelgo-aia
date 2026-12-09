@@ -12,12 +12,26 @@
         <label>Name</label><input name="name" required value="{{ t.name if t else '' }}">
         <label>Description</label><input name="description" value="{{ t.description if t else '' }}">
         <p class="muted small">Operators: THEN, AND, OR (fallback chain), XOR (one random action), IF/ELSE, NOT, NOR, NAND. Nesting depth ≤ 3.</p>
-        <p class="muted small">Actions: visit_read · check_replies · http_call · post · comment · like · generate_text · notify_admin</p>
-        <p class="muted small">Conditions: {"cond":"posted_today"} etc.</p>
+        <p class="muted small">Actions: visit_read · check_replies · http_call · post · comment · like · generate_text · notify_admin · wait_approval</p>
+        <p class="muted small">Conditions: {"cond":"posted_today"} etc. Omit "url" in HTTP actions to use the bound connect's own protocol://host:port/path.</p>
       </div>
       <div>
-        <label>Action tree (JSON)</label>
+        <label title='Tree of actions, JSON. Operator nodes: {"op":"THEN|AND|OR|XOR|IF|NOT|NOR|NAND","items|then|else":[...]}, depth ≤ 3. Action nodes: {"act":"...","params":{...}}. The placeholder {text} is replaced by the LLM draft. Engine HTTP actions ride the AIKI's connect automatically (protocol + auth + whitelist).'>Action tree (JSON)</label>
         <textarea name="tree" rows="14" class="mono">{{ tree_str }}</textarea>
+        <details class="help-card">
+          <summary class="small muted">Copy-paste example</summary>
+          <pre class="mono small">{
+  "op": "THEN",
+  "items": [
+    {"act": "visit_read", "params": {"url": "/"}},
+    {"act": "generate_text", "params": {"prompt": "One short post about what you just read."}},
+    {"op": "XOR", "items": [
+      {"act": "post", "params": {"body": "{\"text\": \"{text}\"}"}},
+      {"act": "notify_admin", "params": {"message": "Publish failed: {text}"}}
+    ]}
+  ]
+}</pre>
+        </details>
       </div>
     </div>
     <button class="btn go">Save template</button>

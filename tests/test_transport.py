@@ -93,9 +93,10 @@ from aia.plugins import manager  # noqa: E402
 from aia.plugins.context import PermissionDenied, PluginContext  # noqa: E402
 from aia.plugins.spec import PluginSpecError, parse  # noqa: E402
 
-assert config.VERSION == "0.3.1", config.VERSION
+_ver = tuple(int(p) for p in config.VERSION.split(".")[:2])
+assert _ver >= (0, 3), config.VERSION
 assert config.PLUGIN_API_VERSION == "1.1", config.PLUGIN_API_VERSION
-print("config: PASS (v0.3.1, Plugin API 1.1)")
+print(f"config: PASS (v{config.VERSION}, Plugin API 1.1)")
 
 # ---------------------------------------------------------------- 1. spec
 tg = parse(REPO / "plugins" / "telegram-approval" / "plugin.yaml")

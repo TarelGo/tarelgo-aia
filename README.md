@@ -16,9 +16,9 @@ Part of the **TarelGo** ecosystem — [tarelgo.com](https://tarelgo.com)
 
 ## Live demo (static walkthrough)
 
-The demo lives on the site — every page below is a **static preview with
-sample data**: same layout, same design tokens as the real admin panel, but
-every action is disabled. Clone the repo to run the real thing.
+The repository is private for now — the demo lives on the site instead.
+Every page below is a **static preview with sample data**: same layout, same
+design tokens as the real admin panel, but every action is disabled.
 
 | Page | Preview |
 |---|---|
@@ -63,9 +63,10 @@ searches, tags and clones everyone.
 - **Registry** — AIA / AIKI / NEURO in one list: search, filters, sorting,
   categories, tags, clone (an AIKI clone carries its bindings and tasks),
   YAML export/import for mass setup.
-- **Connects** — host, port, path, API key (Fernet-encrypted at rest,
-  shown masked like `sk-****7f3a`), per-connect domain whitelist and daily
-  quota. A one-click connection test.
+- **Connects** — protocol (`http`/`https`), host, port, path, API key
+  (Fernet-encrypted at rest, shown masked like `sk-****7f3a`), per-connect
+  domain whitelist and daily quota. A one-click connection test that sends
+  the same protocol and credentials as real scheduled runs.
 - **Bindings** — the grazing schedule lives on the connect<->AIKI pair:
   time window, deterministic jitter, runs/day, weekdays, "monitor first".
 - **Action trees** — `THEN`, `AND`, `OR` (fallback chains), `XOR` (one
@@ -219,7 +220,7 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.3.1: `visit_read`, `check_replies`, `http_call`,
+Actions available in v0.3.3: `visit_read`, `check_replies`, `http_call`,
 `post`, `comment`, `like`, `generate_text`, `notify_admin`,
 `wait_approval` (HITL pause) — plus anything your enabled plugins
 register (`telegram_send`, `discord_send`, ...). Publishing actions are

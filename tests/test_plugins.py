@@ -81,7 +81,8 @@ from aia.plugins import manager  # noqa: E402
 from aia.plugins.context import PermissionDenied  # noqa: E402
 from aia.plugins.spec import PluginSpecError, parse  # noqa: E402
 
-assert config.VERSION == "0.3.1", config.VERSION
+_ver = tuple(int(p) for p in config.VERSION.split(".")[:2])
+assert _ver >= (0, 3), config.VERSION
 assert config.PLUGINS_DIR == test_plugins, config.PLUGINS_DIR
 assert config.PLUGIN_ACTION_TIMEOUT_S == 3
 print("config: PASS")

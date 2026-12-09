@@ -215,3 +215,24 @@ input[type="checkbox"] { width: auto; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* v0.3.3: inline help */
+.warn-box {
+  color: var(--amber);
+  background: rgba(245, 158, 11, .08);
+  border: 1px solid rgba(245, 158, 11, .3);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  margin: 4px 0 8px;
+}
+.help-card { max-width: 100%; }
+.help-card summary { list-style: none; cursor: pointer; }
+.help-card summary::-webkit-details-marker { display: none; }
+.help-card[open] {
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+}
+.help-card p { margin: 6px 0; }

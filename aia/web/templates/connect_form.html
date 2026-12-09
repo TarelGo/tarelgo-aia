@@ -4,20 +4,28 @@
 {% block body %}
 <div class="card">
   <h2>{{ 'Edit connect' if e else 'New connect' }}</h2>
-  <form method="post" action="{{ panel }}/connects/save">
+  <p class="muted small">Hover any field for a hint. Only Label, Host and Port are stored as-is; everything else has a safe default.</p>
+  <form method="post" action="{{ panel }}/connects/save" id="connect-form">
     <input type="hidden" name="_csrf" value="{{ csrf }}">
     {% if e %}<input type="hidden" name="id" value="{{ e.id }}">{% endif %}
     <div class="grid2">
       <div>
-        <label>Label</label>
+        <label title="Unique name shown everywhere in the panel. Bindings reference connects by this label.">Label</label>
         <input name="label" required value="{{ e.label if e else '' }}">
-        <label>Host (IP or domain)</label>
+        <label title="What scheme the HTTP client uses. Use https whenever the target supports TLS: plain http sends the Authorization header in cleartext, and an http->https redirect strips credentials.">Protocol</label>
+        <select name="protocol">
+          {% for p in ['http','https'] %}
+          <option value="{{ p }}" {{ 'selected' if e and (e.protocol or 'http')==p }}>{{ p }}</option>
+          {% endfor %}
+        </select>
+        <label title="IP or domain of the target service, e.g. api.example.org. Engine actions may only call hosts listed in the Domain whitelist below.">Host (IP or domain)</label>
         <input name="host" required value="{{ e.host if e else '' }}" class="mono">
-        <label>Port</label>
-        <input name="port" type="number" required value="{{ e.port if e else 80 }}" class="mono">
-        <label>Path</label>
+        <label title="TCP port of the target service. Empty = well-known default: 443 for https, 80 for http.">Port</label>
+        <input name="port" type="number" value="{{ e.port if e else '' }}" class="mono" placeholder="443 for https, 80 for http">
+        <div id="port-warn" class="warn-box" style="display:none"></div>
+        <label title="URL path appended after host:port. Must start with /. Leave / if the host itself is the API root.">Path</label>
         <input name="path" value="{{ e.path if e else '/' }}" class="mono">
-        <label>Auth type</label>
+        <label title="How the stored secret is attached to every request: bearer — Authorization: Bearer <secret>; header — X-API-Key: <secret>; query — ?key=<secret> appended to the URL; none — anonymous.">Auth type</label>
         <select name="auth_type">
           {% for a in ['none','bearer','header','query'] %}
           <option value="{{ a }}" {{ 'selected' if e and e.auth_type==a }}>{{ a }}</option>
@@ -25,23 +33,53 @@
         </select>
       </div>
       <div>
-        <label>Key / secret {% if e %}(stored as <span class="mono">{{ mask or '—' }}</span>; type a new value to rotate){% else %}(will be masked after save){% endif %}</label>
+        <label title="Stored Fernet-encrypted, shown masked afterwards. The engine decrypts it per request and never logs it. Type a new value here to rotate.">Key / secret {% if e %}(stored as <span class="mono">{{ mask or '—' }}</span>; type a new value to rotate){% else %}(will be masked after save){% endif %}</label>
         <input name="secret_new" type="password" placeholder="{{ 'leave empty to keep current' if e else 'sk-... will become sk-****7f3a' }}" autocomplete="off">
-        <label>Domain whitelist (comma-separated)</label>
+        <label title="Outbound lock for this connect: engine actions may only call these hosts (comma-separated). An empty whitelist rejects every engine call — the panel Test button still works.">Domain whitelist (comma-separated)</label>
         <input name="domains" value="{{ (e.domains | domains_str) if e else '' }}" class="mono" placeholder="example.org, api.example.org">
-        <label>Daily quota (runs)</label>
+        <label title="Maximum scheduled runs per day through this connect. Panel Test clicks do not burn the quota.">Daily quota (runs)</label>
         <input name="quota_daily" type="number" min="1" value="{{ e.quota_daily if e else 10 }}">
-        <label>Status</label>
+        <label title="paused tells the scheduler to skip this connect entirely. The panel Test button still works on a paused connect.">Status</label>
         <select name="status">
           <option value="active" {{ 'selected' if e and e.status=='active' }}>active</option>
           <option value="paused" {{ 'selected' if e and e.status=='paused' }}>paused</option>
         </select>
-        <label>Notes</label>
+        <label title="Free-form notes for humans. Never shown to the agents.">Notes</label>
         <input name="notes" value="{{ e.notes if e else '' }}">
       </div>
     </div>
     <button class="btn go">Save connect</button>
     <a class="btn ghost" href="{{ panel }}/connects">Cancel</a>
   </form>
+  <script>
+  (function () {
+    var form = document.getElementById('connect-form');
+    var proto = form.querySelector('select[name=protocol]');
+    var port = form.querySelector('input[name=port]');
+    var warn = document.getElementById('port-warn');
+    function defPort(p) { return p === 'https' ? 443 : 80; }
+    function check() {
+      var p = proto.value;
+      var v = parseInt(port.value, 10);
+      var msgs = [];
+      if (v === 443 && p === 'http') {
+        msgs.push('Port 443 with plain http is unusual: it usually serves https. Saving will build http://host:443 — switch Protocol to https unless you really mean this.');
+      }
+      if (v === 80 && p === 'https') {
+        msgs.push('Port 80 with https is unusual: it usually serves plain http. Saving will build https://host:80 — switch Protocol to http unless you really mean this.');
+      }
+      warn.textContent = msgs.join(' ');
+      warn.style.display = msgs.length ? 'block' : 'none';
+    }
+    proto.addEventListener('change', function () {
+      var v = parseInt(port.value, 10);
+      // Swap an empty or other-protocol default port to the new default; keep custom ports.
+      if (!port.value || v === 443 || v === 80) port.value = defPort(proto.value);
+      check();
+    });
+    port.addEventListener('input', check);
+    check();
+  })();
+  </script>
 </div>
 {% endblock %}

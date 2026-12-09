@@ -4,6 +4,20 @@
 {% block body %}
 <div class="card">
   <div class="filters">
+    <details class="help-card">
+      <summary class="btn ghost small">What is this?</summary>
+      <div class="muted small">
+        <p><b>Registry</b> is the herd list. Three breeds:
+        <b>AIA</b> — the orchestrator, plans the day and never acts on its own;
+        <b>AIKI</b> — the worker, runs scheduled action trees against its <b>bindings</b>
+        (a binding = which connect it may touch, at which hours, how many times a day);
+        <b>NEURO</b> — the chat/writing AI, talks to providers, has no connects.</p>
+        <p>Creating an agent requires only a <b>Name</b> — breed, status and limits
+        have safe defaults. After saving an AIKI, open it and add a <b>binding</b>
+        (connect + schedule) and at least one <b>task</b> (action tree) — without
+        them it has nothing to do.</p>
+      </div>
+    </details>
     <form method="get" class="row-form">
       <input type="text" name="q" value="{{ q }}" placeholder="Search name, tag, category, persona">
       <select name="breed">

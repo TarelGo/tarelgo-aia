@@ -5,14 +5,14 @@
 <div class="card">
   <div class="filters"><h2>Connects</h2><div class="grow"></div>
     <a class="btn go" href="{{ panel }}/connects/new">+ Connect</a></div>
-  <p class="muted small">A connect = host, port, path, key (stored encrypted, shown masked), domain whitelist and daily quota. The schedule of each AIKI lives on its binding to a connect.</p>
+  <p class="muted small">A connect = protocol, host, port, path, key (stored encrypted, shown masked), domain whitelist and daily quota. The schedule of each AIKI lives on its binding to a connect.</p>
   <table>
     <thead><tr><th>Label</th><th>Target</th><th>Auth</th><th>Key</th><th>Whitelist</th><th>Quota today</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for e in rows %}
       <tr>
         <td><b>{{ e.label }}</b><div class="muted small">{{ e.notes }}</div></td>
-        <td class="mono">{{ e.host }}:{{ e.port }}{{ e.path }}</td>
+        <td class="mono"><span class="badge {{ 'green' if (e.protocol or 'http')=='https' else 'grey' }}" title="URL scheme used for every request to this connect">{{ e.protocol or 'http' }}</span> {{ e.host }}:{{ e.port }}{{ e.path }}</td>
         <td class="small">{{ e.auth_type }}</td>
         <td class="mono">{{ e.secret_mask or '—' }}</td>
         <td class="mono small">{{ e.domains }}</td>
@@ -20,7 +20,7 @@
         <td><span class="badge {{ 'green' if e.status=='active' else 'grey' }}">{{ e.status }}</span></td>
         <td class="row-actions">
           <a class="btn ghost tiny" href="{{ panel }}/connects/{{ e.id }}/edit">Edit</a>
-          <form method="post" action="{{ panel }}/connects/{{ e.id }}/test"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Test</button></form>
+          <form method="post" action="{{ panel }}/connects/{{ e.id }}/test"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny" title="One real GET with this connect's protocol and credentials (bearer / api-key / query). Does not burn the daily quota.">Test</button></form>
           <form method="post" action="{{ panel }}/connects/{{ e.id }}/delete" onsubmit="return confirm('Move connect to trash?')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Delete</button></form>
         </td>
       </tr>

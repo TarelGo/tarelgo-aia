@@ -1,8 +1,8 @@
 """TarelGo AIA — connects (endpoints) routes.
 
 Secrets: the API key is stored Fernet-encrypted; the UI shows and accepts
-only the masked form (sk-****7f3a). Each connect carries an outbound domain
-whitelist and a daily quota.
+only the masked form (sk-****7f3a). Each connect carries a protocol (http /
+https, v0.3.3), an outbound domain whitelist and a daily quota.
 """
 import json
 
@@ -10,6 +10,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
 from .. import crypto, db
+from ..engine import actions
 from .app import PANEL, audit, form_of, render
 
 router = APIRouter()
@@ -48,8 +49,13 @@ async def endpoint_save(request: Request):
     label = (form.get("label") or "").strip()
     if not label:
         return RedirectResponse(PANEL + "/connects?err=Label+required", status_code=302)
+    protocol = (form.get("protocol", "http") or "http").strip().lower()
+    if protocol not in ("http", "https"):
+        protocol = "http"
+    # An empty port silently defaults to the protocol's well-known port.
+    raw_port = (form.get("port") or "").strip()
     try:
-        port = int(form.get("port", "80") or 80)
+        port = int(raw_port) if raw_port else (443 if protocol == "https" else 80)
     except ValueError:
         return RedirectResponse(PANEL + "/connects?err=Port+must+be+a+number", status_code=302)
     domains = ",".join(d.strip() for d in (form.get("domains", "") or "").split(",") if d.strip())
@@ -57,6 +63,7 @@ async def endpoint_save(request: Request):
     fields = {
         "label": label,
         "etype": form.get("etype", "http"),
+        "protocol": protocol,
         "host": form.get("host", "").strip(),
         "port": port,
         "path": form.get("path", "/") or "/",
@@ -92,19 +99,14 @@ async def endpoint_save(request: Request):
 
 @router.post("/connects/{ep_id}/test")
 async def endpoint_test(request: Request, ep_id: int):
-    import httpx
+    # v0.3.3: the Test button now rides actions.probe() — the same protocol,
+    # whitelist and auth rules as real scheduled actions. It used to send an
+    # anonymous http:// GET, which made protected APIs look broken.
     e = db.one("SELECT * FROM endpoints WHERE id=?", [ep_id])
     if not e:
         return RedirectResponse(PANEL + "/connects", status_code=302)
-    url = f"http://{e['host']}:{e['port']}{e['path']}"
-    try:
-        with httpx.Client(timeout=8, follow_redirects=True) as c:
-            r = c.get(url, headers={"User-Agent": "TarelGo-AIA/0.2 (+https://tarelgo.com)"})
-        result = f"HTTP {r.status_code} from {url}"
-        level = "info" if r.status_code < 300 else "warn"
-    except Exception as exc:  # noqa: BLE001
-        result = f"FAILED {url}: {type(exc).__name__}: {str(exc)[:120]}"
-        level = "error"
+    ok, result = actions.probe(e)
+    level = "info" if ok else ("warn" if result.startswith("HTTP") else "error")
     db.event(level, "connect-test", f"[{e['label']}] {result}")
     audit(request, "connect.test", f"#{ep_id} {result[:200]}")
     return RedirectResponse(PANEL + f"/connects?msg={('Test: ' + result)[:80].replace(' ', '+')}", status_code=302)

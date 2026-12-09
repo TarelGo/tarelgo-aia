@@ -131,12 +131,20 @@ def _allowed(ep, url: str) -> None:
 
 
 def _base_url(ep) -> str:
-    scheme = "https" if int(ep["port"]) == 443 else "http"
-    return f"{scheme}://{ep['host']}:{ep['port']}{ep['path']}"
+    # v0.3.3: the connect's own protocol column wins; the port-443 heuristic
+    # remains only as a fallback for rows/dicts created before v0.3.3.
+    protocol = ""
+    try:
+        protocol = (ep["protocol"] or "").strip().lower()
+    except (KeyError, IndexError):  # pre-migration row or a plain dict
+        pass
+    if protocol not in ("http", "https"):
+        protocol = "https" if int(ep["port"]) == 443 else "http"
+    return f"{protocol}://{ep['host']}:{ep['port']}{ep['path']}"
 
 
 def _headers(ep, extra: dict | None = None) -> dict:
-    h = {"User-Agent": "TarelGo-AIA/0.3 (+https://tarelgo.com)"}
+    h = {"User-Agent": f"TarelGo-AIA/{config.VERSION} (+https://tarelgo.com)"}
     secret = crypto.decrypt(ep["secret_enc"])
     auth = ep["auth_type"]
     if auth == "bearer" and secret:
@@ -163,6 +171,41 @@ def _http(method: str, url: str, ep, body: str | None = None) -> tuple[bool, str
     ok = 200 <= r.status_code < 300
     snippet = r.text[:300].replace("\n", " ")
     return ok, f"HTTP {r.status_code}: {snippet}"
+
+
+def probe(ep) -> tuple[bool, str]:
+    """The panel 'Test' button: one real GET request built with exactly the
+    same protocol, whitelist and auth rules as scheduled actions — the button
+    must test what will actually run, not a weaker anonymous twin.
+    Never raises: any failure comes back as (False, reason)."""
+    try:
+        url = _base_url(ep)
+        _allowed(ep, url)
+        url = _with_auth_query(ep, url)
+        headers = _headers(ep)
+        with httpx.Client(timeout=8.0, follow_redirects=True) as c:
+            r = c.get(url, headers=headers)
+        ok = 200 <= r.status_code < 300
+        msg = f"HTTP {r.status_code} from {url}"
+        # Tell the admin which credentials actually rode along.
+        if ep["auth_type"] == "bearer" and "Authorization" in headers:
+            msg += " [Authorization: Bearer]"
+        elif ep["auth_type"] == "header" and "X-API-Key" in headers:
+            msg += " [X-API-Key]"
+        elif ep["auth_type"] == "query" and "key=" in url:
+            msg += " [key in query]"
+        # httpx drops credentials when a redirect leaves the original host —
+        # surface that (the classic nginx http->https trap) instead of hiding it.
+        try:
+            if r.history and urlparse(str(r.request.url)).hostname != urlparse(url).hostname:
+                msg += " (redirected to another host: credentials were NOT re-sent)"
+        except Exception:  # noqa: BLE001 — diagnostics must never break the probe
+            pass
+        return ok, msg
+    except ActionError as exc:
+        return False, str(exc)
+    except Exception as exc:  # noqa: BLE001 — a failing probe must not kill the panel
+        return False, f"{type(exc).__name__}: {exc}"[:200]
 
 
 def _read_text(html: str) -> str:

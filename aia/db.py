@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS endpoints(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   label TEXT NOT NULL,
   etype TEXT DEFAULT 'http',
+  protocol TEXT DEFAULT 'http',      -- v0.3.3: http | https, used to build the URL
   host TEXT DEFAULT '',
   port INTEGER DEFAULT 80,
   path TEXT DEFAULT '/',
@@ -274,6 +275,9 @@ def _migrate(con: sqlite3.Connection) -> None:
     cols = {r[1] for r in con.execute("PRAGMA table_info(runs)")}
     if "state" not in cols:
         con.execute("ALTER TABLE runs ADD COLUMN state TEXT DEFAULT ''")
+    ecols = {r[1] for r in con.execute("PRAGMA table_info(endpoints)")}
+    if "protocol" not in ecols:
+        con.execute("ALTER TABLE endpoints ADD COLUMN protocol TEXT DEFAULT 'http'")
 
 
 def init() -> None:
