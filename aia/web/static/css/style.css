@@ -149,6 +149,15 @@ tr.unread td { color: var(--text); }
 /* v0.4.0: dependency links (“what references this element”) */
 .deps { display: flex; flex-direction: column; gap: 2px; }
 .deps a { font-size: 12px; }
+/* v0.4.1: horizontal dependency badges in the Used by column — a connect
+   bound to many agents/templates no longer stretches its row vertically.
+   Badges wrap inside one cell; a "+N more" chip carries the rest in a
+   tooltip after the first six. */
+.dep-badges { display: flex; flex-wrap: wrap; gap: 4px; max-width: 280px; }
+.dep-badges .badge {
+  max-width: 160px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; text-decoration: none;
+}
 /* v0.4.0: bulk-select bar above a table */
 .bulkbar {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;

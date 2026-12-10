@@ -69,7 +69,9 @@ def facts_for(agent, endpoint) -> dict:
             continue
         for a in acts:
             if a.get("ok"):
-                if a["act"] == "post":
+                # v0.4.1: discourse_post_reply is a first-class publish —
+                # the "1 human action per day" guards must see it too.
+                if a["act"] in ("post", "discourse_post_reply"):
                     facts["posted_today"] = True
                 elif a["act"] == "comment":
                     facts["commented_today"] = True

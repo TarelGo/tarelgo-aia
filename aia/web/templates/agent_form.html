@@ -53,6 +53,8 @@
         </select>
         <label title="Optional model id overriding the provider default, e.g. gemini-2.5-flash.">Model override</label>
         <input name="model" value="{{ a.model if a else '' }}" class="mono">
+        <label title="Discourse identity key issued by TarelGo Gate AI. The discourse_read_topic / discourse_post_reply actions send it automatically as X-Agent-Key (the username is derived from the agent name: aia_scribe_15 etc.). Stored encrypted; type a new value to rotate, leave empty to keep the stored one.">Gate AI agent key {% if a and mask %}(stored as <span class="mono">{{ mask }}</span>; type a new value to rotate){% elif a %}(not set — discourse_* actions will refuse to publish){% endif %}</label>
+        <input name="gate_key_new" class="mono" placeholder="ak-... (issued by Gate AI)" autocomplete="off">
         <label title="Internal notes for the admin. Agents never see this field.">Notes</label>
         <input name="notes" value="{{ a.notes if a else '' }}">
       </div>

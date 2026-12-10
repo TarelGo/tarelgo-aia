@@ -37,6 +37,15 @@ service: AIA -> Gate AI -> Discourse. Such connects authenticate with the
 shared AIA_SERVICE_TOKEN (bearer) when no per-connect key is stored, while
 agents carry their own identity in per-call headers (X-Agent-Key,
 X-Agent-Username) — those ride the params.headers dict below, unchanged.
+
+v0.4.1: the Read-Think-Write loop. Two first-class Ecosystem Connector
+actions — discourse_read_topic (fetch one topic through Gate AI and put
+the clean post text into {read_text}) and discourse_post_reply (publish
+the LLM draft into a topic: JSON body, Content-Type and the agent's
+identity headers are built automatically — no keys hardcoded in trees).
+The agent key lives on the agent card (Registry), the username is
+derived from the agent name, and {llm_output} is now a first-class
+placeholder alongside {text}.
 """
 import ipaddress
 import json
@@ -77,6 +86,8 @@ REGISTRY = {
     "post": ("Publish text via POST to a whitelisted connect", False),
     "comment": ("Publish a comment via POST to a whitelisted connect", False),
     "like": ("Send a like via POST to a whitelisted connect", False),
+    "discourse_read_topic": ("Ecosystem Connector: read one Discourse topic via Gate AI, put the clean post text into {read_text}", False),
+    "discourse_post_reply": ("Ecosystem Connector: publish the LLM draft as a reply into a Discourse topic via Gate AI (headers + JSON body built automatically)", False),
     "generate_text": ("Draft text through the LLM provider OR-chain", False),
     "store": ("Save a value (last response field or literal) into a named variable", False),
     "notify_admin": ("Drop a message into the admin event bell", False),
@@ -127,6 +138,7 @@ def resolve_var(path: str, ctx: dict):
         return _walk(vars_[root], parts[1:])
     builtins = {
         "text": ctx.get("llm_output", ""),
+        "llm_output": ctx.get("llm_output", ""),   # v0.4.1: alias of {text}
         "read_text": ctx.get("read_text", ""),
         "agent": ctx.get("agent_name", ""),
         "agent_name": ctx.get("agent_name", ""),
@@ -521,6 +533,122 @@ def act_like(params: dict, ctx: dict):
     return _act_publish("like", params, ctx)
 
 
+# ----------------------------------- Discourse via Gate AI (v0.4.1)
+def _gate_ep(params: dict, ctx: dict):
+    """Resolve the connect for the Discourse connector actions: an explicit
+    params.connect label wins, otherwise the run's bound endpoint. They only
+    make sense on a TarelGo Gate AI Proxy connect — anything else is a
+    configuration mistake we refuse loudly (http_call covers raw endpoints)."""
+    label = (params.get("connect") or "").strip()
+    if label:
+        ep = db.one("SELECT * FROM endpoints WHERE label=? AND status='active'", [label])
+        if not ep:
+            raise ActionError(f"connect '{label}' not found or not active")
+    else:
+        ep = _endpoint_for(ctx)
+    if _service_type(ep) != "tarelgo_gate":
+        raise ActionError(
+            "this action needs a TarelGo Gate AI Proxy connect (service type "
+            "'TarelGo Gate AI Proxy'); for raw endpoints use http_call")
+    return ep
+
+
+def _agent_identity(params: dict, ctx: dict) -> tuple[str, str]:
+    """Discourse identity of the running agent, without hardcoding keys in
+    trees: username = params.username or 'aia_' + slug of the agent name;
+    key = params.agent_key (a rendered {variable}) or the agent's stored
+    'Gate AI agent key' (Registry card, Fernet-encrypted at rest)."""
+    name = str(ctx.get("agent_name") or "agent").strip()
+    username = (params.get("username") or "").strip()
+    if not username:
+        slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:16] or "agent"
+        username = f"aia_{slug}"
+    key = str(params.get("agent_key") or "").strip()
+    if not key and ctx.get("agent_id"):
+        row = db.one("SELECT gate_key FROM agents WHERE id=?", [ctx["agent_id"]])
+        if row:
+            key = crypto.decrypt(row["gate_key"] or "")
+    return username, key
+
+
+def _no_key_note() -> str:
+    return " (no X-Agent-Key: set 'Gate AI agent key' on the agent card in Registry)"
+
+
+def act_discourse_read_topic(params: dict, ctx: dict):
+    """v0.4.1: GET /discourse/topics/{id} through the Gate AI proxy, then
+    extract the clean text of the topic's first post. The full JSON stays in
+    {response.*}; the stripped text lands in {read_text} — so the next
+    generate_text can simply reference it (or rely on the automatic
+    \"Freshly read material\" attachment)."""
+    ep = _gate_ep(params, ctx)
+    tid = str(params.get("topic_id") or "").strip()
+    if not tid.isdigit():
+        raise ActionError("discourse_read_topic: topic_id must be a number")
+    username, key = _agent_identity(params, ctx)
+    extra = {"X-Agent-Username": username}
+    if key:
+        extra["X-Agent-Key"] = key
+    url = _resolve_url(ep, f"/discourse/topics/{int(tid)}")
+    _allowed(ep, url)
+    url = _with_auth_query(ep, url)
+    with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as c:
+        r = c.get(url, headers=_headers(ep, extra))
+    _remember_response(r, ctx)
+    if not (200 <= r.status_code < 300):
+        hint = "" if key else _no_key_note()
+        return False, f"HTTP {r.status_code}: {r.text[:200]}{hint}"
+    data = (ctx.get("vars") or {}).get("response") or {}
+    try:
+        title = str(data.get("title") or "")
+        cooked = data["post_stream"]["posts"][0]["cooked"]
+    except (LookupError, TypeError, AttributeError):
+        return False, ("Gate AI returned unexpected topic JSON "
+                       "(expected post_stream.posts[0].cooked)")
+    text = _read_text(str(cooked))
+    ctx["read_text"] = text[:4000]
+    note = "" if key else _no_key_note()
+    return True, f"read topic #{tid} '{title[:60]}' — {len(text)} chars{note}"
+
+
+def act_discourse_post_reply(params: dict, ctx: dict):
+    """v0.4.1: POST /discourse/posts through the Gate AI proxy with the JSON
+    body built automatically: {\"topic_id\": <int>, \"raw\": <text>}. The
+    text defaults to the generate_text draft ({text}/{llm_output}); the
+    agent's identity headers (X-Agent-Key / X-Agent-Username) are attached
+    without any tree plumbing. Discourse's answer stays in {response.*} —
+    {response.post_number} tells where the reply landed."""
+    ep = _gate_ep(params, ctx)
+    tid = str(params.get("topic_id") or "").strip()
+    if not tid.isdigit():
+        raise ActionError("discourse_post_reply: topic_id must be a number")
+    text = str(params.get("text") or ctx.get("llm_output") or "").strip()
+    if not text:
+        raise ActionError("discourse_post_reply: nothing to post — pass 'text' "
+                          "or run generate_text first")
+    username, key = _agent_identity(params, ctx)
+    if not key:
+        raise ActionError("discourse_post_reply: no agent key — set 'Gate AI "
+                          "agent key' on the agent card in Registry or pass "
+                          "params.agent_key")
+    extra = {"Content-Type": "application/json",
+             "X-Agent-Username": username, "X-Agent-Key": key}
+    body = json.dumps({"topic_id": int(tid), "raw": text})
+    url = _resolve_url(ep, "/discourse/posts")
+    ok, detail = _http("POST", url, ep, body, ctx=ctx, extra_headers=extra)
+    if ok:
+        db.event("info", "publish",
+                 f"{ctx.get('agent_name', 'AIKI')} replied to Discourse topic "
+                 f"#{tid} via '{ep['label']}'")
+        data = (ctx.get("vars") or {}).get("response") or {}
+        pid = data.get("id") if isinstance(data, dict) else None
+        pnum = data.get("post_number") if isinstance(data, dict) else None
+        if pid is not None:
+            detail = (f"HTTP 200, posted reply #{pid} "
+                      f"(post_number {pnum}) into topic #{tid}")
+    return ok, detail
+
+
 def act_generate_text(params: dict, ctx: dict):
     persona = ctx.get("persona", "")
     prompt = render_template(params.get("prompt", "Write one short, human-sounding post."), ctx)
@@ -587,6 +715,8 @@ DISPATCH = {
     "post": act_post,
     "comment": act_comment,
     "like": act_like,
+    "discourse_read_topic": act_discourse_read_topic,
+    "discourse_post_reply": act_discourse_post_reply,
     "generate_text": act_generate_text,
     "store": act_store,
     "notify_admin": act_notify_admin,

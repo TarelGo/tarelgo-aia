@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS agents(
   daily_limit INTEGER DEFAULT 1,
   notes TEXT DEFAULT '',
   fail_count INTEGER DEFAULT 0,      -- v0.3.6: consecutive failures; reset by a success or Clear Quarantine
+  gate_key TEXT DEFAULT '',          -- v0.4.1: Gate AI agent key (Discourse identity), Fernet-encrypted;
+                                     -- sent as X-Agent-Key by discourse_read_topic / discourse_post_reply
   created_at TEXT DEFAULT (datetime('now')),
   last_seen TEXT);
 CREATE TABLE IF NOT EXISTS endpoints(
@@ -299,6 +301,10 @@ def _migrate(con: sqlite3.Connection) -> None:
     acols = {r[1] for r in con.execute("PRAGMA table_info(agents)")}
     if "fail_count" not in acols:
         con.execute("ALTER TABLE agents ADD COLUMN fail_count INTEGER DEFAULT 0")
+    # v0.4.1: per-agent Gate AI key (Discourse identity) — discourse_* actions
+    # send it as X-Agent-Key automatically; no keys hardcoded in trees.
+    if "gate_key" not in acols:
+        con.execute("ALTER TABLE agents ADD COLUMN gate_key TEXT DEFAULT ''")
 
 
 def init() -> None:

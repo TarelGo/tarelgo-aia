@@ -6,7 +6,7 @@
 <div class="card">
   <div class="filters"><h2>Connects</h2><div class="grow"></div>
     <a class="btn go" href="{{ panel }}/connects/new">+ Connect</a></div>
-  <p class="muted small">A connect = protocol, host, port, path, key (stored encrypted, shown masked), domain whitelist and daily quota. The schedule of each AIKI lives on its binding to a connect. Click a column header to sort; the newest connects come first by default.</p>
+  <p class="muted small">A connect = protocol, host, port, path, key (stored encrypted, shown masked), domain whitelist and daily quota. Auth type, key and whitelist live in the edit form — hover the target cell for a summary. The schedule of each AIKI lives on its binding to a connect. Click a column header to sort; the newest connects come first by default.</p>
 
   {% if blocked_info %}
   <div class="warn-box">
@@ -32,9 +32,6 @@
       {{ th_chk('bulk-connects') }}
       {{ th('Label', 'label', sort, dir) }}
       {{ th('Target', 'target', sort, dir) }}
-      {{ th('Auth', 'auth', sort, dir) }}
-      <th>Key</th>
-      <th>Whitelist</th>
       {{ th('Quota today', 'quota', sort, dir) }}
       {{ th('Used by', 'used', sort, dir) }}
       {{ th('Status', 'status', sort, dir) }}
@@ -46,17 +43,18 @@
       <tr>
         {{ td_chk('bulk-connects', e.id) }}
         <td><b>{{ e.label }}</b><div class="muted small">{{ e.notes }}</div></td>
-        <td class="mono"><span class="badge {{ 'green' if (e.protocol or 'http')=='https' else 'grey' }}" title="URL scheme used for every request to this connect">{{ e.protocol or 'http' }}</span> <span class="badge {{ 'blue' if e.network=='internal' else 'grey' }}" title="public — only this host + the whitelist; internal — loopback/private targets (127.0.0.1, Docker, 172.16/12) are also allowed">{{ e.network or 'public' }}</span> <span class="badge {{ 'cyan' if e.service_type=='tarelgo_gate' else 'grey' }}" title="tarelgo_gate — TarelGo Gate AI proxy (Ecosystem Connector): AIA talks to the gateway, the gateway talks to the inner service">{{ 'gate' if e.service_type=='tarelgo_gate' else 'direct' }}</span> {{ e.host }}:{{ e.port }}{{ e.path }}{% if e.host_header %}<div class="muted small" title="Every request is sent with this Host: header instead of the IP above">Host: {{ e.host_header }}</div>{% endif %}</td>
-        <td class="small">{{ e.auth_type }}</td>
-        <td class="mono">{{ e.secret_mask or '—' }}</td>
-        <td class="mono small">{{ e.domains }}</td>
+        <td class="mono" title="auth: {{ e.auth_type }}{% if e.secret_mask %} · key: {{ e.secret_mask }}{% endif %}{% if e.domains and e.domains != '[]' %} · whitelist: {{ e.domains|replace('"', '') }}{% endif %} — edit the connect to change these"><span class="badge {{ 'green' if (e.protocol or 'http')=='https' else 'grey' }}" title="URL scheme used for every request to this connect">{{ e.protocol or 'http' }}</span> <span class="badge {{ 'blue' if e.network=='internal' else 'grey' }}" title="public — only this host + the whitelist; internal — loopback/private targets (127.0.0.1, Docker, 172.16/12) are also allowed">{{ e.network or 'public' }}</span> <span class="badge {{ 'cyan' if e.service_type=='tarelgo_gate' else 'grey' }}" title="tarelgo_gate — TarelGo Gate AI proxy (Ecosystem Connector): AIA talks to the gateway, the gateway talks to the inner service">{{ 'gate' if e.service_type=='tarelgo_gate' else 'direct' }}</span> {{ e.host }}:{{ e.port }}{{ e.path }}{% if e.host_header %}<div class="muted small" title="Every request is sent with this Host: header instead of the IP above">Host: {{ e.host_header }}</div>{% endif %}</td>
         <td class="mono">{{ stats[e.id] }}/{{ e.quota_daily }}</td>
-        <td class="deps small">
-          {% for d in deps[e.id] %}
-            <a href="{{ d.url }}" title="{{ d.detail }}">{{ d.label }}</a>
-          {% else %}
-            <span class="muted">free to delete</span>
-          {% endfor %}
+        <td class="dep-badges">
+          {%- set dep_list = deps[e.id] -%}
+          {%- for d in dep_list[:6] -%}
+            <a class="badge blue" href="{{ d.url }}" title="{{ d.detail }}">{{ d.label }}</a>
+          {%- else -%}
+            <span class="muted small">free to delete</span>
+          {%- endfor -%}
+          {%- if dep_list|length > 6 -%}
+            <span class="badge grey" title="{{ dep_list[6:]|map(attribute='label')|join(', ') }}">+{{ dep_list|length - 6 }} more</span>
+          {%- endif -%}
         </td>
         <td><span class="badge {{ 'green' if e.status=='active' else 'grey' }}">{{ e.status }}</span></td>
         <td class="mono small">{{ e.created_at }}</td>
@@ -67,7 +65,7 @@
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="11" class="muted">No connects yet — the herd has nowhere to walk.</td></tr>
+      <tr><td colspan="8" class="muted">No connects yet — the herd has nowhere to walk.</td></tr>
     {% endfor %}
     </tbody>
   </table>

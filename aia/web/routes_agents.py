@@ -10,7 +10,7 @@ import yaml
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
-from .. import config, db
+from .. import config, crypto, db
 from ..engine import runner
 from .app import PANEL, audit, form_of, order_sql, render, sort_args
 
@@ -77,7 +77,7 @@ def registry(request: Request):
 
 @router.get("/agents/new")
 def agent_new(request: Request):
-    return render(request, "agent_form.html", {"a": None, "action": "new"})
+    return render(request, "agent_form.html", {"a": None, "action": "new", "mask": ""})
 
 
 @router.get("/agents/{agent_id}/edit")
@@ -85,7 +85,10 @@ def agent_edit(request: Request, agent_id: int):
     a = db.one("SELECT * FROM agents WHERE id=?", [agent_id])
     if not a:
         return RedirectResponse(PANEL + "/registry?err=Agent+not+found", status_code=302)
-    return render(request, "agent_form.html", {"a": a, "action": "edit"})
+    # v0.4.1: the stored Gate AI agent key is shown masked only — never in
+    # the clear (same discipline as the connect secret).
+    mask = crypto.mask(crypto.decrypt(a["gate_key"] or "")) if a["gate_key"] else ""
+    return render(request, "agent_form.html", {"a": a, "action": "edit", "mask": mask})
 
 
 @router.post("/agents/save")
@@ -109,15 +112,29 @@ async def agent_save(request: Request):
         "daily_limit": max(1, int(form.get("daily_limit", "1") or 1)),
         "notes": form.get("notes", ""),
     }
+    # v0.4.1: per-agent Gate AI key (Discourse identity) for the
+    # discourse_read_topic / discourse_post_reply actions. Stored
+    # Fernet-encrypted like any connect secret; the form shows the mask only,
+    # a new value rotates, empty keeps the stored one. Never exported to YAML.
+    gate_new = (form.get("gate_key_new") or "").strip()
+    mask_old = ""
+    if agent_id:
+        e_old = db.one("SELECT gate_key FROM agents WHERE id=?", [agent_id])
+        if e_old and e_old["gate_key"]:
+            mask_old = crypto.mask(crypto.decrypt(e_old["gate_key"]))
     if agent_id:
         sets = ", ".join(f"{k}=?" for k in fields)
         db.ex(f"UPDATE agents SET {sets} WHERE id=?", list(fields.values()) + [agent_id])
+        if gate_new and gate_new != mask_old:
+            db.ex("UPDATE agents SET gate_key=? WHERE id=?", [crypto.encrypt(gate_new), agent_id])
         audit(request, "agent.update", f"#{agent_id} {name}")
         msg = f"Agent '{name}' updated"
     else:
         cols = ", ".join(fields)
         ph = ", ".join("?" for _ in fields)
         agent_id = db.ex(f"INSERT INTO agents({cols}) VALUES({ph})", list(fields.values()))
+        if gate_new:
+            db.ex("UPDATE agents SET gate_key=? WHERE id=?", [crypto.encrypt(gate_new), agent_id])
         audit(request, "agent.create", f"#{agent_id} {name} [{breed}]")
         db.event("info", "registry", f"New {config.BREEDS[breed]} registered: {name}")
         msg = f"Agent '{name}' created"

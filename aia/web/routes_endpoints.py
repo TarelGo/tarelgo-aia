@@ -8,6 +8,11 @@ v0.4.0: sortable column headers (default: newest created first), a Used by
 dependency column with real links, multi-select bulk delete, and the
 Ecosystem Connector service type (tarelgo_gate — TarelGo Gate AI proxy with
 the shared AIA_SERVICE_TOKEN).
+
+v0.4.1: the Connects table is slimmed down — Auth / Key / Whitelist
+columns moved into the edit form (a hover tooltip on the target cell keeps
+a summary), and the Used by column renders horizontal badges instead of a
+vertical list.
 """
 import json
 
@@ -21,11 +26,12 @@ from .deps import connect_dependencies
 
 router = APIRouter()
 
-# sort-key -> SQL ORDER BY expression ('used' is computed in Python below)
+# sort-key -> SQL ORDER BY expression ('used' is computed in Python below).
+# v0.4.1: the 'auth' key is gone with its column — an old bookmark falls
+# back to the default order instead.
 _CONNECT_SORT = {
     "label": "label COLLATE NOCASE",
     "target": "host",
-    "auth": "auth_type",
     "quota": "quota_daily",
     "status": "status",
     "created": "created_at {dir}, id {dir}",   # id breaks ties: SQLite seconds are coarse

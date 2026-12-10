@@ -4,6 +4,49 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] — 2026-12-11
+
+### Added
+
+- **Read-Think-Write loop** — two first-class Ecosystem Connector actions:
+  `discourse_read_topic` (fetches the topic through Gate AI, strips the
+  HTML and puts the clean post text into `{read_text}`; the raw JSON
+  stays in `{response.*}`) and `discourse_post_reply` (publishes the
+  reply: the JSON body `{"topic_id": <int>, "raw": <text>}`, the
+  `Content-Type: application/json` header and the agent identity headers
+  are built automatically — no keys hardcoded in trees).
+- **Per-agent Gate AI key** — a *Gate AI agent key* field on the agent
+  card in Registry: Fernet-encrypted at rest, shown masked, typed anew to
+  rotate, never exported to YAML. The connector actions send it as
+  `X-Agent-Key`; the username is derived from the agent name
+  (`aia_scribe_15`) or passed via `params.username`. A publish attempt
+  without any key fails loudly with a pointer to the agent card.
+- **`{llm_output}` placeholder** — a second name for the `generate_text`
+  draft, alongside `{text}`.
+- **Array awareness** — numeric indices (`{response.topic_list.topics.0.id}`)
+  are documented and verified in templates *and* in the `store` action
+  (the stored value keeps its type, so it renders back as `15`).
+- Guard integration: a `discourse_post_reply` counts as a publish for the
+  `posted_today` fact — the "one human action per day" XOR patterns see it.
+
+### Changed
+
+- **Slim Connects table** — the Auth, Key and Whitelist columns moved out
+  of the main view into the edit form; a hover tooltip on the target cell
+  keeps a summary. The table fits again.
+- **Used by badges** — dependencies render as horizontal badges in a
+  single cell (first six, then a "+N more" chip whose tooltip lists the
+  rest), so a connect bound to many agents no longer stretches its row
+  vertically.
+
+### Technical
+
+- Light, non-breaking DB migration: `agents.gate_key TEXT DEFAULT ''`
+  (pre-0.4.1 databases are upgraded in place on first start).
+- Regression: 62/62 checks against a route-aware Gate AI stub and a fake
+  LLM (no external calls), including the full five-action loop executed
+  through the real runner; unit suite `tests/test_local_v041.py` added.
+
 ## [0.4.0] — 2026-12-11
 
 ### Added

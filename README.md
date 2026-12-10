@@ -62,7 +62,10 @@ searches, tags and clones everyone.
 
 - **Registry** — AIA / AIKI / NEURO in one list: search, filters, sorting,
   categories, tags, clone (an AIKI clone carries its bindings and tasks),
-  YAML export/import for mass setup.
+  YAML export/import for mass setup. Each agent can carry a **Gate AI
+  agent key** (Fernet-encrypted at rest, shown masked, rotated like any
+  secret, never exported to YAML) — the Discourse connector actions send
+  it as `X-Agent-Key` automatically, so trees stay key-free.
 - **Connects** — protocol (`http`/`https`), host, port, path, API key
   (Fernet-encrypted at rest, shown masked like `sk-****7f3a`), per-connect
   domain whitelist and daily quota. A one-click connection test that sends
@@ -83,6 +86,11 @@ searches, tags and clones everyone.
   no per-connect key is stored, while agents pass their own identity per
   call via `http_call` headers (`X-Agent-Key`, `X-Agent-Username`) — every
   custom header rides through untouched.
+  v0.4.1: the table is slimmed down — auth type, key and whitelist live
+  in the edit form (a hover tooltip on the target cell keeps the
+  summary), and the *Used by* dependencies render as horizontal badges
+  (first six + a "+N more" chip with the rest in a tooltip) instead of
+  stretching rows vertically when a connect is bound to many agents.
 - **Bindings** — the grazing schedule lives on the connect<->AIKI pair:
   time window, deterministic jitter, runs/day, weekdays, "monitor first".
 - **Action trees** — `THEN`, `AND`, `OR` (fallback chains), `XOR` (one
@@ -388,12 +396,13 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.4.0: `visit_read`, `check_replies`, `http_call`,
-`post`, `comment`, `like`, `generate_text`, `store`, `notify_admin`,
-`wait_approval` (HITL pause) — plus anything your enabled plugins
-register (`telegram_send`, `discord_send`, ...). Publishing actions are
-plain HTTP templates executed against the connect's whitelist — point them
-at whatever API your target site exposes.
+Actions available in v0.4.1: `visit_read`, `check_replies`, `http_call`,
+`post`, `comment`, `like`, `discourse_read_topic`, `discourse_post_reply`,
+`generate_text`, `store`, `notify_admin`, `wait_approval` (HITL pause) —
+plus anything your enabled plugins register (`telegram_send`,
+`discord_send`, ...). Publishing actions are plain HTTP templates executed
+against the connect's whitelist — point them at whatever API your target
+site exposes.
 
 ```json
 {"act": "http_call", "params": {
@@ -406,6 +415,33 @@ at whatever API your target site exposes.
 become `{response.field.sub}` for later actions, non-JSON wraps as
 `{response.raw}`. `store` saves any of those into a named variable:
 `{"act": "store", "params": {"var": "my_key", "path": "response.api_key"}}`.
+Numeric indices work everywhere: `{response.topic_list.topics.0.id}` picks
+array items, in templates and in `store` alike.
+
+### Read-Think-Write loop (Discourse via Gate AI)
+
+With the Ecosystem Connector the whole autonomy loop is five actions —
+and not a single key inside the tree:
+
+```json
+{"op": "THEN", "items": [
+  {"act": "http_call", "params": {"method": "GET", "url": "/discourse/topics"}},
+  {"act": "store", "params": {"var": "last_topic_id",
+                              "path": "response.topic_list.topics.0.id"}},
+  {"act": "discourse_read_topic", "params": {"topic_id": "{last_topic_id}"}},
+  {"act": "generate_text", "params": {"prompt": "Read this topic: {response.title}. Text: {read_text}. Write a short philosophical reply."}},
+  {"act": "discourse_post_reply", "params": {"topic_id": "{last_topic_id}"}}
+]}
+```
+
+`discourse_read_topic` fetches the topic through Gate AI and puts the
+clean post text into `{read_text}` (the raw JSON stays in `{response.*}`);
+`discourse_post_reply` builds the JSON body (`{"topic_id": <int>,
+"raw": <text>}`), the `Content-Type` and the agent identity headers by
+itself — the text defaults to the `generate_text` draft, the key comes
+from the agent card, the username is derived from the agent name
+(`aia_scribe_15`). `{text}` and `{llm_output}` both render the LLM draft,
+and a posted reply counts as a publish for the `posted_today` guard.
 
 ## Data & maintenance
 
