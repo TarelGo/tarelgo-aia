@@ -6,9 +6,13 @@
   <div>
     <h2>{{ a.name }} <span class="badge {{ 'blue' if a.breed=='aia' else ('green' if a.breed=='aiki' else 'cyan') }}">{{ breeds[a.breed] }}</span>
       <span class="badge {{ 'green' if a.status=='active' else ('amber' if a.status=='paused' else ('red' if a.status=='quarantine' else 'grey')) }}">{{ a.status }}</span></h2>
-    <p class="muted small mono">id {{ a.id }} · created {{ a.created_at }} · last seen {{ a.last_seen or 'never' }} · limit {{ a.daily_limit }}/day · {{ a.tags }}</p>
+    <p class="muted small mono">id {{ a.id }} · created {{ a.created_at }} · last seen {{ a.last_seen or 'never' }} · limit {{ a.daily_limit }}/day · {{ a.tags }}{% if a.fail_count %} · <span title="Consecutive failures; reset by a successful run or by Clear Quarantine">fail streak {{ a.fail_count }}</span>{% endif %}</p>
+    {% if a.status=='quarantine' %}<div class="warn-box">Auto-quarantined after {{ a.fail_count or config_fail_streak }} consecutive failures. <b>Clear Quarantine</b> releases the agent and resets the counter; the Disable Auto-Quarantine toggle lives in Settings.</div>{% endif %}
   </div>
   <div class="row-actions">
+    {% if a.status=='quarantine' %}
+    <form method="post" action="{{ panel }}/agents/{{ a.id }}/unquarantine"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn go tiny" title="Release the agent back to active AND reset its consecutive-failure counter">Clear Quarantine</button></form>
+    {% endif %}
     <form method="post" action="{{ panel }}/agents/{{ a.id }}/clone"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Clone</button></form>
     <a class="btn ghost tiny" href="{{ panel }}/agents/{{ a.id }}/export">Export YAML</a>
   </div>

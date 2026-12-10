@@ -18,6 +18,21 @@
 </div>
 
 <div class="card">
+  <h2>Herd protection</h2>
+  <p class="muted small" title="After N consecutive failed runs an AIKI is set to quarantine automatically. Clear Quarantine in Registry releases it and resets the counter.">Auto-quarantine freezes an AIKI after {{ fail_streak }} consecutive failed runs (counter reset: any successful run or the Clear Quarantine button in Registry). Disable it while testing broken trees — the failure counter still counts, the herd just does not freeze itself.</p>
+  <form method="post" action="{{ panel }}/settings/quarantine" class="row-form">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <label class="row-form" style="gap:6px">
+      <input type="checkbox" name="auto_quarantine" value="1" {{ 'checked' if auto_quarantine }}>
+      Enable auto-quarantine
+    </label>
+    <button class="btn ghost">Save</button>
+    <span class="badge {{ 'green' if auto_quarantine else 'grey' }}">{{ 'on' if auto_quarantine else 'off' }}</span>
+    {% if not auto_quarantine %}<span class="muted small">set AIA_AUTO_QUARANTINE=1 in .env to re-enable server-wide</span>{% endif %}
+  </form>
+</div>
+
+<div class="card">
   <h2>Security</h2>
   <table>
     <tbody>

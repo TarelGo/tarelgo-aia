@@ -52,6 +52,12 @@ async def endpoint_save(request: Request):
     protocol = (form.get("protocol", "http") or "http").strip().lower()
     if protocol not in ("http", "https"):
         protocol = "http"
+    # v0.3.6: network type. public = strict whitelist semantics;
+    # internal = loopback/private targets allowed (Discourse in Docker etc.).
+    network = (form.get("network", "public") or "public").strip().lower()
+    if network not in ("public", "internal"):
+        network = "public"
+    host_header = (form.get("host_header", "") or "").strip()
     # An empty port silently defaults to the protocol's well-known port.
     raw_port = (form.get("port") or "").strip()
     try:
@@ -64,6 +70,8 @@ async def endpoint_save(request: Request):
         "label": label,
         "etype": form.get("etype", "http"),
         "protocol": protocol,
+        "network": network,
+        "host_header": host_header,
         "host": form.get("host", "").strip(),
         "port": port,
         "path": form.get("path", "/") or "/",

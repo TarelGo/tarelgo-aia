@@ -60,11 +60,14 @@
         <td><a href="{{ panel }}/agents/{{ r.id }}"><b>{{ r.name }}</b></a>
             <div class="muted small">{{ r.tags }}</div></td>
         <td><span class="badge {{ 'blue' if r.breed=='aia' else ('green' if r.breed=='aiki' else 'cyan') }}">{{ breeds[r.breed] }}</span></td>
-        <td><span class="badge {{ 'green' if r.status=='active' else ('amber' if r.status=='paused' else ('red' if r.status=='quarantine' else 'grey')) }}">{{ r.status }}</span></td>
+        <td><span class="badge {{ 'green' if r.status=='active' else ('amber' if r.status=='paused' else ('red' if r.status=='quarantine' else 'grey')) }}" title="quarantine — set automatically after repeated failures; Clear Quarantine releases the agent and resets the failure counter">{{ r.status }}</span>{% if r.status=='quarantine' and r.fail_count %}<div class="muted small mono" title="Consecutive failures; a successful run also resets it">fails: {{ r.fail_count }}</div>{% endif %}</td>
         <td class="small">{{ r.family or r.category or '—' }}</td>
         <td class="mono">{{ stats[r.id].ok }}/{{ stats[r.id].fail }}</td>
         <td class="mono small">{{ r.last_seen or 'never' }}</td>
         <td class="row-actions">
+          {% if r.status=='quarantine' %}
+          <form method="post" action="{{ panel }}/agents/{{ r.id }}/unquarantine"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn go tiny" title="Release the agent back to active AND reset its consecutive-failure counter — no raw SQLite needed">Clear Quarantine</button></form>
+          {% endif %}
           <form method="post" action="{{ panel }}/agents/{{ r.id }}/clone"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Clone</button></form>
           <a class="btn ghost tiny" href="{{ panel }}/agents/{{ r.id }}/export">YAML</a>
           <form method="post" action="{{ panel }}/agents/{{ r.id }}/delete" onsubmit="return confirm('Move {{ r.name }} to trash?')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Delete</button></form>

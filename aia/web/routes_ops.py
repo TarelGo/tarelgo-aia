@@ -248,6 +248,7 @@ async def trash_purge_all(request: Request):
 @router.get("/settings")
 def settings_page(request: Request):
     backups = sorted(config.BACKUP_DIR.glob("backup-*.db"), reverse=True)
+    from ..engine.runner import auto_quarantine_enabled
     return render(request, "settings.html", {
         "totp_enabled": security.totp_enabled(),
         "totp_secret": security.totp_secret() if not security.totp_enabled() else "",
@@ -261,7 +262,21 @@ def settings_page(request: Request):
         "provider_order": ", ".join(providers.available_providers()) or "none configured",
         "https": config.HTTPS_ONLY,
         "allowlist": ", ".join(config.IP_ALLOWLIST) or "off",
+        "auto_quarantine": auto_quarantine_enabled(),
+        "fail_streak": config.RUNAWAY_FAIL_STREAK,
     })
+
+
+@router.post("/settings/quarantine")
+async def settings_quarantine(request: Request):
+    """v0.3.6: 'Disable Auto-Quarantine' toggle (kv auto_quarantine, default
+    on). Lets testers break agents freely without the herd freezing itself;
+    AIA_AUTO_QUARANTINE=0 in .env overrides the toggle server-wide."""
+    form = await form_of(request)
+    on = form.get("auto_quarantine", "") == "1"
+    db.kv_set("auto_quarantine", "1" if on else "0")
+    audit(request, "settings.quarantine", "on" if on else "off")
+    return RedirectResponse(PANEL + f"/settings?msg=Auto-quarantine+{'enabled' if on else 'disabled'}", status_code=302)
 
 
 @router.post("/settings/tips")

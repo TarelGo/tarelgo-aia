@@ -140,6 +140,7 @@ def agent_detail(request: Request, agent_id: int):
         "a": a, "bindings": bindings, "tasks": tasks, "endpoints": endpoints,
         "templates": templates, "template_trees": template_trees, "runs": runs,
         "threads": threads, "ops": config.TREE_OPS,
+        "config_fail_streak": config.RUNAWAY_FAIL_STREAK,
     })
 
 
@@ -176,6 +177,21 @@ async def agent_status(request: Request, agent_id: int):
     if st in config.AGENT_STATUSES:
         db.ex("UPDATE agents SET status=? WHERE id=?", [st, agent_id])
         audit(request, "agent.status", f"#{agent_id} -> {st}")
+    return RedirectResponse(request.headers.get("referer") or PANEL + "/registry", status_code=302)
+
+
+@router.post("/agents/{agent_id}/unquarantine")
+async def agent_unquarantine(request: Request, agent_id: int):
+    """v0.3.6: the 'Clear Quarantine' button. Releases the AIKI AND resets
+    the consecutive-failure counter — without the reset the very next
+    failure re-quarantined the agent, forcing admins into raw SQLite."""
+    a = db.one("SELECT * FROM agents WHERE id=?", [agent_id])
+    if not a:
+        return RedirectResponse(PANEL + "/registry?err=Agent+not+found", status_code=302)
+    db.ex("UPDATE agents SET status='active', fail_count=0 WHERE id=?", [agent_id])
+    audit(request, "agent.unquarantine", f"#{agent_id} {a['name']} -> active (fail counter reset)")
+    db.event("info", "watch",
+             f"{a['name']} released from quarantine by admin (failure counter reset)")
     return RedirectResponse(request.headers.get("referer") or PANEL + "/registry", status_code=302)
 
 

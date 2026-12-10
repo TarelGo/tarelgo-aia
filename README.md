@@ -66,7 +66,14 @@ searches, tags and clones everyone.
 - **Connects** — protocol (`http`/`https`), host, port, path, API key
   (Fernet-encrypted at rest, shown masked like `sk-****7f3a`), per-connect
   domain whitelist and daily quota. A one-click connection test that sends
-  the same protocol and credentials as real scheduled runs.
+  the same protocol and credentials as real scheduled runs. Each connect
+  has a **network type**: `public` (strict — only its own host plus the
+  whitelist) or `internal` — TarelGo microservices live on the same VPS, so
+  loopback/private targets (Discourse in Docker on `127.0.0.1:8800`,
+  `172.16.0.0/12` containers) are allowed without whitelisting every IP;
+  `AIA_ALLOW_INTERNAL_NETWORKS=0` turns the escape hatch off server-wide.
+  An optional **Host header override** makes name-based vhosts (Discourse
+  strictly checks `Host:`) answer loopback calls instead of 404-ing.
 - **Bindings** — the grazing schedule lives on the connect<->AIKI pair:
   time window, deterministic jitter, runs/day, weekdays, "monitor first".
 - **Action trees** — `THEN`, `AND`, `OR` (fallback chains), `XOR` (one
@@ -84,7 +91,11 @@ searches, tags and clones everyone.
   placeholders stay visible instead of silently becoming empty strings.
   Variables survive HITL pauses.
 - **Watch** — a live day-plan of every AIKI binding; missed grazing turns
-  red; 3 consecutive failures auto-quarantine the AIKI.
+  red; 3 consecutive failures (`AIA_FAIL_STREAK`) auto-quarantine the AIKI.
+  v0.3.6: **Clear Quarantine** on the Registry card and the agent page
+  releases the agent AND resets the failure counter — no raw SQLite — and
+  the auto-quarantine itself can be disabled while testing (Settings
+  toggle or `AIA_AUTO_QUARANTINE=0`).
 - **Journal** — every run on record: tree trace, executed actions, provider
   OR-chain trace, tokens, duration.
 - **Events** — the bell: missed grazing, failures, quarantine, publishes.
@@ -147,7 +158,10 @@ searches, tags and clones everyone.
 7. Optional client-IP allowlist (`AIA_IP_ALLOWLIST`)
 8. Secrets encrypted with Fernet (master key file, 0600)
 9. Full **audit log** of admin actions
-10. Outbound HTTP locked to per-connect domain whitelists
+10. Outbound HTTP locked to per-connect domain whitelists (the connect's
+    own host is always allowed; the `internal` network type additionally
+    opens loopback/private targets on purpose — disable with
+    `AIA_ALLOW_INTERNAL_NETWORKS=0`)
 
 ## Quickstart
 
@@ -244,7 +258,7 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.3.5: `visit_read`, `check_replies`, `http_call`,
+Actions available in v0.3.6: `visit_read`, `check_replies`, `http_call`,
 `post`, `comment`, `like`, `generate_text`, `store`, `notify_admin`,
 `wait_approval` (HITL pause) — plus anything your enabled plugins
 register (`telegram_send`, `discord_send`, ...). Publishing actions are

@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS agents(
   tags TEXT DEFAULT '',
   daily_limit INTEGER DEFAULT 1,
   notes TEXT DEFAULT '',
+  fail_count INTEGER DEFAULT 0,      -- v0.3.6: consecutive failures; reset by a success or Clear Quarantine
   created_at TEXT DEFAULT (datetime('now')),
   last_seen TEXT);
 CREATE TABLE IF NOT EXISTS endpoints(
@@ -37,6 +38,8 @@ CREATE TABLE IF NOT EXISTS endpoints(
   auth_type TEXT DEFAULT 'none',     -- none|bearer|header|query
   secret_enc TEXT DEFAULT '',
   secret_mask TEXT DEFAULT '',
+  network TEXT DEFAULT 'public',     -- v0.3.6: public (strict whitelist) | internal (loopback/private allowed)
+  host_header TEXT DEFAULT '',       -- v0.3.6: optional Host: override (Discourse vhost behind 127.0.0.1)
   domains TEXT DEFAULT '[]',         -- outbound whitelist for this connect
   quota_daily INTEGER DEFAULT 10,
   status TEXT DEFAULT 'active',
@@ -282,6 +285,15 @@ def _migrate(con: sqlite3.Connection) -> None:
     ecols = {r[1] for r in con.execute("PRAGMA table_info(endpoints)")}
     if "protocol" not in ecols:
         con.execute("ALTER TABLE endpoints ADD COLUMN protocol TEXT DEFAULT 'http'")
+    # v0.3.6: internal-network escape hatch + Host override on connects,
+    # persistent failure counter on agents (Clear Quarantine resets it).
+    if "network" not in ecols:
+        con.execute("ALTER TABLE endpoints ADD COLUMN network TEXT DEFAULT 'public'")
+    if "host_header" not in ecols:
+        con.execute("ALTER TABLE endpoints ADD COLUMN host_header TEXT DEFAULT ''")
+    acols = {r[1] for r in con.execute("PRAGMA table_info(agents)")}
+    if "fail_count" not in acols:
+        con.execute("ALTER TABLE agents ADD COLUMN fail_count INTEGER DEFAULT 0")
 
 
 def init() -> None:

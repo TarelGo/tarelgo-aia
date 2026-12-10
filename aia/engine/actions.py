@@ -18,7 +18,19 @@ renders {dotted.path} placeholders in its params against the run context:
   {my_var}          — anything saved by the `store` action
 Unknown paths stay AS-IS in the output, so a broken tree is visible in chat
 instead of silently sending empty strings.
+
+v0.3.6: TarelGo is an ecosystem of local microservices (Discourse in Docker
+on 127.0.0.1:8800, and so on). Connects now carry a network type:
+  public   — strict: only the connect's own host + the explicit whitelist;
+  internal — additionally allows loopback/private targets (127.0.0.1,
+             localhost, 10/8, 172.16/12, 192.168/16) without listing them.
+Also: relative action URLs ("/latest.json") are joined with the connect's
+base URL (no more double slashes), an optional connect-level Host header
+override lets name-based vhosts (Discourse) answer loopback calls, and the
+connect's own host is always callable even if the admin never typed it into
+the whitelist.
 """
+import ipaddress
 import json
 import re
 from datetime import datetime, timedelta
@@ -219,13 +231,51 @@ def _endpoint_for(ctx: dict):
 
 
 def _allowed(ep, url: str) -> None:
+    """Outbound gate for engine actions. v0.3.6 semantics:
+    1. the connect's OWN host is always callable — the admin pointed the
+       connect at it, refusing it was the bug that broke 127.0.0.1 connects;
+    2. anything explicitly whitelisted is callable;
+    3. network='internal' additionally allows loopback/private targets
+       (Discourse in Docker, sibling microservices) unless the server-wide
+       escape hatch was turned off via AIA_ALLOW_INTERNAL_NETWORKS=0."""
     try:
-        host = urlparse(url).hostname or ""
+        host = (urlparse(url).hostname or "").lower()
     except ValueError as exc:
         raise ActionError(f"bad url: {exc}") from exc
-    domains = json.loads(ep["domains"] or "[]")
-    if host not in domains:
-        raise ActionError(f"domain '{host}' is not whitelisted on connect '{ep['label']}'")
+    if not host:
+        raise ActionError("url has no host to authorize")
+    try:
+        ep_host = (ep["host"] or "").strip().lower()
+    except (KeyError, IndexError):  # plain dict without the column
+        ep_host = ""
+    if host == ep_host:
+        return
+    domains = {d.lower() for d in json.loads(ep["domains"] or "[]")}
+    if host in domains:
+        return
+    if config.ALLOW_INTERNAL_NETWORKS:
+        try:
+            network = (ep["network"] or "public").strip().lower()
+        except (KeyError, IndexError):
+            network = "public"
+        if network == "internal" and _is_internal_host(host):
+            return
+    raise ActionError(f"domain '{host}' is not whitelisted on connect '{ep['label']}'")
+
+
+def _is_internal_host(host: str) -> bool:
+    """True for loopback / RFC1918 / link-local targets: localhost, *.local,
+    127.0.0.1, ::1, 10/8, 172.16.0.0/12, 192.168.0.0/16, 169.254/16."""
+    if not host:
+        return False
+    low = host.lower()
+    if low == "localhost" or low.endswith(".localhost") or low.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False  # plain hostname: no auto-trust, whitelist it explicitly
+    return ip.is_loopback or ip.is_private or ip.is_link_local
 
 
 def _base_url(ep) -> str:
@@ -238,7 +288,27 @@ def _base_url(ep) -> str:
         pass
     if protocol not in ("http", "https"):
         protocol = "https" if int(ep["port"]) == 443 else "http"
-    return f"{protocol}://{ep['host']}:{ep['port']}{ep['path']}"
+    # v0.3.6: normalize the stored path — empty or slash-less paths used to
+    # produce broken bases like http://host:8800api.
+    path = (ep["path"] or "/").strip() or "/"
+    if not path.startswith("/"):
+        path = "/" + path
+    return f"{protocol}://{ep['host']}:{ep['port']}{path}"
+
+
+def _resolve_url(ep, url: str) -> str:
+    """v0.3.6: build the final request URL. Empty -> the connect's base;
+    absolute http(s) -> as-is; relative ("/latest.json", "latest.json") ->
+    joined with the base. Slashes at the junction are normalized so that
+    path='/' + '/latest.json' can no longer produce '//latest.json' (which
+    nginx and Discourse answer with 404)."""
+    base = _base_url(ep)
+    if not url:
+        return base
+    url = str(url).strip()
+    if urlparse(url).scheme in ("http", "https"):
+        return url
+    return base.rstrip("/") + "/" + url.lstrip("/")
 
 
 def _headers(ep, extra: dict | None = None) -> dict:
@@ -249,8 +319,17 @@ def _headers(ep, extra: dict | None = None) -> dict:
         h["Authorization"] = f"Bearer {secret}"
     elif auth == "header" and secret:
         h["X-API-Key"] = secret
+    # v0.3.6: optional connect-level Host override. Name-based vhosts
+    # (Discourse!) strictly check Host and answer Host: 127.0.0.1 with a
+    # 404 page even though the TCP call itself succeeded.
+    try:
+        host_header = (ep["host_header"] or "").strip()
+    except (KeyError, IndexError):
+        host_header = ""
+    if host_header:
+        h["Host"] = host_header
     if extra:
-        h.update(extra)
+        h.update(extra)  # per-request headers win over the connect default
     return h
 
 
@@ -311,6 +390,8 @@ def probe(ep) -> tuple[bool, str]:
             msg += " [X-API-Key]"
         elif ep["auth_type"] == "query" and "key=" in url:
             msg += " [key in query]"
+        if headers.get("Host"):
+            msg += f" [Host: {headers['Host']}]"
         # httpx drops credentials when a redirect leaves the original host —
         # surface that (the classic nginx http->https trap) instead of hiding it.
         try:
@@ -332,7 +413,8 @@ def _read_text(html: str) -> str:
 # ------------------------------------------------------------------ actions
 def act_http_call(params: dict, ctx: dict):
     ep = _endpoint_for(ctx)
-    url = params.get("url") or _base_url(ep)
+    # v0.3.6: relative urls are joined with the connect base (no // bugs).
+    url = _resolve_url(ep, params.get("url") or "")
     method = (params.get("method") or "GET").upper()
     body = None
     if method in ("POST", "PUT", "PATCH"):
@@ -348,7 +430,7 @@ def act_http_call(params: dict, ctx: dict):
 
 def act_visit_read(params: dict, ctx: dict):
     ep = _endpoint_for(ctx)
-    url = params.get("url") or _base_url(ep)
+    url = _resolve_url(ep, params.get("url") or "")
     _allowed(ep, url)
     url = _with_auth_query(ep, url)
     with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as c:
@@ -362,7 +444,7 @@ def act_visit_read(params: dict, ctx: dict):
 
 def act_check_replies(params: dict, ctx: dict):
     ep = _endpoint_for(ctx)
-    url = params.get("url") or _base_url(ep)
+    url = _resolve_url(ep, params.get("url") or "")
     _allowed(ep, url)
     url = _with_auth_query(ep, url)
     marker = params.get("marker", "")
@@ -378,7 +460,7 @@ def act_check_replies(params: dict, ctx: dict):
 
 def _act_publish(kind: str, params: dict, ctx: dict):
     ep = _endpoint_for(ctx)
-    url = params.get("url") or _base_url(ep)
+    url = _resolve_url(ep, params.get("url") or "")
     method = (params.get("method") or "POST").upper()
     body_tmpl = params.get("body") or json.dumps({"text": "{text}"})
     body = body_tmpl.replace("{text}", ctx.get("llm_output", ""))

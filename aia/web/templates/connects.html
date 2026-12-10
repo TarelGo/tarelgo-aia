@@ -12,7 +12,7 @@
     {% for e in rows %}
       <tr>
         <td><b>{{ e.label }}</b><div class="muted small">{{ e.notes }}</div></td>
-        <td class="mono"><span class="badge {{ 'green' if (e.protocol or 'http')=='https' else 'grey' }}" title="URL scheme used for every request to this connect">{{ e.protocol or 'http' }}</span> {{ e.host }}:{{ e.port }}{{ e.path }}</td>
+        <td class="mono"><span class="badge {{ 'green' if (e.protocol or 'http')=='https' else 'grey' }}" title="URL scheme used for every request to this connect">{{ e.protocol or 'http' }}</span> <span class="badge {{ 'blue' if e.network=='internal' else 'grey' }}" title="public — only this host + the whitelist; internal — loopback/private targets (127.0.0.1, Docker, 172.16/12) are also allowed">{{ e.network or 'public' }}</span> {{ e.host }}:{{ e.port }}{{ e.path }}{% if e.host_header %}<div class="muted small" title="Every request is sent with this Host: header instead of the IP above">Host: {{ e.host_header }}</div>{% endif %}</td>
         <td class="small">{{ e.auth_type }}</td>
         <td class="mono">{{ e.secret_mask or '—' }}</td>
         <td class="mono small">{{ e.domains }}</td>

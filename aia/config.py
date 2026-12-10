@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.3.5"
+VERSION = "0.3.6"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -124,5 +124,19 @@ APPROVAL_TTL_HOURS = max(1, int(env("AIA_APPROVAL_TTL_HOURS", "48")))
 BREEDS = {"aia": "AIA", "aiki": "AIKI", "neuro": "NEURO"}
 AGENT_STATUSES = ["active", "paused", "quarantine", "archived"]
 RUN_STATUSES = ["ok", "fail", "waiting"]  # waiting = paused on wait_approval
-# Statuses that auto-quarantine an AIKI after repeated failures
-RUNAWAY_FAIL_STREAK = 3
+# Auto-quarantine an AIKI after this many consecutive failures. Configurable
+# so testers can lower/raise it without touching the code (v0.3.6).
+RUNAWAY_FAIL_STREAK = max(1, int(env("AIA_FAIL_STREAK", "3")))
+
+# --- Internal networks (v0.3.6) -------------------------------------------
+# AIA runs next to the rest of TarelGo on the same VPS: Discourse in Docker
+# on 127.0.0.1:8800, other microservices on 172.16.0.0/12. Connects marked
+# network='internal' may call loopback/private targets without listing every
+# IP in the whitelist. AIA_ALLOW_INTERNAL_NETWORKS=0 hard-disables the escape
+# hatch server-wide (strict 'public' semantics for every connect).
+ALLOW_INTERNAL_NETWORKS = env("AIA_ALLOW_INTERNAL_NETWORKS", "1") == "1"
+
+# --- Auto-quarantine (v0.3.6) ---------------------------------------------
+# AIA_AUTO_QUARANTINE=0 disables the automatic quarantine entirely (the
+# Settings toggle does the same at runtime via the kv store).
+AUTO_QUARANTINE = env("AIA_AUTO_QUARANTINE", "1") == "1"

@@ -80,18 +80,21 @@ def facts_for(agent, endpoint) -> dict:
     return facts
 
 
-def _fail_streak(agent_id: int) -> int:
-    rows = db.q(
-        "SELECT status FROM runs WHERE agent_id=? AND mode='run' ORDER BY id DESC LIMIT ?",
-        [agent_id, config.RUNAWAY_FAIL_STREAK],
-    )
-    streak = 0
-    for r in rows:
-        if r["status"] == "fail":
-            streak += 1
-        else:
-            break
-    return streak
+def auto_quarantine_enabled() -> bool:
+    """v0.3.6: the env switch (AIA_AUTO_QUARANTINE=0) hard-disables the
+    mechanism; the Settings toggle (kv auto_quarantine) does the same at
+    runtime, without a restart. Default: ON."""
+    return config.AUTO_QUARANTINE and db.kv_get("auto_quarantine") != "0"
+
+
+def bump_fail(agent_id: int) -> int:
+    """v0.3.6: persistent consecutive-failure counter. Replaces the old
+    run-history heuristic, which made quarantine sticky: clearing the status
+    did NOT reset the counter, so the very next failure re-quarantined the
+    AIKI. Reset paths: any successful run, and the Clear Quarantine button."""
+    db.ex("UPDATE agents SET fail_count=COALESCE(fail_count,0)+1 WHERE id=?", [agent_id])
+    row = db.one("SELECT fail_count c FROM agents WHERE id=?", [agent_id])
+    return row["c"] if row else 0
 
 
 def _load_context(run_row, task, agent) -> dict:
@@ -240,13 +243,15 @@ def execute_task(task_id: int, mode: str = "run") -> tuple[int, str]:
     if mode == "run":
         if not ok:
             db.event("error", "run", f"{agent['name']} failed task '{task['name']}': {error}")
-            streak = _fail_streak(agent["id"])
-            if agent["breed"] == "aiki" and streak >= config.RUNAWAY_FAIL_STREAK \
-                    and agent["status"] == "active":
+            streak = bump_fail(agent["id"])
+            if auto_quarantine_enabled() and agent["breed"] == "aiki" \
+                    and streak >= config.RUNAWAY_FAIL_STREAK and agent["status"] == "active":
                 db.ex("UPDATE agents SET status='quarantine' WHERE id=?", [agent["id"]])
                 db.event("warn", "watch",
-                         f"{agent['name']} auto-quarantined after {streak} consecutive failures")
+                         f"{agent['name']} auto-quarantined after {streak} consecutive failures "
+                         f"(clear it in Registry)")
         else:
+            db.ex("UPDATE agents SET fail_count=0 WHERE id=?", [agent["id"]])
             db.event("info", "run", f"{agent['name']} completed '{task['name']}'")
 
     return run_id, ("dry-run complete" if mode == "dry" else "ok") if ok else error
