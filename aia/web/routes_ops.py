@@ -264,6 +264,16 @@ def settings_page(request: Request):
     })
 
 
+@router.post("/settings/tips")
+async def settings_tips(request: Request):
+    """v0.3.4: the 'Enable tooltips' preference (kv ui_tooltips, default on)."""
+    form = await form_of(request)
+    on = form.get("tooltips", "") == "1"
+    db.kv_set("ui_tooltips", "1" if on else "0")
+    audit(request, "settings.tips", "on" if on else "off")
+    return RedirectResponse(PANEL + f"/settings?msg=Tooltips+{'enabled' if on else 'disabled'}", status_code=302)
+
+
 @router.post("/settings/totp/confirm")
 async def totp_confirm_route(request: Request):
     form = await form_of(request)

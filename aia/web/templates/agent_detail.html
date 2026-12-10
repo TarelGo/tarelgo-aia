@@ -96,9 +96,25 @@
         <div><label>From template</label><select name="template_id"><option value=""></option>{% for t in templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></div>
         <div><label>Priority (monitor first = 10)</label><input type="number" name="priority" value="0"></div>
       </div>
-      <label title='Tree of actions, JSON. Operator nodes: {"op":"THEN|AND|OR|XOR|IF|NOT|NOR|NAND","items|then|else":[...]}, depth ≤ 3. Action nodes: {"act":"...","params":{...}}. {text} is replaced by the LLM draft. HTTP actions without an explicit url ride the binding's connect (protocol + auth + whitelist).'>Action tree (JSON, operators THEN/AND/OR/XOR/IF/NOT/NOR/NAND, depth ≤ 3)</label>
+      <label title='Tree of actions, JSON. Operator nodes: {"op":"THEN|AND|OR|XOR|IF|NOT|NOR|NAND","items|then|else":[...]}, depth ≤ {{ tree_max_depth }}. Action nodes: {"act":"...","params":{...}}. Placeholders like {text}, {response.field}, {my_var} are rendered from the run context before execution. HTTP actions without an explicit url ride the binding's connect (protocol + auth + whitelist).'>Action tree (JSON, operators THEN/AND/OR/XOR/IF/NOT/NOR/NAND, depth ≤ {{ tree_max_depth }}, max {{ tree_max_actions }} actions/run)</label>
       <textarea name="tree" rows="9" class="mono" placeholder='{"op":"THEN","items":[{"act":"visit_read","params":{}},{"op":"XOR","items":[{"act":"post"},{"act":"comment"}]}]}'></textarea>
-      <p class="muted small">Actions: visit_read · check_replies · http_call · post · comment · like · generate_text · notify_admin · wait_approval — Conditions: posted_today, commented_today, liked_today, has_new_replies, is_banned, ran_already_today, endpoint_ok. Leave "url" out to target the binding's connect itself (recommended: protocol, auth and whitelist then apply automatically).</p>
+      <p class="muted small">Actions: visit_read · check_replies · http_call · post · comment · like · generate_text · store · notify_admin · wait_approval — Conditions: posted_today, commented_today, liked_today, has_new_replies, is_banned, ran_already_today, endpoint_ok. Leave "url" out to target the binding's connect itself (recommended: protocol, auth and whitelist then apply automatically).</p>
+      <script>
+      // v0.3.4: picking a template injects its JSON straight into the textarea.
+      (function () {
+        var sel = document.querySelector('select[name=template_id]');
+        var box = document.querySelector('textarea[name=tree]');
+        if (!sel || !box) return;
+        var trees = {{ template_trees | tojson }};
+        sel.addEventListener('change', function () {
+          var t = trees[sel.value];
+          if (t && Object.keys(t).length) {
+            box.value = JSON.stringify(t, null, 2);
+            box.dispatchEvent(new Event('input'));
+          }
+        });
+      })();
+      </script>
       <button class="btn go">Save task</button>
     </form>
   </details>

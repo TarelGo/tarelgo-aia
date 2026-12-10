@@ -187,6 +187,10 @@ def kv_set(key: str, value: str) -> None:
     ex("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [key, value])
 
 
+def kv_del(key: str) -> None:
+    ex("DELETE FROM kv WHERE key=?", [key])
+
+
 def event(level: str, kind: str, message: str) -> None:
     ex("INSERT INTO events(level,kind,message) VALUES(?,?,?)", [level, kind, message])
 

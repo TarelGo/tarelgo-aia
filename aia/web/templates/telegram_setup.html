@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% set nav = 'plugins' %}
+{% block crumbs %}plugins / telegram setup{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>Telegram setup wizard <span class="mono small muted">telegram-approval</span></h2>
+
+  {% if state == 'form' %}
+  <p class="muted small" title="The wizard validates the token via getMe, stores it Fernet-encrypted as the bot_token secret, then waits for your /start in the bot to capture chat_id and allowed_users automatically.">Step 1/3 — create the bot with <span class="mono">@BotFather</span> and paste its token here. No curl, no terminal: the wizard fills chat_id and allowed_users itself when you press Start in the bot.</p>
+  {% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+  <form method="post" action="{{ panel }}/plugins/telegram-setup/start" class="row-form">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input name="token" type="password" class="mono" style="min-width:340px" placeholder="123456789:AA... from @BotFather" autocomplete="off" required title="The full bot token, format <id>:<hash>. Stored encrypted, never logged.">
+    <button class="btn go">Validate token</button>
+    <a class="btn ghost" href="{{ panel }}/plugins">Back to plugins</a>
+  </form>
+
+  {% elif state == 'wait' %}
+  <p class="muted small">Step 2/3 — token accepted, bot <span class="mono">@{{ bot }}</span>. Press the button (or send <span class="mono">/start setup_{{ nonce }}</span> manually):</p>
+  <p><a class="btn go" href="https://t.me/{{ bot }}?start=setup_{{ nonce }}" target="_blank" rel="noopener">Connect Telegram: @{{ bot }}</a></p>
+  <p class="muted small">Waiting for your /start — this page re-checks every 4 seconds. The link expires in {{ ttl_min }} minutes. Once the message arrives, the wizard writes chat_id and your user id into allowed_users and returns to the Plugins page.</p>
+  {% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+  <meta http-equiv="refresh" content="4">
+  <form method="post" action="{{ panel }}/plugins/telegram-setup/cancel" class="row-form">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="nonce" value="{{ nonce }}">
+    <button class="btn ghost">Cancel setup</button>
+  </form>
+
+  {% else %}
+  <p class="muted small">Unknown state — <a href="{{ panel }}/plugins/telegram-setup">restart the wizard</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

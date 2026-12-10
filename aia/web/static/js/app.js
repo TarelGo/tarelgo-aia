@@ -1,5 +1,16 @@
 /* TarelGo AIA — minimal client helpers. HTMX does the heavy lifting. */
 
+// v0.3.4: the admin can switch tooltips off in Settings (kv ui_tooltips).
+// Native title attributes cannot be hidden via CSS, so we strip them early.
+if (document.body && document.body.dataset.tips === 'off') {
+  document.querySelectorAll('[title]').forEach(function (el) {
+    el.removeAttribute('title');
+  });
+  document.querySelectorAll('details.help-card').forEach(function (el) {
+    el.style.display = 'none';
+  });
+}
+
 function toast(message, ok) {
   var el = document.createElement('div');
   el.className = 'flash ' + (ok === false ? 'err' : 'ok');

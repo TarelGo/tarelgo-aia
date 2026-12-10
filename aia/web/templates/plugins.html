@@ -40,6 +40,10 @@
             <input type="hidden" name="_csrf" value="{{ csrf }}">
             <button class="btn {{ 'ghost' if p.row.enabled else 'go' }}">{{ 'Disable' if p.row.enabled else 'Enable' }}</button>
           </form>
+          {% if p.row.name == 'telegram-approval' %}
+          <a class="btn ghost tiny" style="margin-top:6px" href="{{ panel }}/plugins/telegram-setup"
+             title="One-click setup: paste the BotFather token, press Start in the bot — chat_id and allowed_users fill themselves.">Setup wizard</a>
+          {% endif %}
         </td>
       </tr>
       {% if p.secrets %}
@@ -50,7 +54,7 @@
           <form method="post" action="{{ panel }}/plugins/{{ p.row.name }}/secret" class="row-form">
             <input type="hidden" name="_csrf" value="{{ csrf }}">
             <input type="hidden" name="key" value="{{ s.key }}">
-            <input name="value" type="password" placeholder="{{ s.key }} {{ '(%s)' % s.mask if s.mask else '(not set)' }}" autocomplete="off">
+            <input name="value" type="password" placeholder="{{ s.key }} {{ '(%s)' % s.mask if s.mask else '(not set)' }}" autocomplete="off" title='Stored Fernet-encrypted, decrypted only when the plugin itself calls ctx.secret().'>
             <button class="btn ghost">Save {{ s.key }}</button>
             {% if s.mask %}<span class="mono small">{{ s.mask }}</span>{% endif %}
           </form>
@@ -65,8 +69,8 @@
           <form method="post" action="{{ panel }}/plugins/{{ p.row.name }}/config" class="row-form">
             <input type="hidden" name="_csrf" value="{{ csrf }}">
             {% for c in p.config %}
-            <label class="small muted">{{ c.title }} <span class="mono">({{ c.key }})</span>
-              <input name="{{ c.key }}" value="{{ c.value }}" placeholder="{{ c.default or c.key }}" maxlength="200" autocomplete="off">
+            <label class="small muted" title='Declared in plugin.yaml; stored as plain config in the panel database. Never put secrets here.'>{{ c.title }} <span class="mono">({{ c.key }})</span>
+              <input name="{{ c.key }}" value="{{ c.value }}" placeholder="{{ c.default or c.key }}" maxlength="200" autocomplete="off" title='Config value for {{ c.key }} — see the plugin README for the exact format.'>
             </label>
             {% endfor %}
             <button class="btn ghost">Save config</button>

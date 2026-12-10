@@ -15,9 +15,24 @@ you resolve it from your phone. Ships with the `telegram_send` tree action.
 
 ## Setup
 
+### Easy way — the setup wizard (v0.3.4+)
+
 1. Create a bot with [@BotFather](https://t.me/BotFather) → `/newbot`,
    copy the token.
-2. AIA admin panel → **Settings → Plugins** → enable `telegram-approval`.
+2. AIA admin panel → **Plugins** → `telegram-approval` → **Setup wizard**.
+3. Paste the token → **Validate token**. It is checked via `getMe` and
+   stored Fernet-encrypted as `bot_token`.
+4. Press the generated button (**Connect Telegram**) — that opens the bot
+   with `/start setup_...` pre-filled. The wizard captures your chat_id and
+   user id via getUpdates, writes `chat_id` / `allowed_users` into the
+   plugin config and returns you to the Plugins page. Send `status` to the
+   bot. Done — no curl, no terminal.
+
+### Manual way (works on any version)
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) → `/newbot`,
+   copy the token.
+2. AIA admin panel → **Plugins** → enable `telegram-approval`.
 3. Secrets block: paste the token into `bot_token` → **Save bot_token**.
 4. Send any message to your bot in Telegram (private chat is easiest).
    The bot replies with the exact values to configure:
@@ -52,8 +67,11 @@ second message.
 {"act": "telegram_send", "params": {"message": "Report ready: {text}"}}
 ```
 
-Optional `params.chat_id` override for a second chat. `{text}` is replaced
-by the run's `generate_text` output, like kernel publish actions.
+Optional `params.chat_id` override for a second chat. Since the kernel
+renders every action's params against the run context (v0.3.4), the message
+can carry any placeholder: `{text}` (LLM draft), `{response.field}` (last
+HTTP response), `{my_var}` (saved by `store`) — e.g.
+`"Agent created: {response.claim_url}"`.
 
 ## Notes
 

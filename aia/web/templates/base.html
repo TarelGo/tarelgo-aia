@@ -7,9 +7,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="icon" href="/static/favicon.ico">
   <script src="https://unpkg.com/htmx.org@1.9.12"></script>
 </head>
-<body>
+<body data-tips="{{ 'on' if tooltips else 'off' }}">
 <div class="layout">
   <aside class="sidebar">
     <div class="brand">
@@ -17,16 +18,17 @@
       <div class="brand-sub mono">v{{ version }}</div>
     </div>
     <nav>
-      <a href="{{ panel }}/dashboard" class="{{ 'on' if nav=='dash' }}">Dashboard</a>
-      <a href="{{ panel }}/registry" class="{{ 'on' if nav=='registry' }}">Registry</a>
+      {# v0.3.4: ordered by daily usage — connects first, admin last #}
       <a href="{{ panel }}/connects" class="{{ 'on' if nav=='connects' }}">Connects</a>
       <a href="{{ panel }}/templates" class="{{ 'on' if nav=='templates' }}">Templates</a>
+      <a href="{{ panel }}/registry" class="{{ 'on' if nav=='registry' }}">Registry</a>
       <a href="{{ panel }}/watch" class="{{ 'on' if nav=='watch' }}">Watch</a>
       <a href="{{ panel }}/journal" class="{{ 'on' if nav=='journal' }}">Journal</a>
       <a href="{{ panel }}/events" class="{{ 'on' if nav=='events' }}">Events{% if bell %} <span class="bell mono">{{ bell }}</span>{% endif %}</a>
+      <a href="{{ panel }}/dashboard" class="{{ 'on' if nav=='dash' }}">Dashboard</a>
       <a href="{{ panel }}/chat" class="{{ 'on' if nav=='chat' }}">Chat NEURO</a>
-      <a href="{{ panel }}/cleanup" class="{{ 'on' if nav=='cleanup' }}">Cleanup</a>
       <a href="{{ panel }}/plugins" class="{{ 'on' if nav=='plugins' }}">Plugins</a>
+      <a href="{{ panel }}/cleanup" class="{{ 'on' if nav=='cleanup' }}">Cleanup</a>
       <a href="{{ panel }}/settings" class="{{ 'on' if nav=='settings' }}">Settings</a>
     </nav>
     <form method="post" action="{{ panel }}/logout" class="logout">

@@ -2,10 +2,11 @@
 
 Public surface:
   /health              — liveness probe (no auth)
+  /favicon.ico         — the TarelGo mark (no auth, v0.3.4: no more 404s)
   /<ADMIN_PATH>/...    — the hidden admin panel (everything else is 404)
 """
 from fastapi import FastAPI, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -69,6 +70,10 @@ def render(request: Request, name: str, ctx: dict):
         "flash": request.query_params.get("msg", ""),
         "flash_err": request.query_params.get("err", ""),
         "kill": db.kv_get("kill_switch") == "1",
+        # v0.3.4: UI preferences + engine limits for the help texts
+        "tooltips": db.kv_get("ui_tooltips", "1") == "1",
+        "tree_max_depth": config.TREE_MAX_DEPTH,
+        "tree_max_actions": config.TREE_MAX_ACTIONS,
     }
     base.update(ctx)
     return templates.TemplateResponse(request, name, base)
@@ -187,6 +192,12 @@ async def secure_headers(request: Request, call_next):
 def health():
     return {"status": "ok", "app": "tarelgo-aia", "version": config.VERSION,
             "herd": {"aia": "AIA", "aiki": "AIKI", "neuro": "NEURO"}}
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    # v0.3.4: a real mark instead of a 404 in every access log.
+    return FileResponse(WEB_DIR / "static" / "favicon.ico", media_type="image/x-icon")
 
 
 # ------------------------------------------------------------------ lifecycle

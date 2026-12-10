@@ -4,13 +4,23 @@ Everything here is admin-only (the whole panel is) and CSRF-protected.
 Every mutation lands in the audit log. Secrets are stored Fernet-encrypted
 under a plugin-only namespace and shown masked; a plugin decrypts its own
 secret only at the moment it calls ctx.secret().
+
+v0.3.4: Telegram setup wizard — paste the BotFather token, press Start in
+the bot, the wizard captures chat_id / allowed_users via getUpdates and
+writes them into the plugin config. No curl, no terminal. The wizard talks
+to config.TG_API_BASE (AIA_TG_API_BASE), so it also works against a
+self-hosted Bot API server; the transport plugin itself keeps using
+api.telegram.org.
 """
 import json
+import secrets as pysecrets
+import time
 
+import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
-from .. import config, db
+from .. import config, crypto, db
 from ..plugins import manager
 from .app import PANEL, audit, form_of, render
 
@@ -18,6 +28,7 @@ router = APIRouter()
 
 BADGE = {"loaded": "green", "degraded": "amber", "error": "red",
          "discovered": "grey"}
+TG_SETUP = "telegram-approval"   # the only plugin the wizard configures
 
 
 def _plugin_rows() -> list[dict]:
@@ -133,3 +144,132 @@ async def plugin_config_set(request: Request, name: str):
     db.event("info", "plugin", f"config updated for '{name}': {', '.join(sorted(saved))}")
     return RedirectResponse(PANEL + f"/plugins?msg=Config+saved+for+{name}",
                             status_code=302)
+
+
+# --------------------------------------------------- Telegram setup wizard
+# v0.3.4: paste token -> press Start in the bot -> chat_id/allowed_users are
+# captured automatically. The nonce round-trips through Telegram itself: only
+# the admin who can see the generated t.me link can complete the setup.
+
+
+def _tg_token() -> str:
+    token = db.kv_get(f"plugin_secret:{TG_SETUP}:bot_token")
+    return crypto.decrypt(token) if token else ""
+
+
+def _tg_api(method: str, token: str, params: dict | None = None):
+    """One Bot API call; raises ValueError with the API description on error.
+    Every message is scrubbed: httpx errors embed the full URL, which carries
+    the bot token."""
+    try:
+        r = httpx.get(f"{config.TG_API_BASE}/bot{token}/{method}",
+                      params=params or {}, timeout=10.0)
+        data = r.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise ValueError(str(f"{type(exc).__name__}: {exc}")[:120].replace(token, "***")) from exc
+    if not data.get("ok"):
+        raise ValueError(str(data.get("description") or f"HTTP {r.status_code}"))
+    return data.get("result")
+
+
+def _setup_record(nonce: str):
+    raw = db.kv_get(f"tg_setup:{nonce}")
+    if not raw:
+        return None
+    try:
+        rec = json.loads(raw)
+    except ValueError:
+        return None
+    if time.time() - float(rec.get("created", 0)) > config.TG_SETUP_NONCE_TTL_MIN * 60:
+        db.kv_del(f"tg_setup:{nonce}")
+        return None
+    return rec
+
+
+def _setup_page(request: Request, state: str = "form", **extra):
+    return render(request, "telegram_setup.html", {
+        "state": state, "plugin": TG_SETUP, **extra})
+
+
+@router.get("/plugins/telegram-setup")
+def telegram_setup(request: Request):
+    nonce = request.query_params.get("state", "")
+    if not nonce:
+        return _setup_page(request, "form", err=request.query_params.get("err", ""))
+    rec = _setup_record(nonce)
+    if rec is None:
+        return _setup_page(request, "form",
+                           err="Setup link expired or already used — start again")
+    # One non-holding getUpdates sweep per page load; the page auto-refreshes.
+    err = ""
+    try:
+        updates = _tg_api("getUpdates", _tg_token(), {
+            "timeout": 0, "offset": int(rec.get("offset", 0)),
+            "allowed_updates": '["message"]'})
+        offset = int(rec.get("offset", 0))
+        for u in updates or []:
+            offset = int(u.get("update_id") or 0) + 1
+            msg = u.get("message") or {}
+            chat = (msg.get("chat") or {}).get("id")
+            uid = (msg.get("from") or {}).get("id") or 0
+            text = (msg.get("text") or "").strip()
+            if chat is None or text != f"/start setup_{nonce}":
+                continue
+            users = [x for x in (db.kv_get(
+                f"plugin_config:{TG_SETUP}:allowed_users") or "").replace(" ", "").split(",") if x]
+            if str(uid) not in users:
+                users.append(str(uid))
+            manager.set_config_values(TG_SETUP, {
+                "chat_id": str(chat), "allowed_users": ",".join(users)})
+            db.kv_del(f"tg_setup:{nonce}")
+            audit(request, "plugin.telegram_setup",
+                  f"connected chat {chat} (user {uid}) for @{rec.get('bot', '?')}")
+            db.event("info", "plugin",
+                     f"Telegram connected via setup wizard: chat {chat}, "
+                     f"user {uid}, bot @{rec.get('bot', '?')}")
+            return RedirectResponse(
+                PANEL + f"/plugins?msg=Telegram+connected:+chat+{chat}+added+to+the+plugin+config",
+                status_code=302)
+        rec["offset"] = offset
+        db.kv_set(f"tg_setup:{nonce}", json.dumps(rec))
+    except ValueError as exc:
+        err = str(exc)[:160]
+    return _setup_page(request, "wait", bot=rec.get("bot", ""), nonce=nonce,
+                       ttl_min=config.TG_SETUP_NONCE_TTL_MIN, err=err)
+
+
+@router.post("/plugins/telegram-setup/start")
+async def telegram_setup_start(request: Request):
+    form = await form_of(request)
+    token = (form.get("token") or "").strip()
+    if not db.one("SELECT 1 FROM plugins WHERE name=?", [TG_SETUP]):
+        return _setup_page(request, "form",
+                           err="telegram-approval is not discovered yet — drop it into the plugins folder and rescan")
+    if not token:
+        return _setup_page(request, "form", err="Paste the BotFather token first")
+    try:
+        me = _tg_api("getMe", token) or {}
+        bot = me.get("username") or ""
+        if not bot:
+            raise ValueError("getMe returned no username")
+    except ValueError as exc:
+        return _setup_page(request, "form",
+                           err=f"Telegram rejected the token: {str(exc)[:160]}")
+    try:
+        manager.set_secret(TG_SETUP, "bot_token", token)
+    except ValueError as exc:
+        return _setup_page(request, "form", err=str(exc))
+    nonce = pysecrets.token_urlsafe(8)
+    db.kv_set(f"tg_setup:{nonce}", json.dumps(
+        {"bot": bot, "offset": 0, "created": time.time()}))
+    audit(request, "plugin.telegram_setup", f"token validated, bot @{bot}")
+    return RedirectResponse(PANEL + f"/plugins/telegram-setup?state={nonce}", status_code=302)
+
+
+@router.post("/plugins/telegram-setup/cancel")
+async def telegram_setup_cancel(request: Request):
+    nonce = (await form_of(request)).get("nonce", "")
+    if nonce:
+        db.kv_del(f"tg_setup:{nonce}")
+    audit(request, "plugin.telegram_setup", "cancelled")
+    return RedirectResponse(PANEL + "/plugins/telegram-setup", status_code=302)

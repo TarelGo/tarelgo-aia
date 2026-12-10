@@ -7,6 +7,17 @@ holds — an AIKI physically cannot phone a domain outside its own connects.
 v0.3.0: plugins may register extra action types (see aia/plugins/); unknown
 or disabled plugin actions degrade gracefully instead of crashing runs.
 Core also provides the HITL pause node: wait_approval.
+
+v0.3.4: a real template engine. Before every action executes, the interpreter
+renders {dotted.path} placeholders in its params against the run context:
+  {text}            — the LLM draft (generate_text output)
+  {read_text}       — the page text captured by the last visit_read
+  {response.x.y}    — fields of the last HTTP response (JSON parsed,
+                      non-JSON wrapped as {"raw": ...})
+  {status_code}     — HTTP status of the last response
+  {my_var}          — anything saved by the `store` action
+Unknown paths stay AS-IS in the output, so a broken tree is visible in chat
+instead of silently sending empty strings.
 """
 import json
 import re
@@ -20,6 +31,9 @@ from . import providers
 
 TIMEOUT = 20.0
 TAG = re.compile(r"<[^>]+>")
+VAR_RE = re.compile(r"\{([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\}")
+_VAR_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+_MISSING = object()
 
 
 class ActionError(Exception):
@@ -44,9 +58,93 @@ REGISTRY = {
     "comment": ("Publish a comment via POST to a whitelisted connect", False),
     "like": ("Send a like via POST to a whitelisted connect", False),
     "generate_text": ("Draft text through the LLM provider OR-chain", False),
+    "store": ("Save a value (last response field or literal) into a named variable", False),
     "notify_admin": ("Drop a message into the admin event bell", False),
     "wait_approval": ("HITL: pause the run until a human verdict (approve/reject)", False),
 }
+
+
+# ------------------------------------------------------------ templates (v0.3.4)
+def _to_str(value) -> str:
+    """Template serialization: containers become JSON, booleans stay
+    lowercase like JSON, empty for None."""
+    if value is None:
+        return ""
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def _walk(value, parts: list[str]):
+    for p in parts:
+        if isinstance(value, dict):
+            if p not in value:
+                return _MISSING
+            value = value[p]
+        elif isinstance(value, list):
+            try:
+                idx = int(p)
+            except ValueError:
+                return _MISSING
+            if idx < 0 or idx >= len(value):
+                return _MISSING
+            value = value[idx]
+        else:
+            return _MISSING
+    return value
+
+
+def resolve_var(path: str, ctx: dict):
+    """Resolve a dotted path like response.agent.id against the run context.
+    Lookup order: stored vars (store action; 'response'/'status_code' land
+    here after every HTTP action) -> builtins -> facts. _MISSING if unknown."""
+    parts = path.split(".")
+    root = parts[0]
+    vars_ = ctx.get("vars") or {}
+    if root in vars_:
+        return _walk(vars_[root], parts[1:])
+    builtins = {
+        "text": ctx.get("llm_output", ""),
+        "read_text": ctx.get("read_text", ""),
+        "agent": ctx.get("agent_name", ""),
+        "agent_name": ctx.get("agent_name", ""),
+        "task_id": ctx.get("task_id", ""),
+        "run_id": ctx.get("run_id", ""),
+    }
+    if root in builtins:
+        return _walk(builtins[root], parts[1:])
+    facts = ctx.get("facts") or {}
+    if root in facts:
+        return _walk(facts[root], parts[1:])
+    return _MISSING
+
+
+def render_template(text, ctx: dict) -> str:
+    """Replace {dotted.path} placeholders with run-context values. Unknown
+    paths stay visible (they read better than empty strings in a chat)."""
+    if not isinstance(text, str) or "{" not in text:
+        return text
+
+    def sub(m):
+        v = resolve_var(m.group(1), ctx)
+        return m.group(0) if v is _MISSING else _to_str(v)
+
+    return VAR_RE.sub(sub, text)
+
+
+def render_params(params, ctx: dict):
+    """Deep-render every string inside action params (dicts/lists included).
+    Called by the interpreter right before each action — one choke point for
+    core actions AND plugin actions alike."""
+    if isinstance(params, dict):
+        return {k: render_params(v, ctx) for k, v in params.items()}
+    if isinstance(params, list):
+        return [render_params(v, ctx) for v in params]
+    if isinstance(params, str):
+        return render_template(params, ctx)
+    return params
 
 
 def exists(name: str) -> bool:
@@ -163,14 +261,33 @@ def _with_auth_query(ep, url: str) -> str:
     return url
 
 
-def _http(method: str, url: str, ep, body: str | None = None) -> tuple[bool, str]:
+def _http(method: str, url: str, ep, body: str | None = None,
+          ctx: dict | None = None, extra_headers: dict | None = None) -> tuple[bool, str]:
     _allowed(ep, url)
     url = _with_auth_query(ep, url)
     with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as c:
-        r = c.request(method, url, headers=_headers(ep), content=body if body else None)
+        r = c.request(method, url, headers=_headers(ep, extra_headers),
+                      content=body if body else None)
+    _remember_response(r, ctx)
     ok = 200 <= r.status_code < 300
     snippet = r.text[:300].replace("\n", " ")
     return ok, f"HTTP {r.status_code}: {snippet}"
+
+
+def _remember_response(r, ctx: dict | None) -> None:
+    """Capture the last HTTP response for the template engine: JSON parses
+    into {response.field.sub}, anything else wraps as {response.raw}."""
+    if ctx is None:
+        return
+    vars_ = ctx.setdefault("vars", {})
+    vars_["status_code"] = r.status_code
+    try:
+        data = json.loads(r.text)
+        if not isinstance(data, (dict, list)):
+            raise ValueError
+    except ValueError:
+        data = {"raw": r.text[:4000], "status": r.status_code}
+    vars_["response"] = data
 
 
 def probe(ep) -> tuple[bool, str]:
@@ -220,7 +337,13 @@ def act_http_call(params: dict, ctx: dict):
     body = None
     if method in ("POST", "PUT", "PATCH"):
         body = (params.get("body") or "").replace("{text}", ctx.get("llm_output", ""))
-    return _http(method, url, ep, body)
+    # v0.3.4: per-request dynamic headers, values already template-rendered by
+    # the interpreter (e.g. Authorization: Bearer {my_api_key}). They ride
+    # alongside the connect's own auth and only ever reach whitelisted hosts.
+    extra = params.get("headers") or None
+    if extra is not None and not isinstance(extra, dict):
+        return False, "http_call: headers must be a JSON object"
+    return _http(method, url, ep, body, ctx=ctx, extra_headers=extra)
 
 
 def act_visit_read(params: dict, ctx: dict):
@@ -230,6 +353,7 @@ def act_visit_read(params: dict, ctx: dict):
     url = _with_auth_query(ep, url)
     with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as c:
         r = c.get(url, headers=_headers(ep))
+    _remember_response(r, ctx)
     ok = 200 <= r.status_code < 300
     text = _read_text(r.text)
     ctx["read_text"] = text[:4000]
@@ -244,6 +368,7 @@ def act_check_replies(params: dict, ctx: dict):
     marker = params.get("marker", "")
     with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as c:
         r = c.get(url, headers=_headers(ep))
+    _remember_response(r, ctx)
     ok = 200 <= r.status_code < 300
     text = _read_text(r.text)
     found = bool(marker) and marker in text
@@ -277,8 +402,8 @@ def act_like(params: dict, ctx: dict):
 
 def act_generate_text(params: dict, ctx: dict):
     persona = ctx.get("persona", "")
+    prompt = render_template(params.get("prompt", "Write one short, human-sounding post."), ctx)
     read_part = f"\n\nFreshly read material:\n{ctx.get('read_text', '')[:1500]}" if ctx.get("read_text") else ""
-    prompt = params.get("prompt", "Write one short, human-sounding post.")
     text, trace, tokens = providers.ask(prompt + read_part, system=persona)
     ctx["provider_trace"] = trace
     ctx["tokens_used"] = ctx.get("tokens_used", 0) + tokens
@@ -292,6 +417,27 @@ def act_notify_admin(params: dict, ctx: dict):
     msg = (params.get("message") or "(empty)").replace("{text}", ctx.get("llm_output", ""))[:500]
     db.event("info", "notify", f"[{ctx.get('agent_name', 'AIKI')}] {msg}")
     return True, msg
+
+
+def act_store(params: dict, ctx: dict):
+    """v0.3.4: save a value into a named variable for later actions.
+    {"act": "store", "params": {"var": "my_api_key", "path": "response.api_key"}}
+    or a literal/template: {"var": "name", "value": "Bearer {text}"}.
+    Vars survive HITL pauses (they ride the serialized run state)."""
+    name = (params.get("var") or params.get("name") or "").strip()
+    if not _VAR_NAME.fullmatch(name):
+        return False, "store: 'var' must match [A-Za-z][A-Za-z0-9_]*"
+    path = str(params.get("path") or "").strip()
+    if path:
+        value = resolve_var(path, ctx)
+        if value is _MISSING:
+            return False, f"store: path '{path}' not found in run context"
+    elif "value" in params:
+        value = params.get("value")
+    else:
+        return False, "store: needs either 'path' or 'value'"
+    ctx.setdefault("vars", {})[name] = value
+    return True, f"stored {name} = {_to_str(value)[:120]}"
 
 
 def act_wait_approval(params: dict, ctx: dict):
@@ -321,6 +467,7 @@ DISPATCH = {
     "comment": act_comment,
     "like": act_like,
     "generate_text": act_generate_text,
+    "store": act_store,
     "notify_admin": act_notify_admin,
     "wait_approval": act_wait_approval,
 }

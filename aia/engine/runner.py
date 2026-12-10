@@ -119,6 +119,7 @@ def _load_context(run_row, task, agent) -> dict:
         "provider_trace": saved_ctx.get("provider_trace") or [],
         "llm_output": saved_ctx.get("llm_output") or "",
         "read_text": saved_ctx.get("read_text") or "",
+        "vars": saved_ctx.get("vars") or {},   # v0.3.4: stored variables survive pauses
         "run_id": run_row["id"],
         "task_id": task["id"],
     }
@@ -176,6 +177,7 @@ def execute_task(task_id: int, mode: str = "run") -> tuple[int, str]:
         "provider_trace": [],
         "llm_output": "",
         "read_text": "",
+        "vars": {},   # v0.3.4: {store}d variables, template lookup namespace
     }
 
     t0 = time.time()
@@ -215,7 +217,7 @@ def execute_task(task_id: int, mode: str = "run") -> tuple[int, str]:
              json.dumps({"frames": (state or {}).get("frames", []),
                          "ctx": {k: ctx.get(k) for k in
                                  ("facts", "acts", "tokens_used", "provider_trace",
-                                  "llm_output", "read_text")}}),
+                                  "llm_output", "read_text", "vars")}}),
              run_id],
         )
         db.ex("UPDATE tasks SET last_run=? WHERE id=?", [finished, task["id"]])
@@ -337,7 +339,7 @@ def _resume_run_locked(run_id: int, approved: bool, verdict_by: str,
              json.dumps({"frames": (state or {}).get("frames", []),
                          "ctx": {k: ctx.get(k) for k in
                                  ("facts", "acts", "tokens_used", "provider_trace",
-                                  "llm_output", "read_text")}}),
+                                  "llm_output", "read_text", "vars")}}),
              run_id],
         )
         db.event("warn", "approval",

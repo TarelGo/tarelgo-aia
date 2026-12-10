@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.3.3"
+VERSION = "0.3.4"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -92,7 +92,10 @@ NEURO_FAMILIES_STAMP = "Top-10 world AI model families by rating, December 2026"
 
 # --- Action tree vocabulary ---
 TREE_OPS = ["THEN", "AND", "OR", "XOR", "IF", "NOT", "NOR", "NAND"]
-TREE_MAX_DEPTH = 3  # nesting levels of operator nodes (frozen in v0.2.0)
+# v0.3.4: depth is configurable (max 5); the per-run action fuse is a hard
+# execution limit — a looping/zombie tree cannot burn quota or API credits.
+TREE_MAX_DEPTH = max(1, min(5, int(env("AIA_TREE_MAX_DEPTH", "3"))))
+TREE_MAX_ACTIONS = max(1, int(env("AIA_TREE_MAX_ACTIONS", "30")))
 
 # --- Plugins (v0.3.0) ---
 # Master switch: AIA_PLUGINS=0 hard-disables the whole plugin system.
@@ -103,6 +106,12 @@ PLUGIN_API_VERSION = "1.1"          # 1.1: config keys + approvals transport
 # never the kernel.
 PLUGIN_HOOK_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_HOOK_TIMEOUT", "15")))
 PLUGIN_ACTION_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_ACTION_TIMEOUT", "20")))
+
+# --- Telegram setup wizard (v0.3.4) ---
+# Public Bot API base. Point it at a self-hosted bot api server or a stub for
+# air-gapped testing; the transport plugin itself always uses api.telegram.org.
+TG_API_BASE = env("AIA_TG_API_BASE", "https://api.telegram.org").rstrip("/")
+TG_SETUP_NONCE_TTL_MIN = max(5, int(env("AIA_TG_SETUP_TTL_MIN", "15")))
 
 # --- Human-in-the-loop approvals (v0.3.0) ---
 # A pending wait_approval older than this expires nightly and counts as

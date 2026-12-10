@@ -1,5 +1,5 @@
-# TarelGo AIA v0.3.3 — dependencies (all free/open-source, no Docker needed)
-# No new dependencies in v0.3.3: protocol selection and the probe reuse httpx.
+# TarelGo AIA v0.3.4 — dependencies (all free/open-source, no Docker needed)
+# No new dependencies in v0.3.4: templates/limits reuse the kernel.
 fastapi>=0.110
 uvicorn[standard]>=0.29
 jinja2>=3.1

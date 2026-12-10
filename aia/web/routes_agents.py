@@ -123,15 +123,23 @@ def agent_detail(request: Request, agent_id: int):
         "WHERE b.agent_id=? ORDER BY b.id", [agent_id])
     tasks = db.q("SELECT * FROM tasks WHERE agent_id=? ORDER BY priority DESC, id", [agent_id])
     endpoints = db.q("SELECT id,label,host,port FROM endpoints WHERE status='active' ORDER BY label")
-    templates = db.q("SELECT id,name FROM templates ORDER BY name")
+    templates = db.q("SELECT id,name,tree FROM templates ORDER BY name")
+    # v0.3.4: full trees for the one-click "From template" autofill in the
+    # task form (they used to be listed as names only and had to be copied).
+    template_trees = {}
+    for t in templates:
+        try:
+            template_trees[str(t["id"])] = json.loads(t["tree"] or "{}")
+        except ValueError:
+            continue
     runs = db.q("SELECT * FROM runs WHERE agent_id=? ORDER BY id DESC LIMIT 10", [agent_id])
     threads = []
     if a["breed"] == "neuro":
         threads = db.q("SELECT * FROM neuro_threads WHERE agent_id=? ORDER BY id DESC LIMIT 20", [agent_id])
     return render(request, "agent_detail.html", {
         "a": a, "bindings": bindings, "tasks": tasks, "endpoints": endpoints,
-        "templates": templates, "runs": runs, "threads": threads,
-        "ops": config.TREE_OPS,
+        "templates": templates, "template_trees": template_trees, "runs": runs,
+        "threads": threads, "ops": config.TREE_OPS,
     })
 
 

@@ -3,6 +3,21 @@
 {% block crumbs %}settings{% endblock %}
 {% block body %}
 <div class="card">
+  <h2>Interface</h2>
+  <p class="muted small" title="Hover hints on form fields, action-tree grammar and help cards across the whole panel.">Hover hints everywhere: form field tooltips, tree grammar hints and help cards. Turn them off once you know the panel by heart.</p>
+  <form method="post" action="{{ panel }}/settings/tips" class="row-form">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <label class="row-form" style="gap:6px">
+      <input type="checkbox" name="tooltips" value="1" {{ 'checked' if tooltips }}>
+      Enable tooltips
+    </label>
+    <button class="btn ghost">Save</button>
+    <span class="badge {{ 'green' if tooltips else 'grey' }}">{{ 'on' if tooltips else 'off' }}</span>
+  </form>
+  <p class="muted small">Engine limits: <span class="mono" title="Hard fuse per run: on exceeding it the run fails loudly instead of burning quota and API credits.">max {{ tree_max_actions }} actions/run</span> · <span class="mono" title="Operator nesting cap; raise up to 5 via AIA_TREE_MAX_DEPTH in .env.">depth ≤ {{ tree_max_depth }}</span></p>
+</div>
+
+<div class="card">
   <h2>Security</h2>
   <table>
     <tbody>

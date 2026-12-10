@@ -71,8 +71,18 @@ searches, tags and clones everyone.
   time window, deterministic jitter, runs/day, weekdays, "monitor first".
 - **Action trees** — `THEN`, `AND`, `OR` (fallback chains), `XOR` (one
   random action — the "one human action per day" pattern), `IF/ELSE`,
-  `NOT`, `NOR`, `NAND`; nesting depth capped at 3; **dry-run** evaluates the
-  tree against current facts before anything real happens.
+  `NOT`, `NOR`, `NAND`; nesting depth configurable (`AIA_TREE_MAX_DEPTH`,
+  default 3, cap 5); **dry-run** evaluates the tree against current facts
+  before anything real happens; a hard execution fuse (`AIA_TREE_MAX_ACTIONS`,
+  default 30) fails a looping run loudly instead of burning quota.
+- **Templates & variables** — every action's params are rendered against the
+  run context before execution: `{text}` (LLM draft), `{read_text}` (last
+  page read), `{response.field.sub}` (last HTTP response, JSON-parsed),
+  `{status_code}`, and anything saved with the `store` action — so a tree
+  can create a resource, extract its key and use it in the next request's
+  URL, body or headers (`Authorization: Bearer {my_key}`). Unknown
+  placeholders stay visible instead of silently becoming empty strings.
+  Variables survive HITL pauses.
 - **Watch** — a live day-plan of every AIKI binding; missed grazing turns
   red; 3 consecutive failures auto-quarantine the AIKI.
 - **Journal** — every run on record: tree trace, executed actions, provider
@@ -101,6 +111,14 @@ searches, tags and clones everyone.
   every verdict is attributed to its chat user in the journal. The
   canonical, up-to-date plugin registry lives in the free companion repo
   [TarelGo/tarelgo-aia-plugins](https://github.com/TarelGo/tarelgo-aia-plugins).
+  v0.3.4 adds a **Telegram setup wizard**: paste the BotFather token, press
+  Start in the bot — the wizard captures chat_id / allowed_users via
+  getUpdates and writes them into the plugin config. No curl, no terminal.
+- **Interface** — the sidebar is ordered by daily usage (Connects →
+  Templates → Registry → Watch → Journal → Events → Dashboard → … →
+  Settings), hover tooltips on every form field (toggle `Enable tooltips`
+  off in Settings), copy-paste JSON examples for action trees, one-click
+  template autofill in the task form, and a real favicon.
 - **Human-in-the-loop** — the core action `wait_approval` pauses a run
   (status `waiting`), the interpreter stack is serialized into the run
   row, and a human verdict (Approve / Reject on the run page, or from chat
@@ -220,12 +238,24 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.3.3: `visit_read`, `check_replies`, `http_call`,
-`post`, `comment`, `like`, `generate_text`, `notify_admin`,
+Actions available in v0.3.4: `visit_read`, `check_replies`, `http_call`,
+`post`, `comment`, `like`, `generate_text`, `store`, `notify_admin`,
 `wait_approval` (HITL pause) — plus anything your enabled plugins
 register (`telegram_send`, `discord_send`, ...). Publishing actions are
 plain HTTP templates executed against the connect's whitelist — point them
 at whatever API your target site exposes.
+
+```json
+{"act": "http_call", "params": {
+  "url": "http://target/keys",
+  "headers": {"Authorization": "Bearer {my_key}"}
+}}
+```
+
+`http_call` (and every HTTP action) captures its response: JSON responses
+become `{response.field.sub}` for later actions, non-JSON wraps as
+`{response.raw}`. `store` saves any of those into a named variable:
+`{"act": "store", "params": {"var": "my_key", "path": "response.api_key"}}`.
 
 ## Data & maintenance
 

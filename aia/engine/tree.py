@@ -12,14 +12,21 @@ Operators (frozen v0.2.0):
   Guards:    IF(cond, then, else?) — branch, NOT(cond) — inverter,
              NOR(conds...) — none true, NAND(conds...) — not all true
 
-Constraints: operator nesting depth <= 3; guards (IF/NOT/NOR/NAND) accept
-conditions or other guard operators, never executors.
+Constraints: operator nesting depth is configurable (AIA_TREE_MAX_DEPTH,
+default 3, cap 5); guards (IF/NOT/NOR/NAND) accept conditions or other guard
+operators, never executors.
 
 v0.3.0: the executor is a stepwise interpreter with an explicit stack, so a
 wait_approval node can PAUSE the whole run: the stack is serialized into
 runs.state, the run waits, and a human verdict resumes it exactly where it
 stopped — including mid-THEN, mid-OR and inside IF branches. Semantics are
 identical to the v0.2.0 recursive evaluator (verified by tests).
+
+v0.3.4: execution fuse — a run may execute at most TREE_MAX_ACTIONS actions
+(default 30, AIA_TREE_MAX_ACTIONS); on exceeding it the run fails loudly
+instead of burning quota/credits. Params of every action are template-
+rendered ({dotted.path}) right before execution, so core AND plugin actions
+share one interpolation engine.
 """
 import json
 import random
@@ -29,8 +36,9 @@ from .. import config
 OPS = set(config.TREE_OPS)
 EXECUTORS = {"THEN", "AND", "OR", "XOR"}
 GUARDS = {"IF", "NOT", "NOR", "NAND"}
-MAX_DEPTH = config.TREE_MAX_DEPTH
+MAX_DEPTH = config.TREE_MAX_DEPTH   # configurable, capped at 5 (v0.3.4)
 MAX_STEPS = 10000  # defensive cap: a corrupt state can never spin forever
+MAX_ACTIONS = config.TREE_MAX_ACTIONS  # per-run fuse (v0.3.4)
 
 CONDITIONS = [
     "always_true",
@@ -139,7 +147,7 @@ def execute(node, ctx: dict, run_action, state: dict | None = None):
       "paused" — a wait_approval is pending; `state` holds the serialized
                  interpreter stack, `trace` is the partial trace so far
     """
-    from .actions import ApprovalNeeded  # late import, avoids cycle
+    from .actions import ApprovalNeeded, render_params  # late import, avoids cycle
     facts = ctx.setdefault("facts", {})
     acts = ctx.setdefault("acts", [])
 
@@ -182,8 +190,12 @@ def execute(node, ctx: dict, run_action, state: dict | None = None):
             continue
 
         if kind == "act":
+            if len(acts) >= MAX_ACTIONS:
+                raise TreeError(
+                    f"execution limit: more than {MAX_ACTIONS} actions in one run "
+                    f"(tune AIA_TREE_MAX_ACTIONS)")
             try:
-                ok, detail = run_action(n["act"], n.get("params", {}), ctx)
+                ok, detail = run_action(n["act"], render_params(n.get("params", {}), ctx), ctx)
             except ApprovalNeeded as exc:
                 top["paused"] = True
                 top["approval_id"] = exc.approval_id
