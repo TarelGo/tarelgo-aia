@@ -1,15 +1,19 @@
 name: example-hello
-version: 1.0.0
-api: ">=1.0"
+version: 1.1.0
+api: ">=1.2"
 description: >
-  Minimal reference plugin. Registers one safe demo action (hello_ping),
-  greets on load and unload. Ships disabled — enable it from the Plugins
-  page to see the whole loop: manifest, hooks, action registration.
+  Minimal reference plugin (Plugin API 1.2). Registers one safe demo action
+  (hello_ping), demonstrates the config + tip pattern (API 1.2: hover
+  tooltips on the Plugins page), greets on load and unload. Ships disabled —
+  enable it from the Plugins page to see the whole loop: manifest, hooks,
+  config with a tooltip, action registration.
 entry: plugin.py
 permissions:
   network: []
   secrets: []
   fs: false
+  config:
+    - {key: greeting, title: "Greeting phrase", default: "Hello from the plugin herd!", tip: "Text hello_ping posts when the tree passes no message param. The {text} placeholder is replaced by the latest LLM draft."}
 actions:
   - name: hello_ping
     description: Log a hello message into the event bell (safe demo action).

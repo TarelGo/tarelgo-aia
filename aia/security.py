@@ -115,16 +115,34 @@ def _unb64(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def new_session() -> str:
+def new_session(remember: bool = False) -> str:
+    """v0.3.5: remember=True issues a long-lived session (SESSION_REMEMBER_DAYS,
+    default 30 days) instead of the short sliding-TTL one."""
+    days = max(0, int(getattr(config, "SESSION_REMEMBER_DAYS", 0) or 0))
+    if remember and days > 0:
+        ttl = days * 86400
+    else:
+        ttl = config.SESSION_TTL_MIN * 60
     payload = {
         "u": "admin",
         "iat": int(time.time()),
-        "exp": int(time.time()) + config.SESSION_TTL_MIN * 60,
+        "exp": int(time.time()) + ttl,
         "n": secrets.token_urlsafe(12),
     }
+    if ttl > config.SESSION_TTL_MIN * 60:
+        payload["r"] = 1
     raw = _b64(json.dumps(payload, separators=(",", ":")).encode())
     sig = _b64(hmac.new(_server_secret(), raw.encode(), hashlib.sha256).digest())
     return raw + "." + sig
+
+
+def session_ttl_sec(sess: dict) -> int:
+    """Effective cookie lifetime of one session: remembered sessions live
+    SESSION_REMEMBER_DAYS days, plain ones SESSION_TTL_MIN minutes."""
+    days = max(0, int(getattr(config, "SESSION_REMEMBER_DAYS", 0) or 0))
+    if sess.get("r") == 1 and days > 0:
+        return days * 86400
+    return config.SESSION_TTL_MIN * 60
 
 
 def read_session(token: str) -> dict | None:
@@ -144,10 +162,12 @@ def read_session(token: str) -> dict | None:
 
 
 def refresh_session(sess: dict) -> str:
-    """Issue a fresh sliding-TTL token for an existing session nonce."""
+    """Issue a fresh sliding-TTL token for an existing session nonce.
+    v0.3.5: the new TTL follows the session's own kind (remembered sessions
+    slide across days, plain ones across minutes)."""
     payload = dict(sess)
     payload["iat"] = int(time.time())
-    payload["exp"] = int(time.time()) + config.SESSION_TTL_MIN * 60
+    payload["exp"] = int(time.time()) + session_ttl_sec(sess)
     raw = _b64(json.dumps(payload, separators=(",", ":")).encode())
     sig = _b64(hmac.new(_server_secret(), raw.encode(), hashlib.sha256).digest())
     return raw + "." + sig

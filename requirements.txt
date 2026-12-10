@@ -1,5 +1,5 @@
-# TarelGo AIA v0.3.4 — dependencies (all free/open-source, no Docker needed)
-# No new dependencies in v0.3.4: templates/limits reuse the kernel.
+# TarelGo AIA v0.3.5 — dependencies (all free/open-source, no Docker needed)
+# No new dependencies in v0.3.5: tooltips ride on manifests, sessions on HMAC.
 fastapi>=0.110
 uvicorn[standard]>=0.29
 jinja2>=3.1

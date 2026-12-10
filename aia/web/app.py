@@ -160,12 +160,15 @@ class Guard(BaseHTTPMiddleware):
 
         response = await call_next(request)
 
-        # Sliding TTL: refresh when more than half of TTL elapsed
+        # Sliding TTL: refresh when more than half of the session's own TTL
+        # elapsed. v0.3.5: remembered sessions slide across days, plain ones
+        # across minutes.
         import time as _t
-        if sess and sess.get("exp", 0) - _t.time() < config.SESSION_TTL_MIN * 30:
+        ttl = security.session_ttl_sec(sess) if sess else 0
+        if sess and sess.get("exp", 0) - _t.time() < ttl / 2:
             response.set_cookie(
                 security.SESSION_COOKIE, security.refresh_session(sess),
-                max_age=config.SESSION_TTL_MIN * 60, httponly=True,
+                max_age=ttl, httponly=True,
                 samesite="strict", secure=config.HTTPS_ONLY, path=PANEL,
             )
         return response

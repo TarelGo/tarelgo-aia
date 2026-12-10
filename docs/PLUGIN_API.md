@@ -1,4 +1,4 @@
-# TarelGo AIA — Plugin API 1.1
+# TarelGo AIA — Plugin API 1.2
 
 Thin kernel, thick plugins. A plugin adds **action types** to Action Trees,
 **hooks** to the lifecycle, and gets **scoped capabilities** (network /
@@ -8,6 +8,8 @@ and can never take the kernel down.
 
 1.1 adds `permissions.config` (admin-editable settings) and the
 `approvals` transport capability for HITL verdicts from chat.
+1.2 adds the `tip:` field on config keys — a hover tooltip shown next to
+the field on the Plugins page (used by both official packs since v1.1.0).
 
 ## 1. Layout
 
@@ -27,7 +29,7 @@ repo root), press **Rescan** on the Plugins page, then **Enable**.
 ```yaml
 name: my-plugin            # [a-z][a-z0-9-]{1,31}, must match the folder name
 version: 1.0.0
-api: ">=1.1"               # Plugin API constraint (only >= is supported)
+api: ">=1.2"               # Plugin API constraint (only >= is supported)
 description: what it does
 entry: plugin.py
 permissions:               # declarative capabilities
@@ -38,7 +40,7 @@ permissions:               # declarative capabilities
   fs: false                # private data dir data/plugins/<name>/
   approvals: false         # HITL transport: list/resolve pending verdicts
   config:                  # admin-editable settings on the Plugins page
-    - {key: chat_id, title: "Chat to serve", default: ""}
+    - {key: chat_id, title: "Chat to serve", default: "", tip: "Numeric chat id; groups are negative (e.g. -100123...)"}
 actions:
   - name: my_action        # new Action Tree node type, [a-z][a-z0-9_]{1,39}
     description: one line
@@ -46,7 +48,8 @@ actions:
 ```
 
 Unknown manifest keys are rejected — the validator is strict so typos fail
-at discovery, not in production. Actions must be globally unique; a
+at discovery, not in production. `tip` (API 1.2+) is optional per config
+key and capped at 300 characters. Actions must be globally unique; a
 collision (kernel action or another plugin) aborts the load with a clear
 error.
 
@@ -149,7 +152,9 @@ serialized into `runs.state`, and a pending approval row is created.
   stored data, not live trees.
 - `api` is a hard gate: a plugin demanding `>=2.0` refuses to load on a
   1.x kernel instead of misbehaving. The bundled transport plugins demand
-  `>=1.1` because they use the approvals capability.
+  `>=1.2` since pack v1.1.0 (they declare config tooltips); a plugin built
+  for `>=1.0` or `>=1.1` still loads on a 1.2 kernel — the gate only
+  checks that the plugin asks for no more than the kernel provides.
 
 ## 8. Publishing
 

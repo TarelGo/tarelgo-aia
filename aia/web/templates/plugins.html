@@ -69,8 +69,8 @@
           <form method="post" action="{{ panel }}/plugins/{{ p.row.name }}/config" class="row-form">
             <input type="hidden" name="_csrf" value="{{ csrf }}">
             {% for c in p.config %}
-            <label class="small muted" title='Declared in plugin.yaml; stored as plain config in the panel database. Never put secrets here.'>{{ c.title }} <span class="mono">({{ c.key }})</span>
-              <input name="{{ c.key }}" value="{{ c.value }}" placeholder="{{ c.default or c.key }}" maxlength="200" autocomplete="off" title='Config value for {{ c.key }} — see the plugin README for the exact format.'>
+            <label class="small muted" title="{{ c.tip or 'Declared in plugin.yaml; stored as plain config in the panel database. Never put secrets here.' }}">{{ c.title }} <span class="mono">({{ c.key }})</span>
+              <input name="{{ c.key }}" value="{{ c.value }}" placeholder="{{ c.default or c.key }}" maxlength="200" autocomplete="off" title="{{ c.tip or 'Config value for ' + c.key + ' — see the plugin README for the exact format.' }}">
             </label>
             {% endfor %}
             <button class="btn ghost">Save config</button>

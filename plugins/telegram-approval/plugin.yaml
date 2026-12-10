@@ -1,6 +1,6 @@
 name: telegram-approval
-version: 1.0.0
-api: ">=1.1"
+version: 1.1.0
+api: ">=1.2"
 description: >
   Free transport plugin: delivers pending HITL approvals to a Telegram chat
   and resolves them with plain commands (approve 12 / reject 12 / status).
@@ -16,8 +16,8 @@ permissions:
   fs: false
   approvals: true
   config:
-    - {key: chat_id, title: "Telegram chat id the bot serves (see setup hint)", default: ""}
-    - {key: allowed_users, title: "Telegram user ids allowed to approve/reject, comma-separated", default: ""}
+    - {key: chat_id, title: "Telegram chat id the bot serves (see setup hint)", default: "", tip: "Numeric Telegram chat id the bot serves; a group id is negative (e.g. -1001234567890). Press the Setup wizard button on the Plugins page and it fills this and allowed_users for you."}
+    - {key: allowed_users, title: "Telegram user ids allowed to approve/reject, comma-separated", default: "", tip: "Telegram user ids that may issue approve/reject verdicts, comma-separated (e.g. 11111111,22222222). The Setup wizard adds your id automatically on /start."}
 actions:
   - name: telegram_send
     description: Send a text message to the configured Telegram chat ({text} placeholder supported).

@@ -4,7 +4,7 @@ Hand-rolled validator on purpose: plugin manifests are a small, fixed
 surface, and the kernel must stay dependency-light. PyYAML is already a
 core dependency (registry YAML export/import), so nothing new is added.
 
-Manifest contract (Plugin API 1.0):
+Manifest contract (Plugin API 1.0/1.1/1.2):
 
     name: example-hello          # [a-z][a-z0-9-]{1,31}, unique
     version: 1.0.0               # free-form but required
@@ -17,7 +17,8 @@ Manifest contract (Plugin API 1.0):
       fs: false                  #   data dir under data/plugins/<name>/
       approvals: false           #   HITL transport: list/resolve pending approvals
       config:                    #   admin-editable settings shown on the Plugins page
-        - {key: chat_id, title: "Chat to serve", default: ""}
+        - {key: chat_id, title: "Chat to serve", default: "",
+           tip: "Shown as a hover tooltip next to the field (API 1.2+)"}
     actions:                     # new Action Tree node types
       - name: hello_ping
         description: ...
@@ -40,7 +41,7 @@ CONFIG_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 
 TOP_LEVEL = {"name", "version", "api", "description", "entry", "permissions", "actions"}
 PERM_KEYS = {"network", "secrets", "fs", "approvals", "config"}
-CONFIG_KEYS = {"key", "title", "default"}
+CONFIG_KEYS = {"key", "title", "default", "tip"}   # tip: hover tooltip (API 1.2+)
 ACTION_KEYS = {"name", "description", "function"}
 
 RESERVED_NAMES = {"core", "aia", "system"}
@@ -127,6 +128,7 @@ def parse(path) -> dict:
             "key": ckey,
             "title": str(c.get("title") or ckey)[:100],
             "default": str(c.get("default") or "")[:200],
+            "tip": str(c.get("tip") or "")[:300],
         })
     for host in perms_in.get("network") or []:
         if not isinstance(host, str) or not HOST_RE.match(host.strip().lower()):

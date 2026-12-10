@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.3.4"
+VERSION = "0.3.5"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -41,6 +41,9 @@ else:
     _WARN_NO_ADMIN_PATH = False
 
 SESSION_TTL_MIN = max(5, int(env("AIA_SESSION_TTL_MIN", "30")))
+# v0.3.5: "Keep me signed in" on the login form extends the admin session to
+# this many days (default 30). 0 hides the checkbox and keeps short sessions.
+SESSION_REMEMBER_DAYS = max(0, int(env("AIA_SESSION_REMEMBER_DAYS", "30")))
 HTTPS_ONLY = env("AIA_HTTPS_ONLY", "0") == "1"
 PUBLIC_URL = env("AIA_PUBLIC_URL", "")
 IP_ALLOWLIST = [x for x in env("AIA_IP_ALLOWLIST", "").split(",") if x]
@@ -101,7 +104,7 @@ TREE_MAX_ACTIONS = max(1, int(env("AIA_TREE_MAX_ACTIONS", "30")))
 # Master switch: AIA_PLUGINS=0 hard-disables the whole plugin system.
 PLUGINS_ON = env("AIA_PLUGINS", "1") == "1"
 PLUGINS_DIR = pathlib.Path(env("AIA_PLUGINS_DIR", str(ROOT / "plugins"))).resolve()
-PLUGIN_API_VERSION = "1.1"          # 1.1: config keys + approvals transport
+PLUGIN_API_VERSION = "1.2"          # 1.2: per-key tooltips (tip:) in config; 1.1: config keys + approvals transport
 # Hooks must answer within these budgets; a hung hook degrades the plugin,
 # never the kernel.
 PLUGIN_HOOK_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_HOOK_TIMEOUT", "15")))

@@ -114,6 +114,9 @@ searches, tags and clones everyone.
   v0.3.4 adds a **Telegram setup wizard**: paste the BotFather token, press
   Start in the bot — the wizard captures chat_id / allowed_users via
   getUpdates and writes them into the plugin config. No curl, no terminal.
+  v0.3.5 (Plugin API 1.2) adds per-field hover tooltips: every config key
+  in `plugin.yaml` may carry a `tip:` that the Plugins page shows next to
+  the input — no more digging through plugin READMEs for field formats.
 - **Interface** — the sidebar is ordered by daily usage (Connects →
   Templates → Registry → Watch → Journal → Events → Dashboard → … →
   Settings), hover tooltips on every form field (toggle `Enable tooltips`
@@ -136,7 +139,10 @@ searches, tags and clones everyone.
 4. Login rate limiting: 5 fails -> 15 min block, exponential escalation
 5. **HMAC-signed session cookie**: HttpOnly, SameSite=Strict, Secure flag
    (enable `AIA_HTTPS_ONLY=1` behind TLS), 30-minute sliding TTL,
-   cookie scoped to the hidden path
+   cookie scoped to the hidden path. v0.3.5: the login form offers
+   **"Keep me signed in"** (`AIA_SESSION_REMEMBER_DAYS`, default 30 days) —
+   the session then survives browser restarts for a comfortable daily use,
+   everything else stays hostile to strangers.
 6. **CSRF tokens** on every POST
 7. Optional client-IP allowlist (`AIA_IP_ALLOWLIST`)
 8. Secrets encrypted with Fernet (master key file, 0600)
@@ -238,7 +244,7 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.3.4: `visit_read`, `check_replies`, `http_call`,
+Actions available in v0.3.5: `visit_read`, `check_replies`, `http_call`,
 `post`, `comment`, `like`, `generate_text`, `store`, `notify_admin`,
 `wait_approval` (HITL pause) — plus anything your enabled plugins
 register (`telegram_send`, `discord_send`, ...). Publishing actions are

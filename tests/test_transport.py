@@ -95,8 +95,9 @@ from aia.plugins.spec import PluginSpecError, parse  # noqa: E402
 
 _ver = tuple(int(p) for p in config.VERSION.split(".")[:2])
 assert _ver >= (0, 3), config.VERSION
-assert config.PLUGIN_API_VERSION == "1.1", config.PLUGIN_API_VERSION
-print(f"config: PASS (v{config.VERSION}, Plugin API 1.1)")
+_api = tuple(int(x) for x in config.PLUGIN_API_VERSION.split("."))
+assert _api >= (1, 1), config.PLUGIN_API_VERSION
+print(f"config: PASS (v{config.VERSION}, Plugin API {config.PLUGIN_API_VERSION})")
 
 # ---------------------------------------------------------------- 1. spec
 tg = parse(REPO / "plugins" / "telegram-approval" / "plugin.yaml")

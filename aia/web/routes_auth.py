@@ -17,7 +17,8 @@ def login_page(request: Request):
     ip = request.client.host if request.client else "-"
     blocked = security.login_blocked_until(ip)
     csrf = request.cookies.get(security.CSRF_COOKIE, "") or security.new_csrf_pre()
-    resp = render(request, "login.html", {"error": "", "blocked_until": blocked, "csrf": csrf})
+    resp = render(request, "login.html", {"error": "", "blocked_until": blocked, "csrf": csrf,
+                                          "remember_days": config.SESSION_REMEMBER_DAYS})
     resp.set_cookie(security.CSRF_COOKIE, csrf, max_age=3600, httponly=True,
                     samesite="strict", secure=config.HTTPS_ONLY, path=PANEL)
     return resp
@@ -37,6 +38,7 @@ async def login_submit(request: Request):
             "error": f"Too many failed attempts. Try after {blocked.strftime('%H:%M')}.",
             "blocked_until": blocked,
             "csrf": request.cookies.get(security.CSRF_COOKIE, ""),
+            "remember_days": config.SESSION_REMEMBER_DAYS,
         })
 
     ok = security.verify_passphrase(db.kv_get("admin_hash"), passphrase)
@@ -50,13 +52,20 @@ async def login_submit(request: Request):
             "error": "Wrong passphrase or TOTP code.",
             "blocked_until": security.login_blocked_until(ip),
             "csrf": request.cookies.get(security.CSRF_COOKIE, ""),
+            "remember_days": config.SESSION_REMEMBER_DAYS,
         })
 
     security.login_register_ok(ip)
     security.audit(ip, "login.ok")
+    # v0.3.5: "Keep me signed in" -> the session (and the cookie) live for
+    # SESSION_REMEMBER_DAYS days instead of the short sliding TTL.
+    remember = bool(config.SESSION_REMEMBER_DAYS) and form.get("remember") in ("1", "on", "true")
+    ttl = (config.SESSION_REMEMBER_DAYS * 86400) if remember else config.SESSION_TTL_MIN * 60
+    if remember:
+        security.audit(ip, "login.remember", f"session extended to {config.SESSION_REMEMBER_DAYS} days")
     resp = RedirectResponse(PANEL + "/dashboard", status_code=302)
-    resp.set_cookie(security.SESSION_COOKIE, security.new_session(),
-                    max_age=config.SESSION_TTL_MIN * 60, httponly=True,
+    resp.set_cookie(security.SESSION_COOKIE, security.new_session(remember=remember),
+                    max_age=ttl, httponly=True,
                     samesite="strict", secure=config.HTTPS_ONLY, path=PANEL)
     resp.delete_cookie(security.CSRF_COOKIE, path=PANEL)
     return resp

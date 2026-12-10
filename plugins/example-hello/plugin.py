@@ -1,4 +1,4 @@
-"""TarelGo AIA — example plugin (Plugin API 1.0).
+"""TarelGo AIA — example plugin (Plugin API 1.2).
 
 The smallest complete plugin. Contract:
 
@@ -11,8 +11,13 @@ The smallest complete plugin. Contract:
   a timeout or crash marks the plugin degraded and returns (False, reason)
   to the run — it never kills the kernel.
 - Store your PluginContext in a module global at on_load; that is how your
-  actions reach ctx.log / ctx.http / ctx.secret / ctx.data_path.
+  actions reach ctx.log / ctx.http / ctx.secret / ctx.config / ctx.data_path.
+- v0.3.5 (API 1.2): config keys in plugin.yaml may carry a `tip:` — the
+  Plugins page shows it as a hover tooltip next to the field. This plugin
+  declares the `greeting` config key with a tip as the reference example.
 """
+
+DEFAULT_GREETING = "Hello from the plugin herd!"
 
 
 def on_load(ctx):
@@ -25,12 +30,22 @@ def on_unload(ctx):
     ctx.log("info", "example-hello unloaded — goodbye from the herd")
 
 
+def _greeting() -> str:
+    ctx = globals().get("CTX")
+    if ctx is None:
+        return DEFAULT_GREETING
+    try:
+        return ctx.config("greeting") or DEFAULT_GREETING
+    except Exception:  # noqa: BLE001 — config is a convenience, never a hard dependency
+        return DEFAULT_GREETING
+
+
 def action_hello_ping(params, run_ctx):
-    msg = (params.get("message") or "Hello from the plugin herd!") \
-        .replace("{text}", run_ctx.get("llm_output", ""))[:200]
     ctx = globals().get("CTX")
     if ctx is None:
         return False, "plugin context is not initialized"
+    msg = (params.get("message") or _greeting()) \
+        .replace("{text}", run_ctx.get("llm_output", ""))[:200]
     ctx.log("info", f"[{run_ctx.get('agent_name', 'AIKI')}] {msg}")
     return True, msg
 
