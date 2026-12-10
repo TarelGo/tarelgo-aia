@@ -61,27 +61,52 @@ a:hover { text-decoration: underline; }
   display: flex; flex-direction: column; gap: 16px;
   position: sticky; top: 0; height: 100vh;
 }
+/* v0.4.0: the brand block is a link to Dashboard; in the narrow sidebar it
+   collapses to the favicon-identical mark only. */
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  color: inherit; text-decoration: none;
+}
+.brand:hover { text-decoration: none; }
+.brand-ico { display: none; flex-shrink: 0; border-radius: 8px; }
+.brand-text { display: flex; flex-direction: column; min-width: 0; }
 .brand-name { font-size: 20px; }
 .brand-name.big { font-size: 26px; }
-.brand-sub { color: var(--muted); font-size: 11px; }
+.brand-sub { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .sidebar nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .sidebar nav a {
   color: var(--text2); padding: 9px 12px; border-radius: 8px;
   border: 1px solid transparent;
+  display: flex; align-items: center; gap: 8px;
+  white-space: nowrap;
 }
 .sidebar nav a:hover { background: var(--panel2); text-decoration: none; }
 .sidebar nav a.on {
   background: linear-gradient(135deg, rgba(34,197,94,.1), rgba(6,182,212,.1));
   border: 1px solid var(--line2); color: var(--text);
 }
+/* v0.4.0: first-letter chips — wide mode hides them, narrow mode shows ONLY
+   them (menu items no longer disappear when the window shrinks). */
+.nav-ico {
+  display: none; flex-shrink: 0;
+  width: 30px; height: 30px; border-radius: 8px;
+  border: 1px solid var(--line2); background: var(--panel2);
+  color: var(--text2); font-size: 12px; font-weight: 500;
+  align-items: center; justify-content: center;
+  letter-spacing: .02em;
+}
+a.on .nav-ico { color: var(--green); border-color: rgba(34,197,94,.35); }
+.nav-txt { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .bell { background: var(--red); color: #fff; border-radius: 8px; padding: 0 6px; font-size: 11px; }
 .logout { margin-top: auto; }
 
-main { flex: 1; padding: 18px 26px 40px; max-width: 1200px; }
+main { flex: 1; padding: 18px 26px 40px; max-width: 1200px; min-width: 0; }
 .topbar {
   display: flex; align-items: center; gap: 14px; margin-bottom: 14px;
 }
-.crumbs { color: var(--muted); font-size: 12px; flex: 1; }
+.crumbs { color: var(--muted); font-size: 12px; flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .btn { white-space: nowrap; flex-shrink: 0; }
 .footer {
   margin-top: 26px; padding-top: 14px;
   border-top: 1px solid var(--line);
@@ -110,12 +135,29 @@ thead th {
   text-transform: uppercase; letter-spacing: .06em;
   padding: 8px 10px; border-bottom: 1px solid var(--line2);
 }
+/* v0.4.0: clickable column headers */
+th a.th-sort { color: inherit; }
+th a.th-sort:hover { color: var(--text); text-decoration: none; }
+th a.th-sort .dir { color: var(--green); }
+.col-chk { width: 30px; }
 tbody td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
 tbody tr:last-child td { border-bottom: none; }
 .row-actions { opacity: 0; transition: opacity .12s; white-space: nowrap; display: flex; gap: 6px; }
 tr:hover .row-actions, .row-actions.always { opacity: 1; }
 tr.unread td { color: var(--text); }
+/* v0.4.0: dependency links (“what references this element”) */
+.deps { display: flex; flex-direction: column; gap: 2px; }
+.deps a { font-size: 12px; }
+/* v0.4.0: bulk-select bar above a table */
+.bulkbar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 8px 10px; margin-top: 10px;
+  border: 1px dashed var(--line2); border-radius: 8px;
+  color: var(--muted); font-size: 12px;
+}
+.bulkbar .btn[disabled] { opacity: .4; cursor: not-allowed; }
+.bulkbar .count { color: var(--amber); }
 pre.block {
   background: var(--panel2); border: 1px solid var(--line);
   border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 12px;
@@ -173,6 +215,7 @@ input[type="checkbox"] { width: auto; }
 .days { line-height: 2; }
 .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .filters form { margin: 0; }
+.filters h2 { margin: 0; }  /* v0.4.0: the heading used to sit lower than its buttons */
 .import details { display: inline-block; position: relative; }
 .import details[open] form { display: block; position: absolute; right: 0; background: var(--panel); border: 1px solid var(--line2); padding: 12px; border-radius: 8px; z-index: 5; width: 420px; }
 .w90 { width: 110px !important; }
@@ -208,10 +251,19 @@ input[type="checkbox"] { width: auto; }
   .chatwrap { grid-template-columns: 1fr; }
   .grid4 { grid-template-columns: repeat(2, 1fr); }
   .grid2 { grid-template-columns: 1fr; }
-  .sidebar { width: 64px; }
-  .sidebar .brand-sub, .sidebar nav a { font-size: 0; padding: 10px 8px; }
-  .sidebar .brand-name { font-size: 14px; }
-  .sidebar nav a .bell { font-size: 11px; }
+  /* v0.4.0: narrow sidebar collapses to first-letter chips; the logo turns
+     into the favicon-identical icon. Menu items are never hidden again. */
+  .sidebar { width: 64px; padding: 14px 8px; }
+  .brand { justify-content: center; }
+  .brand-text { display: none; }
+  .brand-ico { display: block; }
+  .sidebar nav a { padding: 4px 0; justify-content: center; }
+  .nav-txt { display: none; }
+  .nav-ico { display: inline-flex; }
+  .bell { font-size: 10px; padding: 0 4px; }
+  .sidebar .logout .btn { font-size: 11px; padding: 7px 4px; white-space: nowrap; }
+  main { padding: 14px 12px 30px; }
+  .card { overflow-x: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

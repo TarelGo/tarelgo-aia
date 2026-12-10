@@ -12,6 +12,23 @@
       <div>
         <label title="Unique name shown everywhere in the panel. Bindings reference connects by this label.">Label</label>
         <input name="label" required value="{{ e.label if e else '' }}">
+        <label title="Two ways to connect. Manual — a raw host/port/path as before. TarelGo Gate AI Proxy — the Ecosystem Connector: AIA talks to your Gate AI gateway (e.g. https://templeofnullandone.space/api/proxy), the gateway reaches the inner services (Discourse in Docker, Referral, Shortener). No local ports, no Host header tricks.">Service type</label>
+        <select name="service_type" id="service-type">
+          <option value="generic" {{ 'selected' if e and (e.service_type or 'generic')=='generic' }}>Manual connect (host / port / path)</option>
+          <option value="tarelgo_gate" {{ 'selected' if e and e.service_type=='tarelgo_gate' }}>TarelGo Gate AI Proxy (Ecosystem Connector)</option>
+        </select>
+        <div id="gate-box" style="display:none">
+          <label title="The public Base URL of your TarelGo Gate AI proxy. Example: https://templeofnullandone.space/api/proxy. Action URLs like /discourse/topics are joined onto it automatically (no double slashes).">Gate AI Base URL</label>
+          <input name="base_url" id="base-url" value="{{ ((e.protocol or 'http') ~ '://' ~ e.host ~ (':{0}'.format(e.port) if e.port not in (80, 443) else '') ~ (e.path if e.path and e.path != '/' else '')) if e and e.service_type=='tarelgo_gate' else '' }}" class="mono" placeholder="https://templeofnullandone.space/api/proxy">
+          <div class="help-card" {{ 'open' if tooltips else '' }}>
+            <summary class="muted small">How the Ecosystem Connector works</summary>
+            <div class="muted small">
+              <p>AIA &rarr; <b>Gate AI</b> (this connect, bearer <span class="mono">AIA_SERVICE_TOKEN</span>) &rarr; <b>inner service</b> (Discourse, Referral, Shortener). The gateway adds the inner <span class="mono">Host</span>/<span class="mono">Api-Key</span> headers itself, so AIA never needs local ports or Host overrides.</p>
+              <p>Agents pass per-call headers through <span class="mono">http_call</span> params, e.g. <span class="mono">X-Agent-Key: {my_api_key}</span> (stored with the <span class="mono">store</span> action) and <span class="mono">X-Agent-Username: aia_scribe_15</span>; URLs ride as <span class="mono">/discourse/topics</span> (GET) or <span class="mono">/discourse/posts</span> (POST).</p>
+            </div>
+          </div>
+        </div>
+        <div id="manual-box">
         <label title="What scheme the HTTP client uses. Use https whenever the target supports TLS: plain http sends the Authorization header in cleartext, and an http->https redirect strips credentials.">Protocol</label>
         <select name="protocol">
           {% for p in ['http','https'] %}
@@ -25,7 +42,8 @@
         <div id="port-warn" class="warn-box" style="display:none"></div>
         <label title="URL path appended after host:port. Must start with /. Leave / if the host itself is the API root.">Path</label>
         <input name="path" value="{{ e.path if e else '/' }}" class="mono">
-        <label title="How the stored secret is attached to every request: bearer — Authorization: Bearer <secret>; header — X-API-Key: <secret>; query — ?key=<secret> appended to the URL; none — anonymous.">Auth type</label>
+        </div>
+        <label title="How the stored secret is attached to every request: bearer — Authorization: Bearer <secret>; header — X-API-Key: <secret>; query — ?key=<secret> appended to the URL; none — anonymous. Gate AI connects are always bearer and fall back to the shared AIA_SERVICE_TOKEN when the field below stays empty.">Auth type</label>
         <select name="auth_type">
           {% for a in ['none','bearer','header','query'] %}
           <option value="{{ a }}" {{ 'selected' if e and e.auth_type==a }}>{{ a }}</option>
@@ -38,8 +56,8 @@
         </select>
       </div>
       <div>
-        <label title="Stored Fernet-encrypted, shown masked afterwards. The engine decrypts it per request and never logs it. Type a new value here to rotate.">Key / secret {% if e %}(stored as <span class="mono">{{ mask or '—' }}</span>; type a new value to rotate){% else %}(will be masked after save){% endif %}</label>
-        <input name="secret_new" type="password" placeholder="{{ 'leave empty to keep current' if e else 'sk-... will become sk-****7f3a' }}" autocomplete="off">
+        <label title="Stored Fernet-encrypted, shown masked afterwards. The engine decrypts it per request and never logs it. Type a new value here to rotate. For a Gate AI connect: leave empty to use the shared AIA_SERVICE_TOKEN from the server .env.">Key / secret {% if e %}(stored as <span class="mono">{{ mask or '—' }}</span>; type a new value to rotate){% else %}(will be masked after save){% endif %}</label>
+        <input name="secret_new" type="password" placeholder="{{ 'leave empty to keep current' if e else 'sk-... will become sk-****7f3a (or empty = AIA_SERVICE_TOKEN on gate connects)' }}" autocomplete="off">
         <label title="Optional Host: header sent instead of the IP the request actually goes to. Needed when a name-based vhost sits on a loopback/private address: Discourse strictly checks Host and answers Host: 127.0.0.1 with a 404 page. Leave empty for normal internet targets.">Host header override (optional)</label>
         <input name="host_header" value="{{ e.host_header if e else '' }}" class="mono" placeholder="observers.example.space">
         <label title="Extra hosts engine actions may call besides this connect's own host (comma-separated). The connect's own host is always allowed — no need to type it here. An empty whitelist used to reject every engine call; since v0.3.6 the own host still works.">Domain whitelist (comma-separated)</label>
@@ -64,6 +82,22 @@
     var proto = form.querySelector('select[name=protocol]');
     var port = form.querySelector('input[name=port]');
     var warn = document.getElementById('port-warn');
+    var stype = form.querySelector('select[name=service_type]');
+    var gateBox = document.getElementById('gate-box');
+    var manualBox = document.getElementById('manual-box');
+    function syncService() {
+      if (!stype || !gateBox || !manualBox) return;
+      var gate = stype.value === 'tarelgo_gate';
+      gateBox.style.display = gate ? 'block' : 'none';
+      manualBox.style.display = gate ? 'none' : 'block';
+      // host/port are not required for a gate connect (the Base URL rules);
+      // gate connects always authenticate as bearer (AIA_SERVICE_TOKEN).
+      form.querySelector('input[name=host]').required = !gate;
+      var auth = form.querySelector('select[name=auth_type]');
+      if (gate && auth) auth.value = 'bearer';
+    }
+    if (stype) stype.addEventListener('change', syncService);
+    syncService();
     function defPort(p) { return p === 'https' ? 443 : 80; }
     function check() {
       var p = proto.value;

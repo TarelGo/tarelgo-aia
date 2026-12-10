@@ -1,0 +1,28 @@
+{# TarelGo AIA — shared table macros (v0.4.0).
+   Sorting: th() renders a clickable column header. Direction flips on a
+   second click; a fresh column starts newest-first (sort_url in app.py).
+   Bulk select: bulkform() emits the (outer) form; row checkboxes join it via
+   the form="id" attribute — HTML forbids nested forms. app.js drives the
+   select-all + counter + confirm. #}
+
+{% macro th(label, col, sort, dir) -%}
+<th><a class="th-sort" href="{{ sort_url(request, col) }}" title="Sort by {{ label }}">{{ label }}{% if sort == col %} <span class="dir mono">{{ '▼' if dir == 'desc' else '▲' }}</span>{% endif %}</a></th>
+{%- endmacro %}
+
+{% macro th_chk(fid) -%}
+<th class="col-chk"><input type="checkbox" class="check-all" form="{{ fid }}" title="Select every row"></th>
+{%- endmacro %}
+
+{% macro td_chk(fid, value) -%}
+<td><input type="checkbox" name="sel" form="{{ fid }}" value="{{ value }}" title="Select for bulk delete"></td>
+{%- endmacro %}
+
+{% macro bulkform(action, fid, label, confirm) -%}
+<form method="post" action="{{ action }}" id="{{ fid }}" class="bulk-form" data-confirm="{{ confirm }}">
+  <input type="hidden" name="_csrf" value="{{ csrf }}">
+  <div class="bulkbar">
+    <span class="bulk-count">nothing selected</span>
+    <button class="btn danger bulk-submit" data-label="{{ label }}" disabled>{{ label }}</button>
+  </div>
+</form>
+{%- endmacro %}

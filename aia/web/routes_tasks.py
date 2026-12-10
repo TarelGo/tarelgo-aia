@@ -6,9 +6,16 @@ from fastapi.responses import RedirectResponse
 
 from .. import db
 from ..engine import runner, tree
-from .app import PANEL, audit, form_of, render
+from .app import PANEL, audit, form_of, order_sql, render, sort_args
+from .deps import template_dependencies
 
 router = APIRouter()
+
+# sort-key -> SQL ORDER BY ('used' = task count, computed in Python)
+_TPL_SORT = {
+    "name": "name COLLATE NOCASE",
+    "created": "created_at {dir}, id {dir}",   # id breaks ties: SQLite seconds are coarse
+}
 
 
 def _safe_tree(form, field="tree"):
@@ -139,8 +146,14 @@ async def task_dry(request: Request, task_id: int):
 # ------------------------------------------------------------------ templates
 @router.get("/templates")
 def templates_list(request: Request):
-    rows = db.q("SELECT * FROM templates ORDER BY name COLLATE NOCASE")
-    return render(request, "templates.html", {"rows": rows})
+    sort, d = sort_args(request, set(_TPL_SORT) | {"used"}, "created")
+    rows = db.q("SELECT * FROM templates")
+    deps = {t["id"]: template_dependencies(t["id"]) for t in rows}
+    if sort == "used":
+        rows = sorted(rows, key=lambda t: len(deps[t["id"]]), reverse=(d == "desc"))
+    else:
+        rows = db.q("SELECT * FROM templates ORDER BY " + order_sql(_TPL_SORT, sort, d, "created_at DESC, id DESC"))
+    return render(request, "templates.html", {"rows": rows, "deps": deps, "sort": sort, "dir": d})
 
 
 @router.get("/templates/new")
@@ -198,3 +211,20 @@ async def template_delete(request: Request, tpl_id: int):
     soft_delete("templates", tpl_id)
     audit(request, "template.delete", f"#{tpl_id} -> trash")
     return RedirectResponse(PANEL + "/templates?msg=Template+moved+to+trash", status_code=302)
+
+
+@router.post("/templates/delete-bulk")
+async def template_delete_bulk(request: Request):
+    """v0.4.0: multi-select delete. Tasks keep their own tree copy, so a
+    template deletion never breaks a task — they just lose the link."""
+    raw = getattr(request.state, "form", None)
+    if raw is None:  # Guard normally parses every panel POST; belt and braces
+        raw = await request.form()
+    ids = [int(v) for v in raw.getlist("sel") if str(v).isdigit()] if hasattr(raw, "getlist") else []
+    from ..engine.cleanup import soft_delete
+    n = 0
+    for tpl_id in ids:
+        if soft_delete("templates", tpl_id):
+            n += 1
+    audit(request, "template.delete-bulk", f"x{n}")
+    return RedirectResponse(PANEL + f"/templates?msg=Moved+{n}+template(s)+to+trash", status_code=302)

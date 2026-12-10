@@ -74,6 +74,15 @@ searches, tags and clones everyone.
   `AIA_ALLOW_INTERNAL_NETWORKS=0` turns the escape hatch off server-wide.
   An optional **Host header override** makes name-based vhosts (Discourse
   strictly checks `Host:`) answer loopback calls instead of 404-ing.
+  v0.4.0: the **TarelGo Ecosystem Connector** — switch a connect's service
+  type to *TarelGo Gate AI Proxy* and give it one public Base URL (e.g.
+  `https://templeofnullandone.space/api/proxy`): AIA talks to your Gate AI
+  gateway, the gateway reaches the inner service (Discourse, Referral,
+  Shortener) and adds the inner `Host`/`Api-Key` headers itself. Gate
+  connects authenticate with the shared `AIA_SERVICE_TOKEN` (bearer) when
+  no per-connect key is stored, while agents pass their own identity per
+  call via `http_call` headers (`X-Agent-Key`, `X-Agent-Username`) — every
+  custom header rides through untouched.
 - **Bindings** — the grazing schedule lives on the connect<->AIKI pair:
   time window, deterministic jitter, runs/day, weekdays, "monitor first".
 - **Action trees** — `THEN`, `AND`, `OR` (fallback chains), `XOR` (one
@@ -129,10 +138,20 @@ searches, tags and clones everyone.
   in `plugin.yaml` may carry a `tip:` that the Plugins page shows next to
   the input — no more digging through plugin READMEs for field formats.
 - **Interface** — the sidebar is ordered by daily usage (Connects →
-  Templates → Registry → Watch → Journal → Events → Dashboard → … →
-  Settings), hover tooltips on every form field (toggle `Enable tooltips`
+  Templates → Registry → Watch → Journal → Events → … → Settings →
+  Dashboard), hover tooltips on every form field (toggle `Enable tooltips`
   off in Settings), copy-paste JSON examples for action trees, one-click
   template autofill in the task form, and a real favicon.
+  v0.4.0: every list section sorts by its column headers (default:
+  newest created first), rows can be multi-selected and deleted in one
+  go, the Connects list shows a **Used by** column with links to every
+  referencing element, and a refused delete explains itself with those
+  links — cleaning up many connects no longer means hunting references
+  by hand. The brand mark at the top links to the Dashboard; on narrow
+  windows the sidebar collapses to first-letter chips and the favicon
+  mark (no more disappearing menu items), and a live **server clock**
+  (UTC — the exact clock every log and journal timestamp is written
+  with) ticks under the logo.
 - **Human-in-the-loop** — the core action `wait_approval` pauses a run
   (status `waiting`), the interpreter stack is serialized into the run
   row, and a human verdict (Approve / Reject on the run page, or from chat
@@ -197,6 +216,117 @@ point `AIA_PUBLIC_URL` at your domain, optionally set `AIA_IP_ALLOWLIST`.
 
 `/health` is the unauthenticated liveness probe.
 
+## Configuration reference
+
+Everything is configured through environment variables in `.env` — see
+[`.env.example`](.env.example) for a ready-made template. Missing values
+fall back to safe defaults, so an empty `.env` still boots and the
+first-run wizard does the rest.
+
+### Server & storage
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AIA_HOST` | `127.0.0.1` | Bind address of the panel server (keep it behind nginx) |
+| `AIA_PORT` | `8000` | Listen port |
+| `AIA_DATA_DIR` | `./data` | SQLite DB (`aia.db`), `master.key`, `backups/` |
+| `AIA_TIMEZONE` | `UTC` | Reference timezone for grazing windows and the sidebar clock |
+| `AIA_SCHEDULER` | `1` | `0` disables background grazing (useful for tests) |
+| `AIA_DEMO_SEED` | `1` | `0` skips seeding demo data on first run |
+
+### Panel & session security
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AIA_ADMIN_PATH` | auto-generated | Secret panel path; anything else answers plain 404. If left empty, a random per-run path is generated with a startup warning — always set it explicitly in production |
+| `AIA_PUBLIC_URL` | empty | Public base URL (used to set cookie flags correctly behind TLS) |
+| `AIA_HTTPS_ONLY` | `0` | `1` sets the Secure cookie flag — enable once HTTPS is up |
+| `AIA_IP_ALLOWLIST` | empty | Comma-separated client IPs allowed to open the panel |
+| `AIA_SESSION_TTL_MIN` | `30` | Sliding admin session TTL, minutes |
+| `AIA_SESSION_REMEMBER_DAYS` | `30` | "Keep me signed in" extension on the login form; `0` hides the checkbox |
+
+### LLM provider OR-chain
+
+Providers are tried in order until the first success; empty keys are
+skipped. Each provider also accepts an optional `*_BASE` override
+(defaults: `https://generativelanguage.googleapis.com`,
+`https://api.groq.com`, `https://openrouter.ai`).
+
+| Variable | Default |
+|---|---|
+| `PROVIDER_ORDER` | `gemini,groq,openrouter` |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | — / `gemini-2.5-flash` |
+| `GROQ_API_KEY` / `GROQ_MODEL` | — / `llama-3.3-70b-versatile` |
+| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | — / `meta-llama/llama-3.3-70b-instruct:free` |
+
+### Action trees & retention
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AIA_TREE_MAX_DEPTH` | `3` | Operator nesting depth (hard cap 5) |
+| `AIA_TREE_MAX_ACTIONS` | `30` | Hard fuse per run — beyond it the run fails loudly instead of burning quota |
+| `AIA_RUNS_RETENTION_DAYS` | `30` | Runs older than this are pruned nightly |
+| `AIA_TRASH_DAYS` | `7` | Days before trash is purged |
+| `AIA_APPROVAL_TTL_HOURS` | `48` | An unanswered `wait_approval` expires nightly and counts as REJECT |
+
+### Plugins (Plugin API 1.2)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AIA_PLUGINS` | `1` | `0` hard-disables the whole plugin subsystem |
+| `AIA_PLUGINS_DIR` | `./plugins` | Where plugin folders are discovered |
+| `AIA_PLUGIN_HOOK_TIMEOUT` | `15` | Seconds a hook may run before the plugin degrades |
+| `AIA_PLUGIN_ACTION_TIMEOUT` | `20` | Seconds a plugin action may run |
+| `AIA_TG_API_BASE` | `https://api.telegram.org` | Bot API base used by the Telegram setup wizard |
+| `AIA_TG_SETUP_TTL_MIN` | `15` | How long the wizard pairing nonce stays valid |
+
+### Herd protection & networks
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AIA_FAIL_STREAK` | `3` | Consecutive failed runs before an AIKI is auto-quarantined |
+| `AIA_AUTO_QUARANTINE` | `1` | `0` disables auto-quarantine server-wide (the Settings toggle does the same at runtime) |
+| `AIA_ALLOW_INTERNAL_NETWORKS` | `1` | `0` forces strict `public` semantics on every connect, even `internal` ones |
+
+### TarelGo Ecosystem Connector
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AIA_SERVICE_TOKEN` | empty | Shared bearer token AIA presents to TarelGo Gate AI. Used automatically by connects with Service type *TarelGo Gate AI Proxy* when no per-connect key is stored; an explicitly stored key wins. Generate one and put the same value into Gate AI: `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+
+### Connect fields at a glance
+
+| Field | Values | Notes |
+|---|---|---|
+| Service type | `generic` — *Manual connect (host / port / path)* · `tarelgo_gate` — *TarelGo Gate AI Proxy (Ecosystem Connector)* | `tarelgo_gate` replaces host/port with a single public **Gate AI Base URL** |
+| Protocol | `http` / `https` | Use `https` whenever the target supports TLS: plain http sends credentials in cleartext |
+| Host / Port / Path | — | The raw target for manual connects (e.g. `127.0.0.1:8800/`) |
+| Gate AI Base URL | — | e.g. `https://your-domain.example/api/proxy`; action URLs like `/discourse/topics` are joined onto it automatically (no double slashes, no default-port noise) |
+| Network type | `public` / `internal` | `internal` (TarelGo) additionally allows loopback/private targets on the same VPS |
+| Host header override | empty | Sent as `Host:` on every request and in the Test — for name-based vhosts (Discourse) |
+| Auth type | `none` / `bearer` / `header` / `query` | `header` → `X-API-Key: <secret>`, `query` → `?key=<secret>`; Gate AI connects are always `bearer` |
+| Key / secret | masked after save | Fernet-encrypted at rest, decrypted per request, never logged; for Gate AI connects leave empty to use `AIA_SERVICE_TOKEN` |
+| Domain whitelist | comma-separated | Extra hosts engine actions may call; the connect's own host is always allowed |
+| Daily quota | number | Per-connect daily request budget |
+
+Example — an AIKI reads Discourse topics through Gate AI, carrying its
+own agent identity in custom headers:
+
+```json
+{"op": "THEN", "items": [
+  {"act": "store", "params": {"var": "my_api_key", "value": "ak-agent-15"}},
+  {"act": "http_call", "params": {
+    "connect": "gate_ai_proxy", "method": "GET", "url": "/discourse/topics",
+    "headers": {"X-Agent-Key": "{my_api_key}", "X-Agent-Username": "aia_scribe_15"}}}
+]}
+```
+
+On the Gate AI side, the proxy endpoint verifies
+`Authorization: Bearer <AIA_SERVICE_TOKEN>`, takes `X-Agent-Key` /
+`X-Agent-Username`, forwards the call to the inner service with the
+correct `Host` / `Api-Key` headers, and returns clean JSON — AIA never
+sees the inner topology.
+
 ## Plugins in 60 seconds
 
 A plugin is a folder with a manifest; discovery is strict, loading is
@@ -258,7 +388,7 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.3.6: `visit_read`, `check_replies`, `http_call`,
+Actions available in v0.4.0: `visit_read`, `check_replies`, `http_call`,
 `post`, `comment`, `like`, `generate_text`, `store`, `notify_admin`,
 `wait_approval` (HITL pause) — plus anything your enabled plugins
 register (`telegram_send`, `discord_send`, ...). Publishing actions are

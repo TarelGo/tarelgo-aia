@@ -22,7 +22,7 @@ from fastapi.responses import RedirectResponse
 
 from .. import config, crypto, db
 from ..plugins import manager
-from .app import PANEL, audit, form_of, render
+from .app import PANEL, audit, form_of, order_sql, render, sort_args
 
 router = APIRouter()
 
@@ -31,8 +31,18 @@ BADGE = {"loaded": "green", "degraded": "amber", "error": "red",
 TG_SETUP = "telegram-approval"   # the only plugin the wizard configures
 
 
-def _plugin_rows() -> list[dict]:
-    rows = db.q("SELECT * FROM plugins ORDER BY name")
+def _plugin_rows(sort: str = "created", d: str = "desc") -> list[dict]:
+    # v0.4.0: sortable plugin table; default = newest discovery first.
+    cols = {
+        "name": "name COLLATE NOCASE",
+        "version": "version {dir}, name COLLATE NOCASE {dir}",
+        "status": "status {dir}, name COLLATE NOCASE {dir}",
+        "created": "discovered_at {dir}, name COLLATE NOCASE {dir}",
+    }
+    direction = "ASC" if d == "asc" else "DESC"
+    order = cols.get(sort, f"discovered_at {direction}, name COLLATE NOCASE {direction}")
+    order = order.replace("{dir}", direction)
+    rows = db.q(f"SELECT * FROM plugins ORDER BY {order}")
     out = []
     for r in rows:
         perms = {}
@@ -68,13 +78,15 @@ def _plugin_rows() -> list[dict]:
 
 @router.get("/plugins")
 def plugins_page(request: Request):
+    sort, d = sort_args(request, {"name", "version", "status", "created"}, "created")
     return render(request, "plugins.html", {
-        "rows": _plugin_rows(),
+        "rows": _plugin_rows(sort, d),
         "plugins_on": config.PLUGINS_ON,
         "plugins_dir": str(config.PLUGINS_DIR),
         "api_version": config.PLUGIN_API_VERSION,
         "hook_timeout": config.PLUGIN_HOOK_TIMEOUT_S,
         "action_timeout": config.PLUGIN_ACTION_TIMEOUT_S,
+        "sort": sort, "dir": d,
     })
 
 

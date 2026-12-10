@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.3.6"
+VERSION = "0.4.0"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -140,3 +140,10 @@ ALLOW_INTERNAL_NETWORKS = env("AIA_ALLOW_INTERNAL_NETWORKS", "1") == "1"
 # AIA_AUTO_QUARANTINE=0 disables the automatic quarantine entirely (the
 # Settings toggle does the same at runtime via the kv store).
 AUTO_QUARANTINE = env("AIA_AUTO_QUARANTINE", "1") == "1"
+
+# --- TarelGo Ecosystem Connector (v0.4.0) ----------------------------------
+# Bearer token AIA presents to TarelGo Gate AI (the ecosystem API gateway).
+# Connects with service_type='tarelgo_gate' use it automatically when no
+# per-connect secret is stored: AIA -> Gate AI proxy -> Discourse/internal
+# microservices, so AIA never needs the inner Host header or local ports.
+SERVICE_TOKEN = env("AIA_SERVICE_TOKEN")

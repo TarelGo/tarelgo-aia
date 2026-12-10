@@ -10,11 +10,14 @@ from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
+from urllib.parse import urlencode
 
 from .. import config, db, security
 from ..engine import scheduler
 
 import pathlib
+import time
+from datetime import datetime, timezone
 
 WEB_DIR = pathlib.Path(__file__).resolve().parent
 
@@ -54,8 +57,52 @@ templates.env.filters["domains_str"] = _filter_domains_str
 templates.env.filters["pretty_json"] = _filter_pretty_json
 
 
+# ------------------------------------------------- sortable tables (v0.4.0)
+def sort_args(request: Request, allowed: dict, default: str,
+              default_dir: str = "desc") -> tuple[str, str]:
+    """Parse ?sort=&dir= against a whitelist of column keys.
+    Returns (sort, dir). Every list route decides its own ORDER BY from it;
+    the default everywhere is the newest rows first."""
+    sort = request.query_params.get("sort", default)
+    d = (request.query_params.get("dir") or default_dir).lower()
+    if sort not in allowed:
+        sort = default
+    if d not in ("asc", "desc"):
+        d = default_dir
+    return sort, d
+
+
+def order_sql(col_map: dict, sort: str, d: str, fallback: str) -> str:
+    """Whitelist -> SQL ORDER BY fragment. col_map values may carry {dir}
+    placeholders (direction applied per column: "created_at {dir}, id {dir}")
+    or be plain expressions that get the direction appended."""
+    expr = col_map.get(sort, fallback)
+    direction = "ASC" if d == "asc" else "DESC"
+    return expr.replace("{dir}", direction) if "{dir}" in expr else expr + " " + direction
+
+
+def sort_url(request: Request, col: str) -> str:
+    """URL for a clickable column header: flips direction when the column is
+    already sorted, otherwise starts newest-first. Preserves other filters."""
+    params = dict(request.query_params)
+    cur, d = params.get("sort"), (params.get("dir") or "").lower()
+    if cur == col and d == "desc":
+        d = "asc"
+    else:
+        d = "desc"
+    params["sort"] = col
+    params["dir"] = d
+    return f"{request.url.path}?{urlencode(params)}"
+
+
+templates.env.globals["sort_url"] = sort_url
+
+
 def render(request: Request, name: str, ctx: dict):
     sess = getattr(request.state, "sess", None)
+    # v0.4.0: the server clock for the sidebar — the very clock every log,
+    # journal and run timestamp is written with (UTC).
+    _now = datetime.now(timezone.utc)
     base = {
         "request": request,
         "version": config.VERSION,
@@ -74,6 +121,8 @@ def render(request: Request, name: str, ctx: dict):
         "tooltips": db.kv_get("ui_tooltips", "1") == "1",
         "tree_max_depth": config.TREE_MAX_DEPTH,
         "tree_max_actions": config.TREE_MAX_ACTIONS,
+        "server_epoch": int(_now.timestamp()),
+        "server_now": _now.strftime("%Y-%m-%d %H:%M:%S"),
     }
     base.update(ctx)
     return templates.TemplateResponse(request, name, base)

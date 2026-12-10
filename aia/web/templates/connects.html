@@ -1,31 +1,73 @@
 {% extends "base.html" %}
 {% set nav = 'connects' %}
+{% from "_ui.html" import th, th_chk, td_chk, bulkform with context %}
 {% block crumbs %}connects{% endblock %}
 {% block body %}
 <div class="card">
   <div class="filters"><h2>Connects</h2><div class="grow"></div>
     <a class="btn go" href="{{ panel }}/connects/new">+ Connect</a></div>
-  <p class="muted small">A connect = protocol, host, port, path, key (stored encrypted, shown masked), domain whitelist and daily quota. The schedule of each AIKI lives on its binding to a connect.</p>
+  <p class="muted small">A connect = protocol, host, port, path, key (stored encrypted, shown masked), domain whitelist and daily quota. The schedule of each AIKI lives on its binding to a connect. Click a column header to sort; the newest connects come first by default.</p>
+
+  {% if blocked_info %}
+  <div class="warn-box">
+    <b>Deletion blocked — still referenced.</b> Unbind these first:
+    {% for b in blocked_info %}
+      <div class="deps">
+        <span class="mono">{{ b.label }}</span> is used by:
+        {% for d in b.deps %}
+          <a href="{{ d.url }}" title="{{ d.detail }}">{{ d.label }}</a>{% if not loop.last %}, {% endif %}
+        {% else %}
+          <span class="muted">unknown reference</span>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {{ bulkform(panel + '/connects/delete-bulk', 'bulk-connects',
+              'Delete selected',
+              'Move {n} selected connect(s) to trash? Referenced ones are skipped automatically.') }}
   <table>
-    <thead><tr><th>Label</th><th>Target</th><th>Auth</th><th>Key</th><th>Whitelist</th><th>Quota today</th><th>Status</th><th></th></tr></thead>
+    <thead><tr>
+      {{ th_chk('bulk-connects') }}
+      {{ th('Label', 'label', sort, dir) }}
+      {{ th('Target', 'target', sort, dir) }}
+      {{ th('Auth', 'auth', sort, dir) }}
+      <th>Key</th>
+      <th>Whitelist</th>
+      {{ th('Quota today', 'quota', sort, dir) }}
+      {{ th('Used by', 'used', sort, dir) }}
+      {{ th('Status', 'status', sort, dir) }}
+      {{ th('Created', 'created', sort, dir) }}
+      <th></th>
+    </tr></thead>
     <tbody>
     {% for e in rows %}
       <tr>
+        {{ td_chk('bulk-connects', e.id) }}
         <td><b>{{ e.label }}</b><div class="muted small">{{ e.notes }}</div></td>
-        <td class="mono"><span class="badge {{ 'green' if (e.protocol or 'http')=='https' else 'grey' }}" title="URL scheme used for every request to this connect">{{ e.protocol or 'http' }}</span> <span class="badge {{ 'blue' if e.network=='internal' else 'grey' }}" title="public — only this host + the whitelist; internal — loopback/private targets (127.0.0.1, Docker, 172.16/12) are also allowed">{{ e.network or 'public' }}</span> {{ e.host }}:{{ e.port }}{{ e.path }}{% if e.host_header %}<div class="muted small" title="Every request is sent with this Host: header instead of the IP above">Host: {{ e.host_header }}</div>{% endif %}</td>
+        <td class="mono"><span class="badge {{ 'green' if (e.protocol or 'http')=='https' else 'grey' }}" title="URL scheme used for every request to this connect">{{ e.protocol or 'http' }}</span> <span class="badge {{ 'blue' if e.network=='internal' else 'grey' }}" title="public — only this host + the whitelist; internal — loopback/private targets (127.0.0.1, Docker, 172.16/12) are also allowed">{{ e.network or 'public' }}</span> <span class="badge {{ 'cyan' if e.service_type=='tarelgo_gate' else 'grey' }}" title="tarelgo_gate — TarelGo Gate AI proxy (Ecosystem Connector): AIA talks to the gateway, the gateway talks to the inner service">{{ 'gate' if e.service_type=='tarelgo_gate' else 'direct' }}</span> {{ e.host }}:{{ e.port }}{{ e.path }}{% if e.host_header %}<div class="muted small" title="Every request is sent with this Host: header instead of the IP above">Host: {{ e.host_header }}</div>{% endif %}</td>
         <td class="small">{{ e.auth_type }}</td>
         <td class="mono">{{ e.secret_mask or '—' }}</td>
         <td class="mono small">{{ e.domains }}</td>
         <td class="mono">{{ stats[e.id] }}/{{ e.quota_daily }}</td>
+        <td class="deps small">
+          {% for d in deps[e.id] %}
+            <a href="{{ d.url }}" title="{{ d.detail }}">{{ d.label }}</a>
+          {% else %}
+            <span class="muted">free to delete</span>
+          {% endfor %}
+        </td>
         <td><span class="badge {{ 'green' if e.status=='active' else 'grey' }}">{{ e.status }}</span></td>
+        <td class="mono small">{{ e.created_at }}</td>
         <td class="row-actions">
           <a class="btn ghost tiny" href="{{ panel }}/connects/{{ e.id }}/edit">Edit</a>
           <form method="post" action="{{ panel }}/connects/{{ e.id }}/test"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny" title="One real GET with this connect's protocol and credentials (bearer / api-key / query). Does not burn the daily quota.">Test</button></form>
-          <form method="post" action="{{ panel }}/connects/{{ e.id }}/delete" onsubmit="return confirm('Move connect to trash?')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Delete</button></form>
+          <form method="post" action="{{ panel }}/connects/{{ e.id }}/delete" onsubmit="return confirm('Move connect to trash? A referenced connect is blocked — with links.')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Delete</button></form>
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="8" class="muted">No connects yet — the herd has nowhere to walk.</td></tr>
+      <tr><td colspan="11" class="muted">No connects yet — the herd has nowhere to walk.</td></tr>
     {% endfor %}
     </tbody>
   </table>

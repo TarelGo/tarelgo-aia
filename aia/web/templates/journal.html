@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% set nav = 'journal' %}
+{% from "_ui.html" import th with context %}
 {% block crumbs %}journal{% endblock %}
 {% block body %}
 <div class="card">
   <h2>Journal — every action on record</h2>
+  <p class="muted small">The newest runs come first by default; click any column header to re-sort.</p>
   <form method="get" class="row-form filters">
     <select name="agent"><option value="">All agents</option>
       {% for a in agents %}<option value="{{ a.id }}" {{ 'selected' if agent_f==a.id|string }}>{{ a.name }}</option>{% endfor %}</select>
@@ -17,7 +19,17 @@
     <button class="btn ghost">Filter</button>
   </form>
   <table>
-    <thead><tr><th>#</th><th>When</th><th>Agent</th><th>Task</th><th>Mode</th><th>Status</th><th>Tokens</th><th>Duration</th><th></th></tr></thead>
+    <thead><tr>
+      {{ th('#', 'id', sort, dir) }}
+      {{ th('When', 'started', sort, dir) }}
+      {{ th('Agent', 'agent', sort, dir) }}
+      {{ th('Task', 'task', sort, dir) }}
+      <th>Mode</th>
+      {{ th('Status', 'status', sort, dir) }}
+      {{ th('Tokens', 'tokens', sort, dir) }}
+      {{ th('Duration', 'duration', sort, dir) }}
+      <th></th>
+    </tr></thead>
     <tbody>
     {% for r in rows %}
       <tr>

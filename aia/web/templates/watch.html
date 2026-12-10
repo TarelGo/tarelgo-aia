@@ -1,12 +1,21 @@
 {% extends "base.html" %}
 {% set nav = 'watch' %}
+{% from "_ui.html" import th with context %}
 {% block crumbs %}watch{% endblock %}
 {% block body %}
 <div class="card">
   <h2>Watch — the herd's day plan</h2>
-  <p class="muted small">Live state of every AIKI binding: window, deterministic jitter, runs today, last result. Red = the window closed with zero runs.</p>
+  <p class="muted small">Live state of every AIKI binding: window, deterministic jitter, runs today, last result. Red = the window closed with zero runs. Click a column header to sort; the newest bindings come first by default.</p>
   <table>
-    <thead><tr><th>AIKI</th><th>Connect</th><th>Window</th><th>Start+jitter</th><th>Runs today</th><th>Last run</th><th>State</th></tr></thead>
+    <thead><tr>
+      {{ th('AIKI', 'agent', sort, dir) }}
+      {{ th('Connect', 'connect', sort, dir) }}
+      <th>Window</th>
+      <th>Start+jitter</th>
+      {{ th('Runs today', 'runs', sort, dir) }}
+      {{ th('Last run', 'last', sort, dir) }}
+      <th>State</th>
+    </tr></thead>
     <tbody>
     {% for r in rows %}
       <tr>

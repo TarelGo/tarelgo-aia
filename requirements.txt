@@ -1,6 +1,6 @@
-# TarelGo AIA v0.3.6 — dependencies (all free/open-source, no Docker needed)
-# No new dependencies in v0.3.6: internal-network checks ride on stdlib
-# ipaddress, everything else is unchanged since v0.3.5.
+# TarelGo AIA v0.4.0 — dependencies (all free/open-source, no Docker needed)
+# No new dependencies in v0.4.0: sorting, bulk select, dependencies and the
+# Ecosystem Connector ride on the existing stack (stdlib + httpx).
 fastapi>=0.110
 uvicorn[standard]>=0.29
 jinja2>=3.1

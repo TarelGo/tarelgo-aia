@@ -12,12 +12,21 @@ from fastapi.responses import RedirectResponse
 
 from .. import config, db
 from ..engine import runner
-from .app import PANEL, audit, form_of, render
+from .app import PANEL, audit, form_of, order_sql, render, sort_args
 
 router = APIRouter()
 
 AGENT_FIELDS = ["name", "breed", "status", "persona", "provider", "model",
                 "family", "category", "tags", "daily_limit", "notes"]
+
+# sort-key -> SQL ORDER BY expression ('runs' is computed in Python below)
+_AGENT_SORT = {
+    "name": "name COLLATE NOCASE",
+    "breed": "breed {dir}, name COLLATE NOCASE {dir}",
+    "status": "status {dir}, name COLLATE NOCASE {dir}",
+    "created": "created_at {dir}, id {dir}",   # id breaks ties: SQLite seconds are coarse
+    "seen": "last_seen",
+}
 
 
 def _search(q: str):
@@ -30,7 +39,9 @@ def _search(q: str):
 def registry(request: Request):
     breed = request.query_params.get("breed", "")
     status = request.query_params.get("status", "")
-    sort = request.query_params.get("sort", "name")
+    # v0.4.0: clickable column headers; the newest agents come first by
+    # default (used to be name asc).
+    sort, d = sort_args(request, set(_AGENT_SORT) | {"runs"}, "created")
     q = request.query_params.get("q", "").strip()
     sql = "SELECT * FROM agents WHERE 1=1"
     args: list = []
@@ -44,13 +55,6 @@ def registry(request: Request):
         cond, cond_args = _search(q)
         sql += cond
         args += cond_args
-    order = {
-        "name": " ORDER BY name COLLATE NOCASE",
-        "created": " ORDER BY created_at DESC",
-        "activity": " ORDER BY last_seen DESC",
-        "status": " ORDER BY status, name COLLATE NOCASE",
-    }.get(sort, " ORDER BY name COLLATE NOCASE")
-    sql += order
     rows = db.q(sql, args)
     # small per-agent stats
     stats = {}
@@ -58,9 +62,16 @@ def registry(request: Request):
         ok = db.one("SELECT COUNT(*) c FROM runs WHERE agent_id=? AND status='ok' AND mode='run'", [r["id"]])
         fail = db.one("SELECT COUNT(*) c FROM runs WHERE agent_id=? AND status='fail' AND mode='run'", [r["id"]])
         stats[r["id"]] = {"ok": ok["c"], "fail": fail["c"]}
+    if sort == "runs":
+        rows = sorted(rows, key=lambda r: stats[r["id"]]["ok"] + stats[r["id"]]["fail"],
+                      reverse=(d == "desc"))
+    else:
+        order = order_sql(_AGENT_SORT, sort, d, "created_at DESC, id DESC")
+        # re-run with ORDER BY (same WHERE args)
+        rows = db.q(sql + " ORDER BY " + order, args)
     return render(request, "registry.html", {
         "rows": rows, "stats": stats, "breed": breed, "status_f": status,
-        "sort": sort, "q": q,
+        "sort": sort, "dir": d, "q": q,
     })
 
 
@@ -202,6 +213,24 @@ async def agent_delete(request: Request, agent_id: int):
     audit(request, "agent.delete", f"#{agent_id} -> trash")
     db.event("info", "cleanup", f"Agent #{agent_id} moved to trash")
     return RedirectResponse(PANEL + "/registry?msg=Agent+moved+to+trash+(7+days+to+restore)", status_code=302)
+
+
+@router.post("/agents/delete-bulk")
+async def agent_delete_bulk(request: Request):
+    """v0.4.0: multi-select delete. Soft delete per agent (its bindings and
+    tasks are cleaned with it, exactly like the single Delete button)."""
+    raw = getattr(request.state, "form", None)
+    if raw is None:  # Guard normally parses every panel POST; belt and braces
+        raw = await request.form()
+    ids = [int(v) for v in raw.getlist("sel") if str(v).isdigit()] if hasattr(raw, "getlist") else []
+    from ..engine import cleanup
+    n = 0
+    for agent_id in ids:
+        if cleanup.soft_delete("agents", agent_id):
+            n += 1
+    audit(request, "agent.delete-bulk", f"x{n}")
+    db.event("info", "cleanup", f"Bulk cleanup: {n} agent(s) moved to trash")
+    return RedirectResponse(PANEL + f"/registry?msg=Moved+{n}+agent(s)+to+trash", status_code=302)
 
 
 @router.get("/agents/{agent_id}/export")

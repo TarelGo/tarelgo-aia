@@ -1,0 +1,194 @@
+# Changelog
+
+All notable changes to **TarelGo AIA** are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project aims to follow [Semantic Versioning](https://semver.org/).
+
+## [0.4.0] — 2026-12-11
+
+### Added
+
+- **TarelGo Ecosystem Connector** — a new connect *Service type*:
+  **TarelGo Gate AI Proxy** (`tarelgo_gate`). Instead of a raw host/port,
+  the connect holds one public **Base URL** of your Gate AI gateway
+  (e.g. `https://gateway.example.com/api/proxy`). AIA talks to the
+  gateway, the gateway reaches the inner service (Discourse in Docker,
+  Referral, Shortener) and adds the inner `Host` / `Api-Key` headers
+  itself — AIA never needs local ports, Host overrides or inner
+  topology knowledge.
+- **Shared service token** — new `AIA_SERVICE_TOKEN` environment
+  variable. Gate AI connects always authenticate as bearer; when no
+  per-connect key is stored, the engine automatically sends
+  `Authorization: Bearer <AIA_SERVICE_TOKEN>` (an explicitly stored key
+  wins). The connection Test shows the source:
+  `[Authorization: Bearer] (AIA_SERVICE_TOKEN)`.
+- Custom headers pass through untouched: `X-Agent-Key`,
+  `X-Agent-Username` and `{variable}` macros rendered from the run
+  context (saved earlier via `store`) reach the wire exactly as written.
+- **Sortable tables** — every list section (Connects, Templates,
+  Registry, Watch, Journal, Events, Plugins, Cleanup trash) sorts by its
+  column headers; clicking the same header flips the direction. Sorting
+  is server-side on a whitelist of keys (no injection surface).
+- **Default ordering: newest created first** everywhere, with an
+  `id DESC` tie-break (SQLite `datetime('now')` has one-second
+  resolution, so rows created in the same second stay in true order).
+- **Multi-select & bulk delete** — checkboxes, select-all, a live
+  counter and a confirm step on Connects, Templates, Registry (agents)
+  and Events (Events deletes hard: it is a log, not a queue). Bulk
+  delete is reference-aware: in-use connects are skipped and reported,
+  the rest move to the trash.
+- **Used by column** on Connects — links to every referencing element
+  (AIKI bindings, templates and tasks); templates show their tasks the
+  same way. A refused delete (single or bulk) explains itself with those
+  links, so mass cleanup no longer means hunting references by hand.
+- **Live server clock** under the logo — UTC, the exact clock every
+  event, journal and run timestamp is written with (`datetime('now')`).
+  The version label moved to the footer.
+- **Responsive sidebar** — below 1100 px the menu collapses to
+  first-letter chips (Co / Te / Re / …) and the logo collapses to the
+  brand mark (`mark-32.png`, byte-identical to the icon inside
+  `favicon.ico`). Fixes menu items disappearing on narrow windows.
+
+### Changed
+
+- **Dashboard** is now the last sidebar item (before Log out); the logo
+  block at the top links to the Dashboard.
+- URL assembly hardening: joining the connect base with an action URL
+  can no longer produce double slashes; default ports 80/443 are no
+  longer appended (custom ports are kept).
+- Topbar and layout polish: buttons are no longer clipped (STOP ALL
+  fits completely), breadcrumbs ellipsize, filter headings align with
+  buttons, wide tables scroll on narrow screens, Log out stays on one
+  line.
+
+### Technical
+
+- Light, non-breaking DB migration: `endpoints.service_type TEXT
+  DEFAULT 'generic'` — existing connects keep working as `generic`.
+- New files: `aia/web/deps.py`, `aia/web/static/mark-32.png`,
+  `aia/web/templates/_ui.html`.
+- Regression: 70/70 checks (against Gate AI and Discourse stubs — no
+  external calls), plus all previous suites green.
+
+## [0.3.6] — 2026-12-10
+
+### Added
+
+- **Internal networks escape hatch** — per-connect *Network type*:
+  `public` (strict: own host + domain whitelist) or `internal`
+  (additionally allows loopback/private targets on purpose:
+  `localhost`, `*.local`, `127.0.0.1`, `::1`, `10.0.0.0/8`,
+  `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`) without
+  whitelisting every IP. Server-wide kill switch:
+  `AIA_ALLOW_INTERNAL_NETWORKS=0`.
+- **Clear Quarantine** button (Registry card + agent page) — releases
+  the AIKI *and* resets the new persistent `agents.fail_count` counter;
+  the event lands in Events and the audit log.
+- **Auto-quarantine controls** — a runtime Settings toggle and the
+  `AIA_AUTO_QUARANTINE=0` env switch; threshold configurable via
+  `AIA_FAIL_STREAK` (default 3).
+- **Host header override** per connect (`endpoints.host_header`) for
+  name-based vhosts (Discourse strictly checks `Host:`); applied in
+  every HTTP action and in the connection Test, which now flashes
+  `[Host: …]`. Priority: action header > connect override > automatic.
+
+### Fixed
+
+- A connect aimed at `127.0.0.1` is no longer rejected by the domain
+  whitelist: **the connect's own host is always allowed** (empty
+  whitelists keep working for old connects).
+- Relative action URLs (`/latest.json`) are joined with the connect base
+  with normalization (no `//`), consistently across `http_call`,
+  `visit_read`, `check_replies`, `post`, `comment`, `like`; a connect
+  path without a leading slash no longer produces broken URLs like
+  `http://host:8800api`.
+
+## [0.3.5] — 2026-12-10
+
+### Added
+
+- **"Keep me signed in"** on the login form — the admin session extends
+  to `AIA_SESSION_REMEMBER_DAYS` (default 30 days, survives browser
+  restarts); `0` hides the checkbox and restores short sessions. Sliding
+  refresh honors the per-session TTL; `login.remember` is written to the
+  audit log.
+- **Plugin API 1.2** — an optional `tip:` (up to 300 characters) per
+  config key in `plugin.yaml`, rendered as a hover tooltip next to the
+  field on the Plugins page.
+
+### Changed
+
+- All bundled and companion plugins bumped to 1.1.0 with
+  `api: ">=1.2"`; 61/61 plugin config fields documented with tips;
+  `example-hello` became the living API 1.2 reference (declares and
+  reads a config key).
+
+## [0.3.4] — 2026-12-10
+
+### Added
+
+- **Run-context templating** — every action's params are rendered before
+  execution: `{text}`, `{read_text}`, `{response.field.sub}` (last HTTP
+  response, JSON-parsed), `{response.raw}`, `{status_code}`, and any
+  variable saved by the new `store` action. Variables survive HITL
+  pauses. Unknown placeholders stay visible instead of silently
+  becoming empty strings.
+- **Dynamic headers in `http_call`** (`Authorization: Bearer {my_key}`,
+  `X-Ref: {response.agent.id}`), still locked to the connect whitelist.
+- **Execution fuses** — `AIA_TREE_MAX_ACTIONS` (default 30) fails a
+  looping run loudly before burning connect quota; `AIA_TREE_MAX_DEPTH`
+  (default 3, hard cap 5).
+- **Telegram setup wizard** — paste the BotFather token, press Start in
+  the bot: the wizard captures `chat_id` / allowed users via getUpdates
+  and writes them into the plugin config. No curl, no terminal.
+- Real `favicon.ico`; one-click template autofill in the agent task
+  form.
+
+## [0.3.3] — 2026-12-10
+
+### Added
+
+- Per-connect **protocol** (`http` / `https`); the connection Test sends
+  the same protocol and credentials as real scheduled runs.
+- Tooltips on panel form fields (respect the "Enable tooltips" toggle).
+
+### Fixed
+
+- The connection **Test** button now sends the connect's authorization —
+  previously it probed anonymously and showed false failures for
+  endpoints that require auth.
+
+## [0.3.2]
+
+### Fixed
+
+- **All panel POST forms** (connects, agents, bindings, plugins, chat)
+  saved empty with `Label required`: the CSRF guard consumed the request
+  body via `request.stream()`, and Starlette 1.x does not replay a
+  consumed stream to the endpoint. The guard now shares the parsed form
+  through `request.state.form`; one central fix repairs all 20 POST
+  handlers, compatible with old and new Starlette.
+
+## [0.3.1]
+
+### Added
+
+- **Bundled transport plugins**: `telegram-approval` (long polling, no
+  webhook) and `discord-approval` (REST polling, no gateway) — HITL
+  verdicts from chat (`approve 12` / `!aia approve 12`, allowlist-based,
+  every verdict attributed to its chat user in the journal) plus
+  `telegram_send` / `discord_send` tree actions.
+
+## [0.3.0]
+
+### Added
+
+- **Plugin system** (Plugin API 1.1): manifest-driven (`plugin.yaml`),
+  capability-scoped permissions (network / secrets / fs / config /
+  approvals), hooks with hard timeouts and a *degraded* flag — a hung or
+  crashing plugin can never take the kernel down.
+- **Human-in-the-loop**: the `wait_approval` action pauses a run (status
+  `waiting`), the interpreter stack is serialized into the run row, and
+  a human verdict (panel or chat transport) resumes the tree exactly
+  where it stopped. Verdict application is serialized; an unanswered
+  approval expires as **REJECT** — silence never approves an action.

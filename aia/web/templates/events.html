@@ -1,23 +1,39 @@
 {% extends "base.html" %}
 {% set nav = 'events' %}
+{% from "_ui.html" import th, th_chk, td_chk, bulkform with context %}
 {% block crumbs %}events{% endblock %}
 {% block body %}
 <div class="card">
   <div class="filters"><h2>Events — the bell</h2><div class="grow"></div>
     <form method="post" action="{{ panel }}/events/read"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost">Mark all read</button></form>
   </div>
+  <p class="muted small">The newest events come first by default (the same server clock that ticks under the logo). Select rows to delete them in one go.</p>
+
+  {{ bulkform(panel + '/events/delete-bulk', 'bulk-events', 'Delete selected',
+              'Permanently delete {n} selected event(s)? Events are logs — no trash copy is kept.') }}
   <table>
-    <thead><tr><th>When</th><th>Level</th><th>Kind</th><th>Message</th></tr></thead>
+    <thead><tr>
+      {{ th_chk('bulk-events') }}
+      {{ th('When', 'ts', sort, dir) }}
+      {{ th('Level', 'level', sort, dir) }}
+      {{ th('Kind', 'kind', sort, dir) }}
+      <th>Message</th>
+      <th></th>
+    </tr></thead>
     <tbody>
     {% for e in rows %}
       <tr class="{{ 'unread' if not e.read }}">
+        {{ td_chk('bulk-events', e.id) }}
         <td class="mono small">{{ e.ts }}</td>
         <td><span class="badge {{ 'green' if e.level=='info' else ('amber' if e.level=='warn' else 'red') }}">{{ e.level }}</span></td>
         <td class="mono small">{{ e.kind }}</td>
         <td>{{ e.message }}</td>
+        <td class="row-actions">
+          <form method="post" action="{{ panel }}/events/{{ e.id }}/delete" onsubmit="return confirm('Delete this event?')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Delete</button></form>
+        </td>
       </tr>
     {% else %}
-      <tr><td colspan="4" class="muted">Quiet. The herd is calm.</td></tr>
+      <tr><td colspan="6" class="muted">Quiet. The herd is calm.</td></tr>
     {% endfor %}
     </tbody>
   </table>

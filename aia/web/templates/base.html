@@ -13,23 +13,31 @@
 <body data-tips="{{ 'on' if tooltips else 'off' }}">
 <div class="layout">
   <aside class="sidebar">
-    <div class="brand">
-      <div class="brand-name grad-text">TarelGo <span>AIA</span></div>
-      <div class="brand-sub mono">v{{ version }}</div>
-    </div>
+    {# v0.4.0: the brand mark is the link to Dashboard; the subtitle is a live
+       server clock (UTC) — the same clock every log/journal timestamp uses. #}
+    <a class="brand" href="{{ panel }}/dashboard" title="TarelGo AIA — open Dashboard">
+      <img class="brand-ico" src="/static/mark-32.png" alt="TarelGo AIA" width="32" height="32">
+      <span class="brand-text">
+        <span class="brand-name grad-text">TarelGo <span>AIA</span></span>
+        <span class="brand-sub mono" id="srv-clock" data-epoch="{{ server_epoch }}"
+              title="Server clock (UTC) — every log, journal and run timestamp is written with it">{{ server_now }} UTC</span>
+      </span>
+    </a>
     <nav>
-      {# v0.3.4: ordered by daily usage — connects first, admin last #}
-      <a href="{{ panel }}/connects" class="{{ 'on' if nav=='connects' }}">Connects</a>
-      <a href="{{ panel }}/templates" class="{{ 'on' if nav=='templates' }}">Templates</a>
-      <a href="{{ panel }}/registry" class="{{ 'on' if nav=='registry' }}">Registry</a>
-      <a href="{{ panel }}/watch" class="{{ 'on' if nav=='watch' }}">Watch</a>
-      <a href="{{ panel }}/journal" class="{{ 'on' if nav=='journal' }}">Journal</a>
-      <a href="{{ panel }}/events" class="{{ 'on' if nav=='events' }}">Events{% if bell %} <span class="bell mono">{{ bell }}</span>{% endif %}</a>
-      <a href="{{ panel }}/dashboard" class="{{ 'on' if nav=='dash' }}">Dashboard</a>
-      <a href="{{ panel }}/chat" class="{{ 'on' if nav=='chat' }}">Chat NEURO</a>
-      <a href="{{ panel }}/plugins" class="{{ 'on' if nav=='plugins' }}">Plugins</a>
-      <a href="{{ panel }}/cleanup" class="{{ 'on' if nav=='cleanup' }}">Cleanup</a>
-      <a href="{{ panel }}/settings" class="{{ 'on' if nav=='settings' }}">Settings</a>
+      {# v0.3.4: ordered by daily usage — connects first, admin last.
+         v0.4.0: every item carries its first letters (nav-ico) for the
+         collapsed narrow sidebar; Dashboard moved to the very bottom. #}
+      <a href="{{ panel }}/connects" class="{{ 'on' if nav=='connects' }}"><span class="nav-ico" aria-hidden="true">Co</span><span class="nav-txt">Connects</span></a>
+      <a href="{{ panel }}/templates" class="{{ 'on' if nav=='templates' }}"><span class="nav-ico" aria-hidden="true">Te</span><span class="nav-txt">Templates</span></a>
+      <a href="{{ panel }}/registry" class="{{ 'on' if nav=='registry' }}"><span class="nav-ico" aria-hidden="true">Re</span><span class="nav-txt">Registry</span></a>
+      <a href="{{ panel }}/watch" class="{{ 'on' if nav=='watch' }}"><span class="nav-ico" aria-hidden="true">Wa</span><span class="nav-txt">Watch</span></a>
+      <a href="{{ panel }}/journal" class="{{ 'on' if nav=='journal' }}"><span class="nav-ico" aria-hidden="true">Jo</span><span class="nav-txt">Journal</span></a>
+      <a href="{{ panel }}/events" class="{{ 'on' if nav=='events' }}"><span class="nav-ico" aria-hidden="true">Ev</span><span class="nav-txt">Events</span>{% if bell %} <span class="bell mono">{{ bell }}</span>{% endif %}</a>
+      <a href="{{ panel }}/chat" class="{{ 'on' if nav=='chat' }}"><span class="nav-ico" aria-hidden="true">CN</span><span class="nav-txt">Chat NEURO</span></a>
+      <a href="{{ panel }}/plugins" class="{{ 'on' if nav=='plugins' }}"><span class="nav-ico" aria-hidden="true">Pl</span><span class="nav-txt">Plugins</span></a>
+      <a href="{{ panel }}/cleanup" class="{{ 'on' if nav=='cleanup' }}"><span class="nav-ico" aria-hidden="true">Cl</span><span class="nav-txt">Cleanup</span></a>
+      <a href="{{ panel }}/settings" class="{{ 'on' if nav=='settings' }}"><span class="nav-ico" aria-hidden="true">Se</span><span class="nav-txt">Settings</span></a>
+      <a href="{{ panel }}/dashboard" class="{{ 'on' if nav=='dash' }}"><span class="nav-ico" aria-hidden="true">Da</span><span class="nav-txt">Dashboard</span></a>
     </nav>
     <form method="post" action="{{ panel }}/logout" class="logout">
       <input type="hidden" name="_csrf" value="{{ csrf }}">

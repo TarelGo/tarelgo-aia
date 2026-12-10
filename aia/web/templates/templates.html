@@ -1,27 +1,48 @@
 {% extends "base.html" %}
 {% set nav = 'templates' %}
+{% from "_ui.html" import th, th_chk, td_chk, bulkform with context %}
 {% block crumbs %}templates{% endblock %}
 {% block body %}
 <div class="card">
   <div class="filters"><h2>Task templates</h2><div class="grow"></div>
     <a class="btn go" href="{{ panel }}/templates/new">+ Template</a></div>
-  <p class="muted small">A template is a named action tree. Copy it into any AIKI, clone it, or export YAML for bulk setup.</p>
+  <p class="muted small">A template is a named action tree. Copy it into any AIKI, clone it, or export YAML for bulk setup. Click a column header to sort — the newest templates come first by default.</p>
+
+  {{ bulkform(panel + '/templates/delete-bulk', 'bulk-templates', 'Delete selected',
+              'Move {n} selected template(s) to trash? Tasks keep their own tree copy and stay intact.') }}
   <table>
-    <thead><tr><th>Name</th><th>Description</th><th>Tree</th><th></th></tr></thead>
+    <thead><tr>
+      {{ th_chk('bulk-templates') }}
+      {{ th('Name', 'name', sort, dir) }}
+      <th>Description</th>
+      <th>Tree</th>
+      {{ th('Used by', 'used', sort, dir) }}
+      {{ th('Created', 'created', sort, dir) }}
+      <th></th>
+    </tr></thead>
     <tbody>
     {% for t in rows %}
       <tr>
+        {{ td_chk('bulk-templates', t.id) }}
         <td><b>{{ t.name }}</b></td>
         <td class="small muted">{{ t.description }}</td>
         <td><details><summary class="mono small">view</summary><pre class="mono small">{{ t.tree | pretty_json }}</pre></details></td>
+        <td class="deps small">
+          {% for d in deps[t.id] %}
+            <a href="{{ d.url }}" title="{{ d.detail }}">{{ d.label }}</a>
+          {% else %}
+            <span class="muted">unused</span>
+          {% endfor %}
+        </td>
+        <td class="mono small">{{ t.created_at }}</td>
         <td class="row-actions">
           <a class="btn ghost tiny" href="{{ panel }}/templates/{{ t.id }}/edit">Edit</a>
           <form method="post" action="{{ panel }}/templates/{{ t.id }}/clone"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Clone</button></form>
-          <form method="post" action="{{ panel }}/templates/{{ t.id }}/delete" onsubmit="return confirm('Move template to trash?')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Delete</button></form>
+          <form method="post" action="{{ panel }}/templates/{{ t.id }}/delete" onsubmit="return confirm('Move template to trash? Tasks keep their own copy of the tree.')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Delete</button></form>
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="4" class="muted">No templates yet.</td></tr>
+      <tr><td colspan="7" class="muted">No templates yet.</td></tr>
     {% endfor %}
     </tbody>
   </table>

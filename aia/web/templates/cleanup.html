@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% set nav = 'cleanup' %}
+{% from "_ui.html" import th with context %}
 {% block crumbs %}cleanup{% endblock %}
 {% block body %}
 <div class="card">
@@ -42,7 +43,11 @@
 <div class="card">
   <h2>Trash <span class="muted small">({{ trash_days }} days to restore)</span></h2>
   <table>
-    <thead><tr><th>When</th><th>Entity</th><th>Id</th><th>Preview</th><th></th></tr></thead>
+    <thead><tr>
+      {{ th('When', 'ts', sort, dir) }}
+      {{ th('Entity', 'entity', sort, dir) }}
+      <th>Id</th><th>Preview</th><th></th>
+    </tr></thead>
     <tbody>
     {% for t in trash_rows %}
       <tr>

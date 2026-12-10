@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS endpoints(
   secret_mask TEXT DEFAULT '',
   network TEXT DEFAULT 'public',     -- v0.3.6: public (strict whitelist) | internal (loopback/private allowed)
   host_header TEXT DEFAULT '',       -- v0.3.6: optional Host: override (Discourse vhost behind 127.0.0.1)
+  service_type TEXT DEFAULT 'generic',  -- v0.4.0: generic | tarelgo_gate (Ecosystem Connector)
   domains TEXT DEFAULT '[]',         -- outbound whitelist for this connect
   quota_daily INTEGER DEFAULT 10,
   status TEXT DEFAULT 'active',
@@ -291,6 +292,10 @@ def _migrate(con: sqlite3.Connection) -> None:
         con.execute("ALTER TABLE endpoints ADD COLUMN network TEXT DEFAULT 'public'")
     if "host_header" not in ecols:
         con.execute("ALTER TABLE endpoints ADD COLUMN host_header TEXT DEFAULT ''")
+    # v0.4.0: Ecosystem Connector — connects can point at a TarelGo service
+    # type (Gate AI proxy) instead of a raw host:port.
+    if "service_type" not in ecols:
+        con.execute("ALTER TABLE endpoints ADD COLUMN service_type TEXT DEFAULT 'generic'")
     acols = {r[1] for r in con.execute("PRAGMA table_info(agents)")}
     if "fail_count" not in acols:
         con.execute("ALTER TABLE agents ADD COLUMN fail_count INTEGER DEFAULT 0")

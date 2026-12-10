@@ -29,6 +29,14 @@ base URL (no more double slashes), an optional connect-level Host header
 override lets name-based vhosts (Discourse) answer loopback calls, and the
 connect's own host is always callable even if the admin never typed it into
 the whitelist.
+
+v0.4.0: the TarelGo Ecosystem Connector. A connect with
+service_type='tarelgo_gate' points at the public TarelGo Gate AI proxy
+(e.g. https://templeofnullandone.space/api/proxy) instead of an inner
+service: AIA -> Gate AI -> Discourse. Such connects authenticate with the
+shared AIA_SERVICE_TOKEN (bearer) when no per-connect key is stored, while
+agents carry their own identity in per-call headers (X-Agent-Key,
+X-Agent-Username) — those ride the params.headers dict below, unchanged.
 """
 import ipaddress
 import json
@@ -293,7 +301,14 @@ def _base_url(ep) -> str:
     path = (ep["path"] or "/").strip() or "/"
     if not path.startswith("/"):
         path = "/" + path
-    return f"{protocol}://{ep['host']}:{ep['port']}{path}"
+    # v0.4.0: the well-known port is left out of the URL (https://host/...,
+    # not https://host:443/...); any custom port rides as before.
+    try:
+        port = int(ep["port"])
+    except (TypeError, ValueError, KeyError, IndexError):
+        port = 443 if protocol == "https" else 80
+    host_part = ep["host"] if port == (443 if protocol == "https" else 80) else f"{ep['host']}:{port}"
+    return f"{protocol}://{host_part}{path}"
 
 
 def _resolve_url(ep, url: str) -> str:
@@ -311,14 +326,36 @@ def _resolve_url(ep, url: str) -> str:
     return base.rstrip("/") + "/" + url.lstrip("/")
 
 
+def _service_type(ep) -> str:
+    try:
+        return (ep["service_type"] or "generic").strip().lower()
+    except (KeyError, IndexError):
+        return "generic"
+
+
+def _bearer_secret(ep) -> str:
+    """Stored per-connect secret, or — for TarelGo Gate AI connects (v0.4.0)
+    — the shared AIA_SERVICE_TOKEN from the server .env when no key was
+    typed. The gateway authenticates the whole AIA instance; agents carry
+    their own identity in per-call headers (X-Agent-Key etc.)."""
+    secret = crypto.decrypt(ep["secret_enc"])
+    if secret:
+        return secret
+    if _service_type(ep) == "tarelgo_gate" and config.SERVICE_TOKEN:
+        return config.SERVICE_TOKEN
+    return ""
+
+
 def _headers(ep, extra: dict | None = None) -> dict:
     h = {"User-Agent": f"TarelGo-AIA/{config.VERSION} (+https://tarelgo.com)"}
-    secret = crypto.decrypt(ep["secret_enc"])
     auth = ep["auth_type"]
-    if auth == "bearer" and secret:
-        h["Authorization"] = f"Bearer {secret}"
-    elif auth == "header" and secret:
-        h["X-API-Key"] = secret
+    if auth == "bearer":
+        # v0.4.0: falls back to AIA_SERVICE_TOKEN on TarelGo Gate AI connects
+        secret = _bearer_secret(ep)
+        if secret:
+            h["Authorization"] = f"Bearer {secret}"
+    elif auth == "header" and crypto.decrypt(ep["secret_enc"]):
+        h["X-API-Key"] = crypto.decrypt(ep["secret_enc"])
     # v0.3.6: optional connect-level Host override. Name-based vhosts
     # (Discourse!) strictly check Host and answer Host: 127.0.0.1 with a
     # 404 page even though the TCP call itself succeeded.
@@ -386,6 +423,8 @@ def probe(ep) -> tuple[bool, str]:
         # Tell the admin which credentials actually rode along.
         if ep["auth_type"] == "bearer" and "Authorization" in headers:
             msg += " [Authorization: Bearer]"
+            if not crypto.decrypt(ep["secret_enc"]) and _service_type(ep) == "tarelgo_gate" and config.SERVICE_TOKEN:
+                msg += " (AIA_SERVICE_TOKEN)"
         elif ep["auth_type"] == "header" and "X-API-Key" in headers:
             msg += " [X-API-Key]"
         elif ep["auth_type"] == "query" and "key=" in url:

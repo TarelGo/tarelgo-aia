@@ -7,9 +7,25 @@ from fastapi.responses import RedirectResponse
 
 from .. import config, db, security
 from ..engine import cleanup, providers, runner, scheduler
-from .app import PANEL, audit, form_of, render
+from .app import PANEL, audit, form_of, order_sql, render, sort_args
 
 router = APIRouter()
+
+# sort-key -> SQL ORDER BY fragment (whitelisted, v0.4.0)
+_RUN_SORT = {
+    "id": "r.id",
+    "started": "r.started_at {dir}, r.id {dir}",
+    "agent": "a.name COLLATE NOCASE {dir}, r.id {dir}",
+    "task": "t.name COLLATE NOCASE {dir}, r.id {dir}",
+    "status": "r.status {dir}, r.id {dir}",
+    "tokens": "r.tokens {dir}, r.id {dir}",
+    "duration": "r.duration_ms {dir}, r.id {dir}",
+}
+_EVENT_SORT = {
+    "ts": "id",
+    "level": "level {dir}, id {dir}",
+    "kind": "kind {dir}, id {dir}",
+}
 
 
 @router.get("/dashboard")
@@ -83,7 +99,20 @@ async def order_done(request: Request, oid: int):
 @router.get("/watch")
 def watch(request: Request):
     rows = scheduler.snapshot()
-    return render(request, "watch.html", {"rows": rows})
+    # v0.4.0: sortable Watch columns; default = newest binding first.
+    sort, d = sort_args(request, {"agent", "connect", "runs", "last", "created"}, "created")
+    def key(r):
+        b = r.get("binding") or {}
+        last = r.get("last_run") or {}
+        return {
+            "agent": (r.get("agent_name") or "").lower(),
+            "connect": (r.get("endpoint_label") or "").lower(),
+            "runs": r.get("runs_today") or 0,
+            "last": last.get("started_at") or "",
+            "created": b.get("created_at") or "",
+        }[sort]
+    rows = sorted(rows, key=key, reverse=(d == "desc"))
+    return render(request, "watch.html", {"rows": rows, "sort": sort, "dir": d})
 
 
 @router.get("/journal")
@@ -103,12 +132,14 @@ def journal(request: Request):
     if mode_f in ("run", "dry"):
         sql += " AND r.mode=?"
         args.append(mode_f)
-    sql += " ORDER BY r.id DESC LIMIT 100"
+    # v0.4.0: clickable column headers; newest runs first by default.
+    sort, d = sort_args(request, set(_RUN_SORT), "started")
+    sql += " ORDER BY " + order_sql(_RUN_SORT, sort, d, "r.started_at DESC, r.id DESC") + " LIMIT 100"
     rows = db.q(sql, args)
     agents = db.q("SELECT id,name FROM agents ORDER BY name")
     return render(request, "journal.html", {
         "rows": rows, "agents": agents, "agent_f": agent_f,
-        "status_f": status_f, "mode_f": mode_f,
+        "status_f": status_f, "mode_f": mode_f, "sort": sort, "dir": d,
     })
 
 
@@ -150,8 +181,9 @@ async def approval_resolve(request: Request, aid: int):
 
 @router.get("/events")
 def events_page(request: Request):
-    rows = db.q("SELECT * FROM events ORDER BY id DESC LIMIT 100")
-    return render(request, "events.html", {"rows": rows})
+    sort, d = sort_args(request, set(_EVENT_SORT), "ts")
+    rows = db.q("SELECT * FROM events ORDER BY " + order_sql(_EVENT_SORT, sort, d, "id DESC") + " LIMIT 100")
+    return render(request, "events.html", {"rows": rows, "sort": sort, "dir": d})
 
 
 @router.post("/events/read")
@@ -161,12 +193,39 @@ async def events_read(request: Request):
     return RedirectResponse(PANEL + "/events", status_code=302)
 
 
+@router.post("/events/{event_id}/delete")
+async def event_delete(request: Request, event_id: int):
+    """v0.4.0: events are logs — single + bulk delete, hard (no trash)."""
+    db.ex("DELETE FROM events WHERE id=?", [event_id])
+    audit(request, "events.delete", f"#{event_id}")
+    return RedirectResponse(PANEL + "/events?msg=Event+deleted", status_code=302)
+
+
+@router.post("/events/delete-bulk")
+async def events_delete_bulk(request: Request):
+    raw = getattr(request.state, "form", None)
+    if raw is None:  # Guard normally parses every panel POST; belt and braces
+        raw = await request.form()
+    ids = [int(v) for v in raw.getlist("sel") if str(v).isdigit()] if hasattr(raw, "getlist") else []
+    n = 0
+    for eid in ids:
+        db.ex("DELETE FROM events WHERE id=?", [eid])
+        n += 1
+    audit(request, "events.delete-bulk", f"x{n}")
+    return RedirectResponse(PANEL + f"/events?msg=Deleted+{n}+event(s)", status_code=302)
+
+
 # ------------------------------------------------------------------ cleanup
 @router.get("/cleanup")
 def cleanup_page(request: Request):
-    trash_rows = db.q("SELECT * FROM trash ORDER BY id DESC LIMIT 50")
+    # v0.4.0: sortable trash table (newest first by default).
+    sort, d = sort_args(request, {"ts", "entity"}, "ts")
+    direction = "ASC" if d == "asc" else "DESC"
+    order = {"ts": f"id {direction}", "entity": f"entity {direction}, id {direction}"}.get(sort, f"id {direction}")
+    trash_rows = db.q(f"SELECT * FROM trash ORDER BY {order} LIMIT 50")
     return render(request, "cleanup.html", {"trash_rows": trash_rows,
-                                            "entities": sorted(cleanup.ENTITY_TABLES)})
+                                            "entities": sorted(cleanup.ENTITY_TABLES),
+                                            "sort": sort, "dir": d})
 
 
 @router.post("/cleanup/preview")
@@ -179,10 +238,12 @@ async def cleanup_preview(request: Request):
         "runaways": form.get("runaways"),
     }
     count = cleanup.preview(entity, filters)
+    sort, d = sort_args(request, {"ts", "entity"}, "ts")
     return render(request, "cleanup.html", {
         "trash_rows": db.q("SELECT * FROM trash ORDER BY id DESC LIMIT 50"),
         "entities": sorted(cleanup.ENTITY_TABLES),
         "preview_entity": entity, "preview_count": count, "preview_filters": filters,
+        "sort": sort, "dir": d,
     })
 
 

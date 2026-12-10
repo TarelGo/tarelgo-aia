@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% set nav = 'registry' %}
+{% from "_ui.html" import th, th_chk, td_chk, bulkform with context %}
 {% block crumbs %}registry{% endblock %}
 {% block body %}
 <div class="card">
@@ -32,12 +33,6 @@
         <option value="{{ s }}" {{ 'selected' if status_f==s }}>{{ s }}</option>
         {% endfor %}
       </select>
-      <select name="sort">
-        <option value="name" {{ 'selected' if sort=='name' }}>Sort: name</option>
-        <option value="created" {{ 'selected' if sort=='created' }}>Sort: newest</option>
-        <option value="activity" {{ 'selected' if sort=='activity' }}>Sort: last seen</option>
-        <option value="status" {{ 'selected' if sort=='status' }}>Sort: status</option>
-      </select>
       <button class="btn ghost">Filter</button>
     </form>
     <div class="grow"></div>
@@ -51,12 +46,26 @@
       </form>
     </details>
   </div>
+  <p class="muted small">Click a column header to sort — the newest agents come first by default.</p>
 
+  {{ bulkform(panel + '/agents/delete-bulk', 'bulk-agents', 'Delete selected',
+              'Move {n} selected agent(s) to trash? Their bindings and tasks go with them.') }}
   <table>
-    <thead><tr><th>Name</th><th>Breed</th><th>Status</th><th>Family/Category</th><th>Runs ok/fail</th><th>Last seen</th><th></th></tr></thead>
+    <thead><tr>
+      {{ th_chk('bulk-agents') }}
+      {{ th('Name', 'name', sort, dir) }}
+      {{ th('Breed', 'breed', sort, dir) }}
+      {{ th('Status', 'status', sort, dir) }}
+      <th>Family/Category</th>
+      {{ th('Runs ok/fail', 'runs', sort, dir) }}
+      {{ th('Last seen', 'seen', sort, dir) }}
+      {{ th('Created', 'created', sort, dir) }}
+      <th></th>
+    </tr></thead>
     <tbody>
     {% for r in rows %}
       <tr>
+        {{ td_chk('bulk-agents', r.id) }}
         <td><a href="{{ panel }}/agents/{{ r.id }}"><b>{{ r.name }}</b></a>
             <div class="muted small">{{ r.tags }}</div></td>
         <td><span class="badge {{ 'blue' if r.breed=='aia' else ('green' if r.breed=='aiki' else 'cyan') }}">{{ breeds[r.breed] }}</span></td>
@@ -64,17 +73,18 @@
         <td class="small">{{ r.family or r.category or '—' }}</td>
         <td class="mono">{{ stats[r.id].ok }}/{{ stats[r.id].fail }}</td>
         <td class="mono small">{{ r.last_seen or 'never' }}</td>
+        <td class="mono small">{{ r.created_at }}</td>
         <td class="row-actions">
           {% if r.status=='quarantine' %}
           <form method="post" action="{{ panel }}/agents/{{ r.id }}/unquarantine"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn go tiny" title="Release the agent back to active AND reset its consecutive-failure counter — no raw SQLite needed">Clear Quarantine</button></form>
           {% endif %}
           <form method="post" action="{{ panel }}/agents/{{ r.id }}/clone"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Clone</button></form>
           <a class="btn ghost tiny" href="{{ panel }}/agents/{{ r.id }}/export">YAML</a>
-          <form method="post" action="{{ panel }}/agents/{{ r.id }}/delete" onsubmit="return confirm('Move {{ r.name }} to trash?')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Delete</button></form>
+          <form method="post" action="{{ panel }}/agents/{{ r.id }}/delete" onsubmit="return confirm('Move {{ r.name }} to trash? Its bindings and tasks go with it.')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Delete</button></form>
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="7" class="muted">Nobody here yet — create the first agent or import a YAML block.</td></tr>
+      <tr><td colspan="9" class="muted">Nobody here yet — create the first agent or import a YAML block.</td></tr>
     {% endfor %}
     </tbody>
   </table>

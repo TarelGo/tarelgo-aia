@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% set nav = 'plugins' %}
+{% from "_ui.html" import th with context %}
 {% block crumbs %}plugins{% endblock %}
 {% block body %}
 <div class="card">
   <h2>Plugin subsystem <span class="badge {{ 'green' if plugins_on else 'red' }}">{{ 'ON' if plugins_on else 'OFF (AIA_PLUGINS=0)' }}</span></h2>
   <p class="muted small">Plugin API <span class="mono">v{{ api_version }}</span> · hooks answer within <span class="mono">{{ hook_timeout }}s</span> · plugin actions within <span class="mono">{{ action_timeout }}s</span> · a hung or crashing plugin is marked <span class="badge amber">degraded</span> and can never take the kernel down.</p>
-  <p class="muted small">Drop a folder with <span class="mono">plugin.yaml</span> into <span class="mono wrap">{{ plugins_dir }}</span> and rescan. Read every manifest before enabling: permissions below are the plugin's declared capabilities.</p>
+  <p class="muted small">Drop a folder with <span class="mono">plugin.yaml</span> into <span class="mono wrap">{{ plugins_dir }}</span> and rescan. Read every manifest before enabling: permissions below are the plugin's declared capabilities. Click a column header to sort — the newest discoveries come first.</p>
   <form method="post" action="{{ panel }}/plugins/rescan">
     <input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn go">Rescan folder</button>
   </form>
@@ -14,7 +15,12 @@
 <div class="card">
   <h2>Discovered plugins</h2>
   <table>
-    <thead><tr><th>Plugin</th><th>Version</th><th>Status</th><th>Actions</th><th>Permissions</th><th></th></tr></thead>
+    <thead><tr>
+      {{ th('Plugin', 'name', sort, dir) }}
+      {{ th('Version', 'version', sort, dir) }}
+      {{ th('Status', 'status', sort, dir) }}
+      <th>Actions</th><th>Permissions</th><th></th>
+    </tr></thead>
     <tbody>
     {% for p in rows %}
       <tr>
