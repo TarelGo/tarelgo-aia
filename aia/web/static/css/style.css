@@ -227,6 +227,11 @@ input[type="checkbox"] { width: auto; }
 .filters h2 { margin: 0; }  /* v0.4.0: the heading used to sit lower than its buttons */
 .import details { display: inline-block; position: relative; }
 .import details[open] form { display: block; position: absolute; right: 0; background: var(--panel); border: 1px solid var(--line2); padding: 12px; border-radius: 8px; z-index: 5; width: 420px; }
+/* v0.4.2: the clone popover (and any details.import used directly) */
+details.import { display: inline-block; position: relative; }
+details.import[open] form { display: block; position: absolute; right: 0; background: var(--panel); border: 1px solid var(--line2); padding: 12px; border-radius: 8px; z-index: 5; width: 420px; }
+details.import[open] form input[type=text] { width: 100%; margin-bottom: 8px; }
+.import details[open] form { display: block; position: absolute; right: 0; background: var(--panel); border: 1px solid var(--line2); padding: 12px; border-radius: 8px; z-index: 5; width: 420px; }
 .w90 { width: 110px !important; }
 
 /* flash + toasts */

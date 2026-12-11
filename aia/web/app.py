@@ -242,7 +242,10 @@ async def secure_headers(request: Request, call_next):
 
 @app.get("/health")
 def health():
+    # v0.4.2: "pride" replaces "herd" (the herd grew up); the old key stays
+    # for any script that already parses /health.
     return {"status": "ok", "app": "tarelgo-aia", "version": config.VERSION,
+            "pride": {"aia": "AIA", "aiki": "AIKI", "neuro": "NEURO"},
             "herd": {"aia": "AIA", "aiki": "AIKI", "neuro": "NEURO"}}
 
 

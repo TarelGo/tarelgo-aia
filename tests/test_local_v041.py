@@ -41,7 +41,10 @@ from aia import config, crypto, db  # noqa: E402
 from aia.engine import actions, runner, tree  # noqa: E402
 
 # ---------------------------------------------------------------- version
-check("config: VERSION is 0.4.1", config.VERSION == "0.4.1", config.VERSION)
+# (v0.4.2 note: this suite stays runnable across later 0.4.x releases;
+# the exact version pin lives in tests/test_local_v042.py now.)
+vers = tuple(int(x) for x in config.VERSION.split("."))
+check("config: VERSION is 0.4.1 or later", vers >= (0, 4, 1), config.VERSION)
 check("config: AIA_SERVICE_TOKEN read", config.SERVICE_TOKEN == "unit-shared-token")
 check("registry: discourse actions are core",
       "discourse_read_topic" in actions.REGISTRY and "discourse_post_reply" in actions.REGISTRY)

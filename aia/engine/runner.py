@@ -131,6 +131,30 @@ def _load_context(run_row, task, agent) -> dict:
     return ctx
 
 
+def _first_fail_detail(trace, depth: int = 0) -> str:
+    """v0.4.2: dig the FIRST failing action's detail out of the tree trace
+    (watchdog abandons, refused publishes, rate limits...). The generic
+    'tree evaluated to FAIL' used to hide exactly the string the admin
+    needed in the journal and the Telegram failure event."""
+    if depth > 8:
+        return ""
+    if isinstance(trace, list):
+        for item in trace:
+            found = _first_fail_detail(item, depth + 1)
+            if found:
+                return found
+        return ""
+    if not isinstance(trace, dict):
+        return ""
+    if trace.get("ok") is False and trace.get("detail"):
+        return str(trace["detail"])[:200]
+    for item in trace.get("items", []) or []:
+        found = _first_fail_detail(item, depth + 1)
+        if found:
+            return found
+    return ""
+
+
 def execute_task(task_id: int, mode: str = "run") -> tuple[int, str]:
     """Run one task. Returns (run_id, message)."""
     task = db.one("SELECT * FROM tasks WHERE id=?", [task_id])
@@ -204,7 +228,7 @@ def execute_task(task_id: int, mode: str = "run") -> tuple[int, str]:
         else:
             status, ok, trace, state = tree.execute(tree_obj, ctx, actions.run_action)
             if status == "done":
-                error = "" if ok else "tree evaluated to FAIL (see trace)"
+                error = "" if ok else _fail_error(trace)
     except tree.TreeError as exc:
         status, ok, trace, error = "done", False, [], f"tree error: {exc}"
     except Exception as exc:  # noqa: BLE001 — runner must survive everything
@@ -257,6 +281,14 @@ def execute_task(task_id: int, mode: str = "run") -> tuple[int, str]:
             db.event("info", "run", f"{agent['name']} completed '{task['name']}'")
 
     return run_id, ("dry-run complete" if mode == "dry" else "ok") if ok else error
+
+
+def _fail_error(trace) -> str:
+    """FAIL error string: generic prefix + the first failing action's own
+    detail (v0.4.2) when there is one."""
+    base = "tree evaluated to FAIL (see trace)"
+    detail = _first_fail_detail(trace)
+    return f"{base} — {detail}" if detail else base
 
 
 def resume_run(run_id: int, approved: bool, verdict_by: str = "",
@@ -358,7 +390,7 @@ def _resume_run_locked(run_id: int, approved: bool, verdict_by: str,
         duration_ms = int((datetime.now() - started).total_seconds() * 1000)
     except ValueError:
         pass
-    error = "" if ok else "tree evaluated to FAIL (see trace)"
+    error = "" if ok else _fail_error(trace)
     db.ex(
         "UPDATE runs SET status=?, finished_at=?, duration_ms=?, tokens=?, provider_trace=?, "
         "acts=?, trace=?, error=?, state='' WHERE id=?",

@@ -131,7 +131,7 @@ def _send(text: str, chat_id=None) -> bool:
 def _status_text() -> str:
     rows = CTX.approvals_pending()
     if not rows:
-        return "No pending approvals — the herd is grazing quietly."
+        return "No pending approvals — the pride is resting quietly."
     lines = [f"Pending approvals: {len(rows)}"]
     for ap in rows[:10]:
         prompt = (ap.get("prompt") or "").replace("\n", " ")[:120]
@@ -231,7 +231,9 @@ def _announce_pending() -> None:
     for ap in current:
         if ap["id"] in _seen:
             continue
-        prompt = (ap.get("prompt") or "").replace("\n", " ")[:300]
+        # v0.4.2: proposals carry the full draft — announce up to 1500
+        # chars so the Architect can actually read what he approves.
+        prompt = (ap.get("prompt") or "").replace("\n", " ")[:1500]
         sent = _send(
             f"PENDING #{ap['id']} | {ap.get('agent_name') or '?'} | run #{ap.get('run_id')}\n"
             f"{prompt}\n"

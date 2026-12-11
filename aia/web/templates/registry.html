@@ -8,12 +8,13 @@
     <details class="help-card">
       <summary class="btn ghost small">What is this?</summary>
       <div class="muted small">
-        <p><b>Registry</b> is the herd list. Three breeds:
-        <b>AIA</b> — the orchestrator, plans the day and never acts on its own;
-        <b>AIKI</b> — the worker, runs scheduled action trees against its <b>bindings</b>
+        <p><b>Pride</b> is the agent family — an intentional pride, not a herd.
+        Three roles:
+        <b>AIA</b> — Prime, the manager: plans the day and never acts on its own;
+        <b>AIKI</b> — Hunter, the worker: runs scheduled action trees against its <b>bindings</b>
         (a binding = which connect it may touch, at which hours, how many times a day);
-        <b>NEURO</b> — the chat/writing AI, talks to providers, has no connects.</p>
-        <p>Creating an agent requires only a <b>Name</b> — breed, status and limits
+        <b>NEURO</b> — Advisor, the thinker: talks to providers, has no connects.</p>
+        <p>Creating an agent requires only a <b>Name</b> — role, status and limits
         have safe defaults. After saving an AIKI, open it and add a <b>binding</b>
         (connect + schedule) and at least one <b>task</b> (action tree) — without
         them it has nothing to do.</p>
@@ -22,7 +23,7 @@
     <form method="get" class="row-form">
       <input type="text" name="q" value="{{ q }}" placeholder="Search name, tag, category, persona">
       <select name="breed">
-        <option value="">All breeds</option>
+        <option value="">All roles</option>
         {% for key, label in breeds.items() %}
         <option value="{{ key }}" {{ 'selected' if breed==key }}>{{ label }}</option>
         {% endfor %}
@@ -54,7 +55,7 @@
     <thead><tr>
       {{ th_chk('bulk-agents') }}
       {{ th('Name', 'name', sort, dir) }}
-      {{ th('Breed', 'breed', sort, dir) }}
+      {{ th('Role', 'breed', sort, dir) }}
       {{ th('Status', 'status', sort, dir) }}
       <th>Family/Category</th>
       {{ th('Runs ok/fail', 'runs', sort, dir) }}
@@ -68,7 +69,8 @@
         {{ td_chk('bulk-agents', r.id) }}
         <td><a href="{{ panel }}/agents/{{ r.id }}"><b>{{ r.name }}</b></a>
             <div class="muted small">{{ r.tags }}</div></td>
-        <td><span class="badge {{ 'blue' if r.breed=='aia' else ('green' if r.breed=='aiki' else 'cyan') }}">{{ breeds[r.breed] }}</span></td>
+        <td><span class="badge {{ 'blue' if r.breed=='aia' else ('green' if r.breed=='aiki' else 'cyan') }}"
+                  title="{{ role_tips[r.breed] }}">{{ breeds[r.breed] }}</span></td>
         <td><span class="badge {{ 'green' if r.status=='active' else ('amber' if r.status=='paused' else ('red' if r.status=='quarantine' else 'grey')) }}" title="quarantine — set automatically after repeated failures; Clear Quarantine releases the agent and resets the failure counter">{{ r.status }}</span>{% if r.status=='quarantine' and r.fail_count %}<div class="muted small mono" title="Consecutive failures; a successful run also resets it">fails: {{ r.fail_count }}</div>{% endif %}</td>
         <td class="small">{{ r.family or r.category or '—' }}</td>
         <td class="mono">{{ stats[r.id].ok }}/{{ stats[r.id].fail }}</td>
@@ -78,7 +80,16 @@
           {% if r.status=='quarantine' %}
           <form method="post" action="{{ panel }}/agents/{{ r.id }}/unquarantine"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn go tiny" title="Release the agent back to active AND reset its consecutive-failure counter — no raw SQLite needed">Clear Quarantine</button></form>
           {% endif %}
-          <form method="post" action="{{ panel }}/agents/{{ r.id }}/clone"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Clone</button></form>
+          <details class="import clone-pop">
+            <summary class="btn ghost tiny" title="Clone this agent — with bindings and tasks. You can set the new name right here.">Clone</summary>
+            <form method="post" action="{{ panel }}/agents/{{ r.id }}/clone">
+              <input type="hidden" name="_csrf" value="{{ csrf }}">
+              <label class="muted small">New agent name</label>
+              <input type="text" name="name" value="{{ r.name }} (clone)" required>
+              <div class="grow"></div>
+              <button class="btn go tiny">Clone</button>
+            </form>
+          </details>
           <a class="btn ghost tiny" href="{{ panel }}/agents/{{ r.id }}/export">YAML</a>
           <form method="post" action="{{ panel }}/agents/{{ r.id }}/delete" onsubmit="return confirm('Move {{ r.name }} to trash? Its bindings and tasks go with it.')"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn danger tiny">Delete</button></form>
         </td>

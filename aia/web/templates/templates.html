@@ -4,9 +4,9 @@
 {% block crumbs %}templates{% endblock %}
 {% block body %}
 <div class="card">
-  <div class="filters"><h2>Task templates</h2><div class="grow"></div>
+  <div class="filters"><h2>Tasks</h2><div class="grow"></div>
     <a class="btn go" href="{{ panel }}/templates/new">+ Template</a></div>
-  <p class="muted small">A template is a named action tree. Copy it into any AIKI, clone it, or export YAML for bulk setup. Click a column header to sort — the newest templates come first by default.</p>
+  <p class="muted small">A task template is a named action tree. Copy it into any AIKI, clone it, or export YAML for bulk setup. Click a column header to sort — the newest templates come first by default.</p>
 
   {{ bulkform(panel + '/templates/delete-bulk', 'bulk-templates', 'Delete selected',
               'Move {n} selected template(s) to trash? Tasks keep their own tree copy and stay intact.') }}

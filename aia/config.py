@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -50,6 +50,11 @@ IP_ALLOWLIST = [x for x in env("AIA_IP_ALLOWLIST", "").split(",") if x]
 
 # --- LLM provider OR-chain ---
 PROVIDER_ORDER = [x for x in env("PROVIDER_ORDER", "gemini,groq,openrouter").split(",") if x]
+# v0.4.2: gemini-flash-latest regularly thinks for over a minute; the old
+# hard 60s cap cut healthy completions mid-read ("The read operation timed
+# out"). Default raised to 120s and configurable; the Settings page can
+# override it at runtime (kv llm_timeout_sec).
+LLM_TIMEOUT_SEC = max(10, int(env("LLM_TIMEOUT_SEC", "120")))
 PROVIDERS = {
     "gemini": {
         "key": env("GEMINI_API_KEY"),
@@ -63,7 +68,11 @@ PROVIDERS = {
     },
     "openrouter": {
         "key": env("OPENROUTER_API_KEY"),
-        "model": env("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
+        # v0.4.2: meta-llama/llama-3.3-70b-instruct:free is no longer served
+        # (404 since Nov 2026). Default moved to a Google free tier model that
+        # OpenRouter actually serves; override via OPENROUTER_MODEL or the
+        # Settings page.
+        "model": env("OPENROUTER_MODEL", "google/gemma-4-31b-it:free"),
         "base": env("OPENROUTER_BASE", "https://openrouter.ai"),
     },
 }
@@ -99,6 +108,19 @@ TREE_OPS = ["THEN", "AND", "OR", "XOR", "IF", "NOT", "NOR", "NAND"]
 # execution limit — a looping/zombie tree cannot burn quota or API credits.
 TREE_MAX_DEPTH = max(1, min(5, int(env("AIA_TREE_MAX_DEPTH", "3"))))
 TREE_MAX_ACTIONS = max(1, int(env("AIA_TREE_MAX_ACTIONS", "30")))
+
+# --- AI safety (v0.4.2) -----------------------------------------------------
+# Watchdog: a single action may never hold the engine longer than this.
+# A hung action fails loudly and the engine moves on (the abandoned worker
+# thread dies when its own HTTP timeout fires — every outbound call in AIA
+# carries one). Keep it >= LLM_TIMEOUT_SEC x providers if you want full
+# OR-chains to always be able to finish.
+ACTION_WATCHDOG_SEC = max(10, int(env("AIA_ACTION_WATCHDOG_SEC", "240")))
+# 429 respect: when Discourse answers Too Many Requests, the action reads
+# Retry-After and pauses at most this long, then retries ONCE. A bigger
+# demand fails the action instead of hammering the server. 0 disables the
+# wait (the action fails immediately with the server's demand in the detail).
+RETRY_AFTER_MAX_SEC = max(0, int(env("AIA_RETRY_AFTER_MAX_SEC", "120")))
 
 # --- Plugins (v0.3.0) ---
 # Master switch: AIA_PLUGINS=0 hard-disables the whole plugin system.
@@ -147,3 +169,12 @@ AUTO_QUARANTINE = env("AIA_AUTO_QUARANTINE", "1") == "1"
 # per-connect secret is stored: AIA -> Gate AI proxy -> Discourse/internal
 # microservices, so AIA never needs the inner Host header or local ports.
 SERVICE_TOKEN = env("AIA_SERVICE_TOKEN")
+
+# --- The Pride (v0.4.2) ------------------------------------------------------
+# The herd grew up: an intentional family, not livestock. Role names are
+# display-only (the DB and API keep the breed column for compatibility).
+BREED_ROLES = {
+    "aia": "Prime (Manager)",
+    "aiki": "Hunter (Worker)",
+    "neuro": "Advisor (Thinker)",
+}

@@ -4,6 +4,81 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] — 2026-12-12
+
+### Fixed
+
+- **Gemini timeouts** — the LLM call timeout is now `LLM_TIMEOUT_SEC`
+  (default **120 s**, was a hard 60 s): `gemini-flash-latest` regularly
+  thinks for over a minute and healthy completions were dying with
+  *"The read operation timed out"*. Editable at runtime on the Settings
+  page (10–600 s), no restart needed.
+- **OpenRouter default model** — `meta-llama/llama-3.3-70b-instruct:free`
+  is no longer served (404 since Nov 2026). The default moved to a Google
+  free-tier model OpenRouter actually serves:
+  `google/gemma-4-31b-it:free`. The model id is editable on the Settings
+  page per provider (kv override wins over `.env`, live immediately).
+
+### Added
+
+- **AI safety: idempotency** — every real publish is recorded in a
+  `pub_dedup` ledger (hash over `agent_id + topic_id + exact text`);
+  posting the same text into the same topic again is skipped with
+  `ok: true` and detail *"Skipped duplicate"* — a looping tree can no
+  longer double-post.
+- **AI safety: `max_per_day`** — optional `discourse_post_reply` param;
+  after N real posts today the action fails loudly with an event-bell
+  warning.
+- **AI safety: 429 respect** — on `429 Too Many Requests` the connector
+  actions read `Retry-After`, log the pause and wait ONCE (capped by
+  `AIA_RETRY_AFTER_MAX_SEC`, default 120 s), then retry; a bigger demand
+  fails the action instead of hammering the server.
+- **AI safety: action watchdog** — every action runs under a hard
+  wall-clock cap (`AIA_ACTION_WATCHDOG_SEC`, default 240 s). A hung action
+  fails loudly and the engine moves on; one stuck Gemini can no longer
+  freeze the whole pride.
+- **"Propose, don't publish" (HITL)** — `discourse_post_reply` accepts
+  `require_approval: true`: the action stores the exact draft, drops a
+  proposal into the approval queue (the telegram transport announces it
+  with the FULL draft) and pauses the run. Only an **Approve** re-runs the
+  action — and the SAVED draft goes to Discourse. Reject/expiry publishes
+  nothing (silence never approves).
+- The runner's FAIL error message now carries the first failing action's
+  own detail (watchdog, rate limit, refusal) instead of the generic
+  "tree evaluated to FAIL".
+
+### Changed
+
+- **The Pride** — the herd grew up into an intentional family. Menu:
+  **Tasks** (was Templates), **Pride** (was Registry), **Patrol** (was
+  Watch), **Chat** (was Chat NEURO); Dashboard sits at the very bottom
+  under Settings. Every visible "herd" is now a "pride", the **BREED**
+  column became **ROLE**, and role badges carry hover hints:
+  AIA → *Prime (Manager)*, AIKI → *Hunter (Worker)*, NEURO →
+  *Advisor (Thinker)*.
+- **Clone with a name** — the Clone button opens a popover with a name
+  field, so the twin is born with its real name (secrets stay per-agent:
+  the Gate AI key is not copied).
+- **LLM settings in the panel** — a new *LLM providers* card on the
+  Settings page: per-provider model + API key (Fernet-encrypted at rest,
+  shown masked, "remove" checkbox) and the shared timeout. Overrides live
+  in the kv store and win over `.env` without a restart.
+- **telegram-approval plugin 1.1.1** — pending proposals are announced
+  with up to 1500 characters of the draft (was 300), pride wording.
+- `/health` reports `"pride"` (the old `"herd"` key stays for
+  compatibility).
+
+### Technical
+
+- Light, non-breaking DB migration: `pub_dedup` table + hash/day indexes
+  (pre-0.4.2 databases are upgraded in place on first start).
+- Regression: unit suite `tests/test_local_v042.py` (Settings overrides,
+  dedup, rate limit, Retry-After policy, watchdog, interpreter rerun) and
+  a wire-level bugrepro against a Gate AI stub — 429 → Retry-After → 200
+  cycle, idempotency skip with zero HTTP calls, propose → approve →
+  posted / propose → reject → nothing, watchdog abandonment. All previous
+  suites (v0.3.3 … v0.4.1) kept green.
+
 ## [0.4.1] — 2026-12-11
 
 ### Added

@@ -1,8 +1,8 @@
 # TarelGo AIA
 
 **AIA — Autonomous Intelligence Agents.** A free, featherweight orchestrator
-for a herd of AI agents: one master **AIA**, a flock of worker **AIKI**
-(managed agents acting over whitelisted HTTP connects), and reasoning
+for a pride of AI agents: one master **AIA** (the Prime), Hunter worker
+**AIKI** agents acting over whitelisted HTTP connects, and Advisor
 **NEURO** agents you create from a chat and categorize by the top-10 world
 AI model families. Extendable through **plugins** — thin kernel, thick
 plugins.
@@ -24,11 +24,11 @@ design tokens as the real admin panel, but every action is disabled.
 |---|---|
 | Demo hub | <https://tarelgo.com/aia/> |
 | Dashboard | <https://tarelgo.com/aia/demo_admin_panel/> |
-| Registry · AIKI | <https://tarelgo.com/aia/demo_aiki/> |
-| Registry · NEURO | <https://tarelgo.com/aia/demo_neuro/> |
+| Pride · AIKI | <https://tarelgo.com/aia/demo_aiki/> |
+| Pride · NEURO | <https://tarelgo.com/aia/demo_neuro/> |
 | Connects | <https://tarelgo.com/aia/demo_connects/> |
-| Templates & Tasks | <https://tarelgo.com/aia/demo_tasks/> |
-| Watch | <https://tarelgo.com/aia/demo_watch/> |
+| Tasks | <https://tarelgo.com/aia/demo_tasks/> |
+| Patrol | <https://tarelgo.com/aia/demo_watch/> |
 | Journal | <https://tarelgo.com/aia/demo_runs/> |
 | Events | <https://tarelgo.com/aia/demo_events/> |
 
@@ -49,18 +49,21 @@ enough (nginx: `location /aia/ { alias /var/www/.../aia/; index index.html; }`).
 
 ## The family
 
-| Breed | Meaning | Role |
+| Role (breed) | Meaning | Pride title |
 |---|---|---|
-| **AIA** | Autonomous Intelligence Agents (master) | Takes orders from the Architect, drafts task lists, reports |
-| **AIKI** | worker agents (from Japanese 合気, "joining energy", with the AI monogram at the core) | Hold connects, run one action tree per grazing window |
-| **NEURO** | chat-based reasoning agents | Write, summarize, translate; categorized by world AI family |
+| **AIA** | Autonomous Intelligence Agents (master) | **Prime (Manager)** — takes orders from the Architect, drafts task lists, reports |
+| **AIKI** | worker agents (from Japanese 合気, "joining energy", with the AI monogram at the core) | **Hunter (Worker)** — holds connects, runs one action tree per grazing window |
+| **NEURO** | chat-based reasoning agents | **Advisor (Thinker)** — writes, summarizes, translates; categorized by world AI family |
 
-One agent can be a single actor in several roles; the Registry sorts,
-searches, tags and clones everyone.
+v0.4.2: the herd grew up into **The Pride** — the menu now reads Tasks /
+Pride / Patrol / Chat, the BREED column is ROLE, and role badges carry
+these hover hints. The database and YAML keep the `breed` column for
+compatibility; only the display changed. The Pride sorts, searches, tags
+and clones everyone — cloning asks for the new name right in the popover.
 
 ## Feature map
 
-- **Registry** — AIA / AIKI / NEURO in one list: search, filters, sorting,
+- **Pride** (was Registry) — AIA / AIKI / NEURO in one list: search, filters, sorting,
   categories, tags, clone (an AIKI clone carries its bindings and tasks),
   YAML export/import for mass setup. Each agent can carry a **Gate AI
   agent key** (Fernet-encrypted at rest, shown masked, rotated like any
@@ -107,7 +110,7 @@ searches, tags and clones everyone.
   URL, body or headers (`Authorization: Bearer {my_key}`). Unknown
   placeholders stay visible instead of silently becoming empty strings.
   Variables survive HITL pauses.
-- **Watch** — a live day-plan of every AIKI binding; missed grazing turns
+- **Patrol** (was Watch) — a live day-plan of every AIKI binding; missed grazing turns
   red; 3 consecutive failures (`AIA_FAIL_STREAK`) auto-quarantine the AIKI.
   v0.3.6: **Clear Quarantine** on the Registry card and the agent page
   releases the agent AND resets the failure counter — no raw SQLite — and
@@ -116,14 +119,14 @@ searches, tags and clones everyone.
 - **Journal** — every run on record: tree trace, executed actions, provider
   OR-chain trace, tokens, duration.
 - **Events** — the bell: missed grazing, failures, quarantine, publishes.
-- **Chat NEURO** — talk through the provider chain, save profiles into the
+- **Chat** — talk through the provider chain, save profiles into the
   registry with a world-AI family tag.
 - **Cleanup** — sweep rows one by one, by flock filters (a saved
   "runaways" filter: 3+ fails in a row or silent for N hours), or whole
   herds. Trash with 7-day restore, hard purge requires typing `DELETE`,
   SQLite backup taken before any mass deletion. `audit_log` never
   auto-deletes.
-- **Kill switch** — one button stops the entire herd.
+- **Kill switch** — one button stops the entire pride.
 - **Plugins (v0.3.0, API 1.1)** — manifest-driven (`plugin.yaml`),
   capability-scoped (network / secrets / fs / config / approvals),
   hook-based (`on_load`, `on_unload`, `on_error` via action wrappers),
@@ -265,7 +268,12 @@ skipped. Each provider also accepts an optional `*_BASE` override
 | `PROVIDER_ORDER` | `gemini,groq,openrouter` |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | — / `gemini-2.5-flash` |
 | `GROQ_API_KEY` / `GROQ_MODEL` | — / `llama-3.3-70b-versatile` |
-| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | — / `meta-llama/llama-3.3-70b-instruct:free` |
+| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | — / `google/gemma-4-31b-it:free` |
+| `LLM_TIMEOUT_SEC` | `120` | One LLM call timeout, seconds (v0.4.2: was a hard 60 s that cut long Gemini completions) |
+
+v0.4.2: every provider's model and key can be overridden at runtime from
+the **Settings → LLM providers** card — overrides live in the encrypted
+kv store and win over `.env` immediately, no restart.
 
 ### Action trees & retention
 
@@ -288,13 +296,15 @@ skipped. Each provider also accepts an optional `*_BASE` override
 | `AIA_TG_API_BASE` | `https://api.telegram.org` | Bot API base used by the Telegram setup wizard |
 | `AIA_TG_SETUP_TTL_MIN` | `15` | How long the wizard pairing nonce stays valid |
 
-### Herd protection & networks
+### Pride protection & AI safety
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `AIA_FAIL_STREAK` | `3` | Consecutive failed runs before an AIKI is auto-quarantined |
 | `AIA_AUTO_QUARANTINE` | `1` | `0` disables auto-quarantine server-wide (the Settings toggle does the same at runtime) |
 | `AIA_ALLOW_INTERNAL_NETWORKS` | `1` | `0` forces strict `public` semantics on every connect, even `internal` ones |
+| `AIA_ACTION_WATCHDOG_SEC` | `240` | Hard wall-clock cap for ONE action (v0.4.2): a hung action fails loudly, the engine moves on |
+| `AIA_RETRY_AFTER_MAX_SEC` | `120` | Longest pause the connector actions make on `429` before retrying once; a bigger `Retry-After` demand fails the action |
 
 ### TarelGo Ecosystem Connector
 
@@ -443,6 +453,32 @@ from the agent card, the username is derived from the agent name
 (`aia_scribe_15`). `{text}` and `{llm_output}` both render the LLM draft,
 and a posted reply counts as a publish for the `posted_today` guard.
 
+v0.4.2 AI safety on `discourse_post_reply`:
+
+- **idempotency** — the same agent posting the same text into the same
+  topic is skipped with `ok: true` and detail *"Skipped duplicate"*
+  (hash ledger `pub_dedup`; skips make no HTTP call at all);
+- **`max_per_day`** — after N real posts today the action fails loudly;
+- **`require_approval: true`** — *"propose, don't publish"*: the exact
+  draft is saved, a proposal lands in the approval queue (the
+  telegram-approval transport announces it with the full draft) and the
+  run pauses; only an Approve publishes the SAVED draft, reject/expiry
+  publishes nothing;
+- **429 respect** — on `Too Many Requests` the action reads
+  `Retry-After`, pauses once (capped) and retries; it never hammers.
+
+Propose-then-approve variant of the loop above:
+
+```json
+{"op": "THEN", "items": [
+  {"act": "discourse_read_topic", "params": {"topic_id": "{last_topic_id}"}},
+  {"act": "generate_text", "params": {"prompt": "Read this topic: {response.title}. Text: {read_text}. Write a short philosophical reply."}},
+  {"act": "discourse_post_reply", "params": {"topic_id": "{last_topic_id}",
+                                             "require_approval": "true",
+                                             "max_per_day": 1}}
+]}
+```
+
 ## Data & maintenance
 
 - SQLite at `data/aia.db` (WAL). Nightly backup to `data/backups/` (7 kept),
@@ -462,7 +498,9 @@ and a posted reply counts as a publish for the `posted_today` guard.
 | Connect | an external endpoint a AIKI holds (host/port/path/key) |
 | Binding | the connect<->AIKI pair carrying the grazing schedule |
 | Grazing | one scheduled run inside a window (with jitter) |
-| Watch | the page where you see who walked, who missed, who failed |
+| Patrol | the page where you see who walked, who missed, who failed (was Watch) |
+| Pride | the agent family page (was Registry) |
+| Prime / Hunter / Advisor | pride titles of the AIA / AIKI / NEURO roles |
 | Plugin | a manifest-driven extension adding action types and hooks |
 | Approval | a human verdict on a paused (HITL) run: approve / reject |
 | waiting | run status: paused on `wait_approval`, resumes on a verdict |
