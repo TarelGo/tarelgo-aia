@@ -26,14 +26,17 @@
     <nav>
       {# v0.3.4: ordered by daily usage — connects first, admin last.
          v0.4.0: every item carries its first letters (nav-ico) for the
-         collapsed narrow sidebar; Dashboard moved to the very bottom. #}
+         collapsed narrow sidebar; Dashboard sits at the very bottom, under
+         Settings.
+         v0.4.2: The Pride — Tasks (was Templates), Pride (was Registry),
+         Patrol (was Watch), Chat (was Chat NEURO). #}
       <a href="{{ panel }}/connects" class="{{ 'on' if nav=='connects' }}"><span class="nav-ico" aria-hidden="true">Co</span><span class="nav-txt">Connects</span></a>
-      <a href="{{ panel }}/templates" class="{{ 'on' if nav=='templates' }}"><span class="nav-ico" aria-hidden="true">Te</span><span class="nav-txt">Templates</span></a>
-      <a href="{{ panel }}/registry" class="{{ 'on' if nav=='registry' }}"><span class="nav-ico" aria-hidden="true">Re</span><span class="nav-txt">Registry</span></a>
-      <a href="{{ panel }}/watch" class="{{ 'on' if nav=='watch' }}"><span class="nav-ico" aria-hidden="true">Wa</span><span class="nav-txt">Watch</span></a>
+      <a href="{{ panel }}/templates" class="{{ 'on' if nav=='templates' }}"><span class="nav-ico" aria-hidden="true">Ta</span><span class="nav-txt">Tasks</span></a>
+      <a href="{{ panel }}/registry" class="{{ 'on' if nav=='registry' }}"><span class="nav-ico" aria-hidden="true">Pr</span><span class="nav-txt">Pride</span></a>
+      <a href="{{ panel }}/watch" class="{{ 'on' if nav=='watch' }}"><span class="nav-ico" aria-hidden="true">Pa</span><span class="nav-txt">Patrol</span></a>
       <a href="{{ panel }}/journal" class="{{ 'on' if nav=='journal' }}"><span class="nav-ico" aria-hidden="true">Jo</span><span class="nav-txt">Journal</span></a>
       <a href="{{ panel }}/events" class="{{ 'on' if nav=='events' }}"><span class="nav-ico" aria-hidden="true">Ev</span><span class="nav-txt">Events</span>{% if bell %} <span class="bell mono">{{ bell }}</span>{% endif %}</a>
-      <a href="{{ panel }}/chat" class="{{ 'on' if nav=='chat' }}"><span class="nav-ico" aria-hidden="true">CN</span><span class="nav-txt">Chat NEURO</span></a>
+      <a href="{{ panel }}/chat" class="{{ 'on' if nav=='chat' }}"><span class="nav-ico" aria-hidden="true">Ch</span><span class="nav-txt">Chat</span></a>
       <a href="{{ panel }}/plugins" class="{{ 'on' if nav=='plugins' }}"><span class="nav-ico" aria-hidden="true">Pl</span><span class="nav-txt">Plugins</span></a>
       <a href="{{ panel }}/cleanup" class="{{ 'on' if nav=='cleanup' }}"><span class="nav-ico" aria-hidden="true">Cl</span><span class="nav-txt">Cleanup</span></a>
       <a href="{{ panel }}/settings" class="{{ 'on' if nav=='settings' }}"><span class="nav-ico" aria-hidden="true">Se</span><span class="nav-txt">Settings</span></a>
@@ -49,9 +52,9 @@
       <div class="crumbs mono">{% block crumbs %}{% endblock %}</div>
       {% if kill %}<span class="badge red">STOPPED — kill switch ON</span>{% endif %}
       <form method="post" action="{{ panel }}/killswitch" class="killform"
-            onsubmit="return confirm('{{ 'Release kill switch and allow the herd to run?' if kill else 'STOP THE ENTIRE HERD right now?' }}')">
+            onsubmit="return confirm('{{ 'Release kill switch and let the pride run?' if kill else 'STOP THE ENTIRE PRIDE right now?' }}')">
         <input type="hidden" name="_csrf" value="{{ csrf }}">
-        <button class="btn {{ 'go' if kill else 'danger' }}">{{ 'RESUME HERD' if kill else 'STOP ALL' }}</button>
+        <button class="btn {{ 'go' if kill else 'danger' }}">{{ 'RESUME PRIDE' if kill else 'STOP ALL' }}</button>
       </form>
     </div>
     {% if flash %}<div class="flash ok">{{ flash }}</div>{% endif %}

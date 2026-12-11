@@ -27,9 +27,25 @@ v0.3.4: execution fuse — a run may execute at most TREE_MAX_ACTIONS actions
 instead of burning quota/credits. Params of every action are template-
 rendered ({dotted.path}) right before execution, so core AND plugin actions
 share one interpolation engine.
+
+v0.4.2: two AI-safety upgrades in the interpreter itself.
+  - Watchdog: every action runs under a hard wall-clock cap
+    (AIA_ACTION_WATCHDOG_SEC, default 240). A hung action (slow provider,
+    dead socket) is abandoned, fails loudly and the engine moves on — one
+    stuck action can no longer freeze the whole pride. The abandoned worker
+    thread terminates when its own HTTP timeout fires; every outbound call
+    in AIA carries one.
+  - "Propose, don't publish": an action may raise ApprovalNeeded(rerun=True).
+    The run pauses exactly as with wait_approval; if the human verdict is
+    APPROVE, the interpreter re-runs the SAME action node instead of just
+    integrating the verdict — the action sees ctx['_approved_proposal'] and
+    completes its postponed work (e.g. discourse_post_reply finally posts
+    the saved draft). Reject/expiry integrates as False, nothing runs.
 """
 import json
 import random
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
 
 from .. import config
 
@@ -136,6 +152,29 @@ def _integrate(frames: list, ok: bool, tr):
     return None
 
 
+def _run_guarded(run_action, name: str, params, ctx: dict):
+    """v0.4.2 watchdog: run one action under a hard wall-clock cap
+    (config.ACTION_WATCHDOG_SEC, default 240s, AIA_ACTION_WATCHDOG_SEC).
+    On timeout the action fails with a loud detail and the engine continues;
+    the abandoned worker thread dies when its own HTTP timeout fires. The
+    cap is read per call so tests (and future runtime tuning) can adjust it.
+    wait_approval never hangs, so it skips the thread hop entirely."""
+    if name == "wait_approval":
+        return run_action(name, params, ctx)
+    limit = max(1, int(config.ACTION_WATCHDOG_SEC))
+    ex = ThreadPoolExecutor(max_workers=1, thread_name_prefix="aia-act")
+    try:
+        fut = ex.submit(run_action, name, params, ctx)
+        try:
+            return fut.result(timeout=limit)
+        except FuturesTimeout:
+            return False, (f"watchdog: action '{name}' exceeded {limit}s and "
+                           f"was abandoned (tune AIA_ACTION_WATCHDOG_SEC)")
+    finally:
+        # never join the worker: a timed-out action must not block the engine
+        ex.shutdown(wait=False, cancel_futures=False)
+
+
 def execute(node, ctx: dict, run_action, state: dict | None = None):
     """Execute a tree for real — resumable across HITL pause points.
 
@@ -172,6 +211,13 @@ def execute(node, ctx: dict, run_action, state: dict | None = None):
             if verdict is None:
                 return "paused", False, {"op": "WAIT", "approval_id": top.get("approval_id")}, \
                     {"frames": frames, "approval_id": top.get("approval_id")}
+            if verdict and top.pop("rerun", False):
+                # v0.4.2 "propose, don't publish": the human approved —
+                # re-run the same action node; it sees the one-shot
+                # ctx['_approved_proposal'] flag and completes its work.
+                top["paused"] = False
+                ctx["_approved_proposal"] = {"approval_id": top.get("approval_id")}
+                continue
             detail = top.get("verdict_detail", "")
             res = _integrate(frames, bool(verdict),
                              {"act": "wait_approval", "ok": bool(verdict), "detail": detail})
@@ -195,13 +241,19 @@ def execute(node, ctx: dict, run_action, state: dict | None = None):
                     f"execution limit: more than {MAX_ACTIONS} actions in one run "
                     f"(tune AIA_TREE_MAX_ACTIONS)")
             try:
-                ok, detail = run_action(n["act"], render_params(n.get("params", {}), ctx), ctx)
+                ok, detail = _run_guarded(run_action, n["act"],
+                                          render_params(n.get("params", {}), ctx), ctx)
             except ApprovalNeeded as exc:
                 top["paused"] = True
                 top["approval_id"] = exc.approval_id
+                if exc.rerun:
+                    top["rerun"] = True
                 acts.append({"act": n["act"], "ok": None, "wait": exc.approval_id})
                 return "paused", False, {"act": n["act"], "ok": None, "wait": exc.approval_id}, \
                     {"frames": frames, "approval_id": exc.approval_id}
+            # the rerun flag is one-shot: consumed by the action itself, and
+            # cleared here so a LATER action never inherits the approval
+            ctx.pop("_approved_proposal", None)
             acts.append({"act": n["act"], "ok": ok})
             res = _integrate(frames, ok,
                              {"act": n["act"], "ok": ok, "detail": str(detail)[:300]})

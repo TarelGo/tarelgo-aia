@@ -72,6 +72,7 @@ def registry(request: Request):
     return render(request, "registry.html", {
         "rows": rows, "stats": stats, "breed": breed, "status_f": status,
         "sort": sort, "dir": d, "q": q,
+        "role_tips": config.BREED_ROLES,   # v0.4.2: hover hints on role badges
     })
 
 
@@ -98,7 +99,7 @@ async def agent_save(request: Request):
     name = (form.get("name") or "").strip()
     breed = form.get("breed", "aiki")
     if not name or breed not in config.BREEDS:
-        return RedirectResponse(PANEL + "/registry?err=Name+and+breed+are+required", status_code=302)
+        return RedirectResponse(PANEL + "/registry?err=Name+and+role+are+required", status_code=302)
     fields = {
         "name": name,
         "breed": breed,
@@ -169,15 +170,20 @@ def agent_detail(request: Request, agent_id: int):
         "templates": templates, "template_trees": template_trees, "runs": runs,
         "threads": threads, "ops": config.TREE_OPS,
         "config_fail_streak": config.RUNAWAY_FAIL_STREAK,
+        "role_tips": config.BREED_ROLES,   # v0.4.2: hover hint on the role badge
     })
 
 
 @router.post("/agents/{agent_id}/clone")
 async def agent_clone(request: Request, agent_id: int):
+    """v0.4.2: the Clone button opens a popover with a name field, so the
+    twin is born with its real name right away (it used to be 'X (clone)'
+    until someone renamed it by hand)."""
     a = db.one("SELECT * FROM agents WHERE id=?", [agent_id])
     if not a:
         return RedirectResponse(PANEL + "/registry?err=Agent+not+found", status_code=302)
-    new_name = f"{a['name']} (clone)"
+    form = await form_of(request)
+    new_name = (form.get("name") or "").strip() or f"{a['name']} (clone)"
     cols = ["name", "breed", "status", "persona", "provider", "model", "family",
             "category", "tags", "daily_limit", "notes"]
     values = [new_name] + [a[c] for c in cols[1:]]
@@ -195,7 +201,7 @@ async def agent_clone(request: Request, agent_id: int):
                t["priority"], t["status"]])
     audit(request, "agent.clone", f"#{agent_id} -> #{new_id}")
     db.event("info", "registry", f"{a['name']} cloned -> {new_name}")
-    return RedirectResponse(PANEL + f"/agents/{new_id}?msg=Clone+ready+—+change+name+and+keys", status_code=302)
+    return RedirectResponse(PANEL + f"/agents/{new_id}?msg=Clone+'{new_name}'+created", status_code=302)
 
 
 @router.post("/agents/{agent_id}/status")

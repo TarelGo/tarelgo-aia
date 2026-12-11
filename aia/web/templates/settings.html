@@ -18,8 +18,8 @@
 </div>
 
 <div class="card">
-  <h2>Herd protection</h2>
-  <p class="muted small" title="After N consecutive failed runs an AIKI is set to quarantine automatically. Clear Quarantine in Registry releases it and resets the counter.">Auto-quarantine freezes an AIKI after {{ fail_streak }} consecutive failed runs (counter reset: any successful run or the Clear Quarantine button in Registry). Disable it while testing broken trees — the failure counter still counts, the herd just does not freeze itself.</p>
+  <h2>Pride protection</h2>
+  <p class="muted small" title="After N consecutive failed runs an AIKI is set to quarantine automatically. Clear Quarantine in Pride releases it and resets the counter.">Auto-quarantine freezes an AIKI after {{ fail_streak }} consecutive failed runs (counter reset: any successful run or the Clear Quarantine button in Pride). Disable it while testing broken trees — the failure counter still counts, the pride just does not freeze itself.</p>
   <form method="post" action="{{ panel }}/settings/quarantine" class="row-form">
     <input type="hidden" name="_csrf" value="{{ csrf }}">
     <label class="row-form" style="gap:6px">
@@ -29,6 +29,37 @@
     <button class="btn ghost">Save</button>
     <span class="badge {{ 'green' if auto_quarantine else 'grey' }}">{{ 'on' if auto_quarantine else 'off' }}</span>
     {% if not auto_quarantine %}<span class="muted small">set AIA_AUTO_QUARANTINE=1 in .env to re-enable server-wide</span>{% endif %}
+  </form>
+</div>
+
+<div class="card">
+  <h2>LLM providers <span class="muted small">— minds of the pride</span></h2>
+  <p class="muted small" title="Values saved here live in the encrypted kv store and win over .env immediately — no restart needed. Leave a key field empty to keep the stored one; tick 'remove' to delete it. Keys are never shown in the clear, only masked.">Models, keys and the call timeout for the whole OR-chain, editable right here (v0.4.2). Saved overrides win over .env without a restart; the timeout caps one LLM call (gemini-flash-latest regularly thinks for over a minute — keep it at 120s or higher).</p>
+  <form method="post" action="{{ panel }}/settings/llm">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <table>
+      <thead><tr><th>Provider</th><th>Model</th><th>API key</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for p in llm_providers %}
+      <tr>
+        <td><b>{{ p.name }}</b></td>
+        <td><input name="{{ p.name }}_model" value="{{ p.model }}" class="mono" style="min-width:260px" title="Model id sent to the provider, e.g. gemini-2.5-flash / llama-3.3-70b-versatile / google/gemma-4-31b-it:free"></td>
+        <td>
+          <input name="{{ p.name }}_key" type="password" class="mono" placeholder="{{ p.key_mask or ('stored in .env' if p.has_env_key else 'not set') }}" autocomplete="off" style="min-width:220px" title="Paste to store a key (Fernet-encrypted at rest); empty = keep the current one. The masked value is never displayed in the clear.">
+          {% if p.key_mask %}<label class="muted small" style="display:block"><input type="checkbox" name="{{ p.name }}_key_clear" value="1"> remove stored key</label>{% endif %}
+        </td>
+        <td><span class="badge {{ 'green' if p.key_ok else 'grey' }}" title="{{ p.status_hint }}">{{ 'ready' if p.key_ok else 'no key' }}</span></td>
+      </tr>
+      {% endfor %}
+      <tr>
+        <td><b>timeout, s</b></td>
+        <td><input name="llm_timeout" type="number" min="10" max="600" value="{{ llm_timeout }}" class="mono" title="One LLM call, seconds (10..600). Default 120. Applied to every provider in the chain."></td>
+        <td colspan="2" class="muted small">default {{ llm_timeout_env }}s (LLM_TIMEOUT_SEC)</td>
+      </tr>
+      </tbody>
+    </table>
+    <button class="btn go">Save LLM settings</button>
+    <span class="muted small">chain order (PROVIDER_ORDER): <span class="mono">{{ provider_order_env }}</span></span>
   </form>
 </div>
 

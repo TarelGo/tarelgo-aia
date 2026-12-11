@@ -4,7 +4,7 @@
 {% block body %}
 <div class="card">
   <h2>{{ 'Edit agent' if a else 'New agent' }}</h2>
-  <p class="muted small">Hover a field for hints. Only <b>Name</b> is required — breed, status and limits have safe defaults. After saving, open the agent to add bindings (connects + schedule) and tasks (action trees).</p>
+  <p class="muted small">Hover a field for hints. Only <b>Name</b> is required — role, status and limits have safe defaults. After saving, open the agent to add bindings (connects + schedule) and tasks (action trees).</p>
   <form method="post" action="{{ panel }}/agents/save">
     <input type="hidden" name="_csrf" value="{{ csrf }}">
     {% if a %}<input type="hidden" name="id" value="{{ a.id }}">{% endif %}
@@ -12,7 +12,7 @@
       <div>
         <label title="Required. Unique display name of the agent anywhere in the panel.">Name</label>
         <input name="name" required value="{{ a.name if a else '' }}">
-        <label title="Fixed after creation. AIA plans, AIKI acts on connects, NEURO writes and chats.">Breed</label>
+        <label title="Fixed after creation. AIA is the Prime (manager), AIKI the Hunter (worker), NEURO the Advisor (thinker).">Role</label>
         <select name="breed" {{ 'disabled' if a }}>
           {% for key, label in breeds.items() %}
           <option value="{{ key }}" {{ 'selected' if a and a.breed==key }}>{{ label }}</option>

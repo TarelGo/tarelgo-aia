@@ -46,11 +46,31 @@ identity headers are built automatically — no keys hardcoded in trees).
 The agent key lives on the agent card (Registry), the username is
 derived from the agent name, and {llm_output} is now a first-class
 placeholder alongside {text}.
+
+v0.4.2: AI safety so a looping tree can never turn the pride into a
+bot-spam farm.
+  - Idempotency: every real publish is recorded in pub_dedup (hash over
+    agent_id + topic_id + exact text); the same reply into the same topic
+    is skipped with ok=true and detail "Skipped duplicate".
+  - max_per_day: an optional cap per agent per day on discourse_post_reply;
+    exceeding it fails the action loudly (event-bell warning).
+  - 429 respect: on Too Many Requests the action reads Retry-After, logs
+    the pause, waits ONCE (capped by AIA_RETRY_AFTER_MAX_SEC) and retries;
+    a bigger demand fails the action instead of hammering the server.
+  - Watchdog (tree.py): a hung action is abandoned after
+    AIA_ACTION_WATCHDOG_SEC and the run fails loudly — the engine is never
+    blocked for good.
+  - "Propose, don't publish": discourse_post_reply with require_approval
+    stores the exact draft, drops it into the HITL approval queue (the
+    telegram transport announces it) and pauses the run; only an Approve
+    re-runs the action and sends the SAVED draft to Discourse.
 """
+import hashlib
 import ipaddress
 import json
 import re
-from datetime import datetime, timedelta
+import time
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 import httpx
@@ -70,11 +90,16 @@ class ActionError(Exception):
 
 
 class ApprovalNeeded(Exception):
-    """Raised by wait_approval: the run must pause until a human verdict.
-    The interpreter serializes its stack and the run status becomes 'waiting'."""
+    """Raised by wait_approval (and by propose-mode discourse_post_reply):
+    the run must pause until a human verdict. The interpreter serializes its
+    stack and the run status becomes 'waiting'. rerun=True asks the
+    interpreter to RE-RUN the same action after an approving verdict (the
+    action sees ctx['_approved_proposal'] and completes its work) — that is
+    how a proposed draft gets published only after a human Approve."""
 
-    def __init__(self, approval_id: int):
+    def __init__(self, approval_id: int, rerun: bool = False):
         self.approval_id = approval_id
+        self.rerun = rerun
         super().__init__(f"approval #{approval_id} required")
 
 
@@ -86,8 +111,8 @@ REGISTRY = {
     "post": ("Publish text via POST to a whitelisted connect", False),
     "comment": ("Publish a comment via POST to a whitelisted connect", False),
     "like": ("Send a like via POST to a whitelisted connect", False),
-    "discourse_read_topic": ("Ecosystem Connector: read one Discourse topic via Gate AI, put the clean post text into {read_text}", False),
-    "discourse_post_reply": ("Ecosystem Connector: publish the LLM draft as a reply into a Discourse topic via Gate AI (headers + JSON body built automatically)", False),
+    "discourse_read_topic": ("Ecosystem Connector: read one Discourse topic via Gate AI, put the clean post text into {read_text} (respects 429 Retry-After)", False),
+    "discourse_post_reply": ("Ecosystem Connector: publish the LLM draft as a reply into a Discourse topic via Gate AI (headers + JSON body built automatically; idempotency + optional max_per_day + require_approval propose-mode)", False),
     "generate_text": ("Draft text through the LLM provider OR-chain", False),
     "store": ("Save a value (last response field or literal) into a named variable", False),
     "notify_admin": ("Drop a message into the admin event bell", False),
@@ -534,6 +559,81 @@ def act_like(params: dict, ctx: dict):
 
 
 # ----------------------------------- Discourse via Gate AI (v0.4.1)
+# ----------------------------------- AI safety: dedup + rate limit (v0.4.2)
+def _reply_hash(agent_id, topic_id: int, text: str) -> str:
+    """sha256 over agent_id + topic_id + exact text — the idempotency key
+    that stops a looping tree from ever posting the same reply twice."""
+    return hashlib.sha256(f"{agent_id}:{topic_id}:{text}".encode("utf-8")).hexdigest()
+
+
+def _dedup_hit(agent_id, topic_id: int, text: str) -> bool:
+    row = db.one("SELECT id FROM pub_dedup WHERE hash=? LIMIT 1",
+                 [_reply_hash(agent_id, topic_id, text)])
+    return bool(row)
+
+
+def _dedup_record(agent_id, topic_id: int, text: str, connect_label: str) -> None:
+    db.ex("INSERT INTO pub_dedup(agent_id,connect,topic_id,hash) VALUES(?,?,?,?)",
+          [agent_id, (connect_label or "")[:80], topic_id,
+           _reply_hash(agent_id, topic_id, text)])
+
+
+def _posted_today(agent_id) -> int:
+    row = db.one("SELECT COUNT(*) c FROM pub_dedup WHERE agent_id=? AND "
+                 "date(posted_at)=date('now','localtime')", [agent_id])
+    return row["c"] if row else 0
+
+
+def _retry_after_seconds(r, default: int = 30) -> int:
+    """Parse the Retry-After header (delta-seconds or HTTP-date). Never
+    negative; unparseable -> the polite 30s default."""
+    raw = ""
+    try:
+        raw = (r.headers.get("Retry-After") or "").strip()
+    except Exception:  # noqa: BLE001 — a broken header must not crash the action
+        raw = ""
+    if raw.isdigit():
+        return int(raw)
+    try:
+        from email.utils import parsedate_to_datetime
+        dt = parsedate_to_datetime(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return max(0, int((dt - datetime.now(timezone.utc)).total_seconds()))
+    except Exception:  # noqa: BLE001
+        return default
+
+
+def _gate_request(ep, method: str, url: str, extra_headers: dict | None,
+                  body: str | None, ctx: dict | None) -> tuple[object, bool, str]:
+    """One HTTP call to a Gate AI connect with 429 respect (v0.4.2). On
+    Too Many Requests the action reads Retry-After, logs the pause, waits
+    ONCE (capped by AIA_RETRY_AFTER_MAX_SEC) and retries; a bigger demand
+    fails the action immediately — the server asked for more patience than
+    the config grants, and hammering is not an option. Returns (response,
+    ok, detail); the response is captured into {response.*} either way."""
+    cap = config.RETRY_AFTER_MAX_SEC
+    attempt = 0
+    while True:
+        attempt += 1
+        with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as c:
+            r = c.request(method, url, headers=_headers(ep, extra_headers),
+                          content=body if body else None)
+        _remember_response(r, ctx)
+        ok = 200 <= r.status_code < 300
+        if r.status_code != 429 or attempt >= 2:
+            return r, ok, f"HTTP {r.status_code}: {r.text[:300]}"
+        wait = _retry_after_seconds(r)
+        if cap <= 0 or wait > cap:
+            return r, False, (f"HTTP 429: server asks to retry after {wait}s "
+                              f"(cap {cap}s) — action failed without hammering; "
+                              f"rerun the task later")
+        db.event("warn", "publish",
+                 f"Discourse rate limit (429) on '{ep['label']}' — pausing {wait}s "
+                 f"per Retry-After, then retrying once")
+        time.sleep(wait)
+
+
 def _gate_ep(params: dict, ctx: dict):
     """Resolve the connect for the Discourse connector actions: an explicit
     params.connect label wins, otherwise the run's bound endpoint. They only
@@ -580,7 +680,7 @@ def act_discourse_read_topic(params: dict, ctx: dict):
     extract the clean text of the topic's first post. The full JSON stays in
     {response.*}; the stripped text lands in {read_text} — so the next
     generate_text can simply reference it (or rely on the automatic
-    \"Freshly read material\" attachment)."""
+    \"Freshly read material\" attachment). v0.4.2: honors 429 Retry-After."""
     ep = _gate_ep(params, ctx)
     tid = str(params.get("topic_id") or "").strip()
     if not tid.isdigit():
@@ -592,12 +692,10 @@ def act_discourse_read_topic(params: dict, ctx: dict):
     url = _resolve_url(ep, f"/discourse/topics/{int(tid)}")
     _allowed(ep, url)
     url = _with_auth_query(ep, url)
-    with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as c:
-        r = c.get(url, headers=_headers(ep, extra))
-    _remember_response(r, ctx)
-    if not (200 <= r.status_code < 300):
+    r, ok, detail = _gate_request(ep, "GET", url, extra, None, ctx)
+    if not ok:
         hint = "" if key else _no_key_note()
-        return False, f"HTTP {r.status_code}: {r.text[:200]}{hint}"
+        return False, f"{detail}{hint}"
     data = (ctx.get("vars") or {}).get("response") or {}
     try:
         title = str(data.get("title") or "")
@@ -617,12 +715,41 @@ def act_discourse_post_reply(params: dict, ctx: dict):
     text defaults to the generate_text draft ({text}/{llm_output}); the
     agent's identity headers (X-Agent-Key / X-Agent-Username) are attached
     without any tree plumbing. Discourse's answer stays in {response.*} —
-    {response.post_number} tells where the reply landed."""
+    {response.post_number} tells where the reply landed.
+
+    v0.4.2 AI safety ("propose, don't publish"):
+      require_approval: true — the action does NOT publish. It saves the
+        exact draft, drops the proposal into the HITL approval queue (the
+        telegram-approval transport announces it in the chat) and pauses
+        the run. Only an Approve re-runs this action, and the SAVED draft
+        goes to Discourse; reject/expiry fails without posting.
+      max_per_day: N — after N real posts today (idempotency ledger) the
+        action fails loudly with an event-bell warning.
+      Idempotency is unconditional: the same agent posting the same text
+      into the same topic is skipped with ok=true, detail "Skipped
+      duplicate". Every real post lands in pub_dedup once."""
     ep = _gate_ep(params, ctx)
-    tid = str(params.get("topic_id") or "").strip()
-    if not tid.isdigit():
+    tid_raw = str(params.get("topic_id") or "").strip()
+    if not tid_raw.isdigit():
         raise ActionError("discourse_post_reply: topic_id must be a number")
-    text = str(params.get("text") or ctx.get("llm_output") or "").strip()
+    approved = ctx.pop("_approved_proposal", None)   # one-shot interpreter flag
+
+    if approved:
+        # Second pass after a human Approve: take the SAVED draft (the run
+        # context was serialized at the pause) — never a re-render.
+        try:
+            saved = json.loads((ctx.get("vars") or {}).get("_proposal_reply") or "{}")
+        except ValueError:
+            saved = {}
+        tid = int(saved["topic_id"]) if str(saved.get("topic_id", "")).strip().isdigit() \
+            else int(tid_raw)
+        text = str(saved.get("text") or params.get("text")
+                   or ctx.get("llm_output") or "").strip()
+        note = f"proposal #{approved.get('approval_id')} approved — "
+    else:
+        tid = int(tid_raw)
+        text = str(params.get("text") or ctx.get("llm_output") or "").strip()
+        note = ""
     if not text:
         raise ActionError("discourse_post_reply: nothing to post — pass 'text' "
                           "or run generate_text first")
@@ -631,12 +758,49 @@ def act_discourse_post_reply(params: dict, ctx: dict):
         raise ActionError("discourse_post_reply: no agent key — set 'Gate AI "
                           "agent key' on the agent card in Registry or pass "
                           "params.agent_key")
+    require_approval = str(params.get("require_approval", "")).strip().lower() \
+        in ("1", "true", "yes", "on")
+    try:
+        max_per_day = int(params.get("max_per_day") or 0)
+    except (TypeError, ValueError):
+        max_per_day = 0
+    agent_id = ctx.get("agent_id")
+
+    # --- safety gates (every pass, before any proposal or publish)
+    if max_per_day > 0 and agent_id:
+        n = _posted_today(agent_id)
+        if n >= max_per_day:
+            db.event("warn", "publish",
+                     f"{ctx.get('agent_name', 'AIKI')} hit max_per_day={max_per_day} "
+                     f"— reply to topic #{tid} refused")
+            return False, (f"rate limit: {n} replies already posted today "
+                           f"(max_per_day={max_per_day})")
+    if agent_id and _dedup_hit(agent_id, tid, text):
+        return True, (f"{note}Skipped duplicate — the same text was already "
+                      f"posted to topic #{tid} by this agent (idempotency guard)")
+
+    # --- HITL proposal pass: propose, don't publish
+    if require_approval and not approved:
+        ctx.setdefault("vars", {})["_proposal_reply"] = json.dumps(
+            {"topic_id": tid, "text": text, "connect": ep["label"],
+             "username": username}, ensure_ascii=False)
+        prompt = (f"PROPOSED Discourse reply -> topic #{tid} via '{ep['label']}'\n"
+                  f"{text[:2400]}")
+        raise ApprovalNeeded(_create_approval(ctx, prompt, via="telegram"),
+                             rerun=True)
+
+    # --- real publish
     extra = {"Content-Type": "application/json",
              "X-Agent-Username": username, "X-Agent-Key": key}
-    body = json.dumps({"topic_id": int(tid), "raw": text})
+    body = json.dumps({"topic_id": tid, "raw": text})
     url = _resolve_url(ep, "/discourse/posts")
-    ok, detail = _http("POST", url, ep, body, ctx=ctx, extra_headers=extra)
+    _allowed(ep, url)
+    url = _with_auth_query(ep, url)
+    r, ok, detail = _gate_request(ep, "POST", url, extra, body, ctx)
     if ok:
+        if agent_id:
+            _dedup_record(agent_id, tid, text, ep["label"])
+        (ctx.get("vars") or {}).pop("_proposal_reply", None)
         db.event("info", "publish",
                  f"{ctx.get('agent_name', 'AIKI')} replied to Discourse topic "
                  f"#{tid} via '{ep['label']}'")
@@ -644,7 +808,7 @@ def act_discourse_post_reply(params: dict, ctx: dict):
         pid = data.get("id") if isinstance(data, dict) else None
         pnum = data.get("post_number") if isinstance(data, dict) else None
         if pid is not None:
-            detail = (f"HTTP 200, posted reply #{pid} "
+            detail = (f"{note}HTTP 200, posted reply #{pid} "
                       f"(post_number {pnum}) into topic #{tid}")
     return ok, detail
 
@@ -689,6 +853,21 @@ def act_store(params: dict, ctx: dict):
     return True, f"stored {name} = {_to_str(value)[:120]}"
 
 
+def _create_approval(ctx: dict, prompt: str, via: str = "",
+                     ttl_hours: int | None = None) -> int:
+    """HITL core (v0.3.0): create a pending approval row, return its id.
+    Shared by wait_approval and the v0.4.2 propose-don't-publish flow.
+    Fail-safe: if nobody answers within the TTL, the verdict counts as REJECT."""
+    ttl = max(1, int(ttl_hours or config.APPROVAL_TTL_HOURS))
+    expires = (datetime.now() + timedelta(hours=ttl)).strftime("%Y-%m-%d %H:%M:%S")
+    return db.ex(
+        "INSERT INTO approvals(run_id,task_id,agent_id,plugin,prompt,expires_at) "
+        "VALUES(?,?,?,?,?,?)",
+        [ctx.get("run_id"), ctx.get("task_id"), ctx.get("agent_id"),
+         (via or "")[:32], (prompt or "")[:4000], expires],
+    )
+
+
 def act_wait_approval(params: dict, ctx: dict):
     """Create a pending approval row, then force the run to pause.
     Fail-safe: if nobody answers within the TTL, the verdict counts as REJECT."""
@@ -698,14 +877,9 @@ def act_wait_approval(params: dict, ctx: dict):
         ttl = max(1, int(params.get("timeout_hours") or config.APPROVAL_TTL_HOURS))
     except (TypeError, ValueError):
         ttl = config.APPROVAL_TTL_HOURS
-    expires = (datetime.now() + timedelta(hours=ttl)).strftime("%Y-%m-%d %H:%M:%S")
-    aid = db.ex(
-        "INSERT INTO approvals(run_id,task_id,agent_id,plugin,prompt,expires_at) "
-        "VALUES(?,?,?,?,?,?)",
-        [ctx.get("run_id"), ctx.get("task_id"), ctx.get("agent_id"),
-         (params.get("via") or "")[:32], prompt, expires],
-    )
-    raise ApprovalNeeded(aid)
+    raise ApprovalNeeded(_create_approval(ctx, prompt,
+                                          via=params.get("via") or "",
+                                          ttl_hours=ttl))
 
 
 DISPATCH = {

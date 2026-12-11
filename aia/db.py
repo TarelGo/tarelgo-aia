@@ -132,6 +132,16 @@ CREATE TABLE IF NOT EXISTS orders(
   text TEXT,
   status TEXT DEFAULT 'new',         -- new|drafted|done
   suggestion TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS pub_dedup(
+  -- v0.4.2: idempotency ledger for outbound publishes. One row per real
+  -- post; the hash (agent_id + topic_id + text) blocks exact duplicates
+  -- forever and max_per_day counts today's rows. Skips are NOT recorded.
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  agent_id INTEGER,
+  connect TEXT DEFAULT '',
+  topic_id INTEGER,
+  hash TEXT NOT NULL,
+  posted_at TEXT DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS audit_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts TEXT DEFAULT (datetime('now')),
@@ -152,6 +162,8 @@ CREATE INDEX IF NOT EXISTS idx_bindings_agent ON bindings(agent_id);
 CREATE INDEX IF NOT EXISTS idx_events_read ON events(read);
 CREATE INDEX IF NOT EXISTS idx_approvals_run ON approvals(run_id);
 CREATE INDEX IF NOT EXISTS idx_approvals_pending ON approvals(status, expires_at);
+CREATE INDEX IF NOT EXISTS idx_pub_dedup_hash ON pub_dedup(hash);
+CREATE INDEX IF NOT EXISTS idx_pub_dedup_agent_day ON pub_dedup(agent_id, posted_at);
 """
 
 
@@ -220,7 +232,7 @@ DEMO_MONITOR_TREE = {
     "op": "THEN",
     "items": [
         {"act": "visit_read", "params": {"url": "http://127.0.0.1:8000/health"}},
-        {"act": "notify_admin", "params": {"message": "Evening patrol report: all calm in the herd."}},
+        {"act": "notify_admin", "params": {"message": "Evening patrol report: all calm in the pride."}},
     ],
 }
 
@@ -249,12 +261,12 @@ def seed_demo() -> None:
     )
     a2 = ex(
         "INSERT INTO agents(name,breed,status,persona,tags,daily_limit,notes) VALUES(?,?,?,?,?,?,?)",
-        ["Aiki-Bravo", "aiki", "active", "Evening monitor. Checks the herd perimeter.", "demo,monitor", 1,
+        ["Aiki-Bravo", "aiki", "active", "Evening monitor. Checks the pride perimeter.", "demo,monitor", 1,
          "Demo AIKI"],
     )
     ex(
         "INSERT INTO agents(name,breed,status,persona,notes) VALUES(?,?,?,?,?)",
-        ["AIA Prime", "aia", "active", "Chief herder. Receives orders from the Architect, plans the herd's day.",
+        ["AIA Prime", "aia", "active", "Prime coordinator. Receives orders from the Architect, plans the pride's day.",
          "Master orchestrator"],
     )
     ex(
@@ -276,7 +288,7 @@ def seed_demo() -> None:
        [a1, b1, tpl, "Morning visit", json.dumps(DEMO_VISIT_TREE), 0])
     ex("INSERT INTO tasks(agent_id,binding_id,template_id,name,tree,priority) VALUES(?,?,?,?,?,?)",
        [a2, b2, None, "Evening monitoring", json.dumps(DEMO_MONITOR_TREE), 10])
-    event("info", "system", "Demo herd seeded: AIA Prime, 2 AIKI, 1 NEURO, 1 connect, 2 tasks.")
+    event("info", "system", "Demo pride seeded: AIA Prime, 2 AIKI, 1 NEURO, 1 connect, 2 tasks.")
     kv_set("seeded", "1")
 
 

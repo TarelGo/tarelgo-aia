@@ -5,7 +5,7 @@ import json
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
-from .. import config, db, security
+from .. import config, crypto, db, security
 from ..engine import cleanup, providers, runner, scheduler
 from .app import PANEL, audit, form_of, order_sql, render, sort_args
 
@@ -58,7 +58,7 @@ async def killswitch(request: Request):
     new_state = not current
     db.kv_set("kill_switch", "1" if new_state else "0")
     db.event("warn" if new_state else "info", "kill-switch",
-             "KILL SWITCH ENGAGED — the whole herd stops" if new_state else "Kill switch released — herd may run again")
+             "KILL SWITCH ENGAGED — the whole pride stops" if new_state else "Kill switch released — the pride may run again")
     audit(request, "kill-switch", "ON" if new_state else "OFF")
     return RedirectResponse(request.headers.get("referer") or PANEL + "/dashboard", status_code=302)
 
@@ -80,8 +80,8 @@ async def order_draft(request: Request, oid: int):
         return RedirectResponse(PANEL + "/dashboard", status_code=302)
     text, trace, tokens = providers.ask(
         f"Decompose this order into concrete AIKI tasks as a short numbered list. Order:\n{o['text']}",
-        system="You are AIA, the chief herder of the TarelGo ecosystem. "
-               "You turn the Architect's orders into concrete, short task lists for worker AIKI agents. "
+        system="You are AIA, the Prime coordinator of the TarelGo agent pride. "
+               "You turn the Architect's orders into concrete, short task lists for the Hunter (AIKI) agents. "
                "Answer with a numbered list only, no preamble.")
     db.ex("UPDATE orders SET suggestion=?, status='drafted' WHERE id=?",
           [(text or "providers failed: " + json.dumps(trace)[:300]), oid])
@@ -306,6 +306,28 @@ async def trash_purge_all(request: Request):
 
 
 # ------------------------------------------------------------------ settings
+def _llm_rows() -> list[dict]:
+    """v0.4.2: what the Settings page shows for each provider — the effective
+    model (kv override or .env default), the masked stored key (if any) and
+    whether the provider is ready. The clear key never leaves the server."""
+    rows = []
+    for name in ("gemini", "groq", "openrouter"):
+        conf = providers.conf_for(name)
+        enc = db.kv_get(f"llm_{name}_key", "")
+        stored = crypto.decrypt(enc) if enc else ""
+        rows.append({
+            "name": name,
+            "model": conf.get("model", ""),
+            "key_mask": crypto.mask(stored) if stored else "",
+            "has_env_key": bool(config.PROVIDERS[name]["key"]),
+            "key_ok": bool(conf.get("key")),
+            "status_hint": ("key found (.env or Settings) — joins the OR-chain"
+                            if conf.get("key") else
+                            "no key yet: paste one here or set it in .env"),
+        })
+    return rows
+
+
 @router.get("/settings")
 def settings_page(request: Request):
     backups = sorted(config.BACKUP_DIR.glob("backup-*.db"), reverse=True)
@@ -325,13 +347,43 @@ def settings_page(request: Request):
         "allowlist": ", ".join(config.IP_ALLOWLIST) or "off",
         "auto_quarantine": auto_quarantine_enabled(),
         "fail_streak": config.RUNAWAY_FAIL_STREAK,
+        "llm_providers": _llm_rows(),
+        "llm_timeout": int(providers.timeout()),
+        "llm_timeout_env": config.LLM_TIMEOUT_SEC,
+        "provider_order_env": config.PROVIDER_ORDER and ",".join(config.PROVIDER_ORDER) or "gemini,groq,openrouter",
     })
+
+
+@router.post("/settings/llm")
+async def settings_llm(request: Request):
+    """v0.4.2: models, keys and the LLM call timeout, editable from the
+    Settings page. Overrides live in the kv store (keys Fernet-encrypted)
+    and win over .env immediately — no restart. An empty key field keeps
+    the stored value; the 'remove' checkbox deletes it; a model field is
+    only saved when non-empty."""
+    form = await form_of(request)
+    for name in ("gemini", "groq", "openrouter"):
+        model = (form.get(f"{name}_model") or "").strip()
+        if model:
+            db.kv_set(f"llm_{name}_model", model[:120])
+        key = (form.get(f"{name}_key") or "").strip()
+        if key:
+            db.kv_set(f"llm_{name}_key", crypto.encrypt(key))
+        if form.get(f"{name}_key_clear"):
+            db.kv_del(f"llm_{name}_key")
+    t = (form.get("llm_timeout") or "").strip()
+    if t.isdigit():
+        db.kv_set("llm_timeout_sec", str(max(10, min(600, int(t)))))
+    audit(request, "settings.llm", "models/keys/timeout updated")
+    db.event("info", "settings",
+             "LLM providers updated from Settings — overrides are live, no restart needed")
+    return RedirectResponse(PANEL + "/settings?msg=LLM+settings+saved", status_code=302)
 
 
 @router.post("/settings/quarantine")
 async def settings_quarantine(request: Request):
     """v0.3.6: 'Disable Auto-Quarantine' toggle (kv auto_quarantine, default
-    on). Lets testers break agents freely without the herd freezing itself;
+    on). Lets testers break agents freely without the pride freezing itself;
     AIA_AUTO_QUARANTINE=0 in .env overrides the toggle server-wide."""
     form = await form_of(request)
     on = form.get("auto_quarantine", "") == "1"

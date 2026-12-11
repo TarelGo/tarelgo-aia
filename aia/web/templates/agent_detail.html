@@ -4,7 +4,7 @@
 {% block body %}
 <div class="card headrow">
   <div>
-    <h2>{{ a.name }} <span class="badge {{ 'blue' if a.breed=='aia' else ('green' if a.breed=='aiki' else 'cyan') }}">{{ breeds[a.breed] }}</span>
+    <h2>{{ a.name }} <span class="badge {{ 'blue' if a.breed=='aia' else ('green' if a.breed=='aiki' else 'cyan') }}" title="{{ role_tips[a.breed] }}">{{ breeds[a.breed] }}</span>
       <span class="badge {{ 'green' if a.status=='active' else ('amber' if a.status=='paused' else ('red' if a.status=='quarantine' else 'grey')) }}">{{ a.status }}</span></h2>
     <p class="muted small mono">id {{ a.id }} · created {{ a.created_at }} · last seen {{ a.last_seen or 'never' }} · limit {{ a.daily_limit }}/day · {{ a.tags }}{% if a.fail_count %} · <span title="Consecutive failures; reset by a successful run or by Clear Quarantine">fail streak {{ a.fail_count }}</span>{% endif %}</p>
     {% if a.status=='quarantine' %}<div class="warn-box">Auto-quarantined after {{ a.fail_count or config_fail_streak }} consecutive failures. <b>Clear Quarantine</b> releases the agent and resets the counter; the Disable Auto-Quarantine toggle lives in Settings.</div>{% endif %}
