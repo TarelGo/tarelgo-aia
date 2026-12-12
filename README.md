@@ -215,23 +215,28 @@ On any fresh Ubuntu/Debian server:
 curl -sSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/deploy.sh | bash
 ```
 
-The script installs prerequisites, clones the repo, sets up a venv,
-generates a hidden admin path, asks for LLM API keys, creates a systemd
-service, and starts AIA. Re-run the same command anytime to update.
+The script **searches for existing installations first**, shows what it
+found, and lets you pick — or type a new path. Then it installs (or updates),
+sets up a venv, generates a hidden admin path, asks for LLM API keys,
+creates a systemd service, and starts AIA.
 
-Prefer to inspect first:
+Re-run the same command anytime to update — it detects the existing
+install and does a `git pull`.
+
+### Non-interactive (CI, automation)
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/deploy.sh -o deploy.sh
-less deploy.sh
-bash deploy.sh
+AIA_INSTALL_DIR=/opt/tarelgo-aia AIA_SILENT=1 \
+  GEMINI_API_KEY=... GROQ_API_KEY=... \
+  curl -sSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/deploy.sh | bash
 ```
 
-Non-interactive (keys via env):
+### Prefer to inspect first
 
 ```bash
-AIA_SILENT=1 GEMINI_API_KEY=... GROQ_API_KEY=... \
-  curl -sSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/deploy.sh | bash
+curl -sSLO https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/deploy.sh
+less deploy.sh
+bash deploy.sh
 ```
 
 ## Manual installation:
