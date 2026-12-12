@@ -1,9 +1,10 @@
 name: mcp-bridge
-version: 1.0.0
+version: 1.1.0
 api: ">=1.2"
 description: >
   Model Context Protocol bridge: connect any MCP server over Streamable HTTP
-  and call its tools from Action Trees (mcp_ping / mcp_tools / mcp_call).
+  (url entries) or spawn a LOCAL MCP server over stdio (command entries) and
+  call its tools from Action Trees (mcp_ping / mcp_tools / mcp_call).
   Tool results land in run variables ({mcp.text} by default) for later nodes.
 entry: plugin.py
 permissions:

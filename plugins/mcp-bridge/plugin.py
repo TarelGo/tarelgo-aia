@@ -1,7 +1,12 @@
 """TarelGo AIA — mcp-bridge: Model Context Protocol client as a plugin.
 
-The bridge turns any MCP (Model Context Protocol) server that speaks
-Streamable HTTP into plain AIA actions:
+The bridge turns any MCP (Model Context Protocol) server into plain AIA
+actions, over either transport:
+
+  - Streamable HTTP (remote servers, `url` entry) — v1.0;
+  - stdio (LOCAL servers, `command` entry) — v1.1: the bridge spawns the
+    server process itself and speaks newline-delimited JSON-RPC over
+    stdin/stdout. No port, no listening socket, nothing to expose.
 
     mcp_ping  — initialize + ping: is the server alive, what is it called
     mcp_tools — list the tools it exposes  -> {mcp_tools.tools}
@@ -15,22 +20,31 @@ encrypted at rest, edited on the Plugins page):
       "servers": [
         {"name": "gate-ai", "url": "https://mcp.example.com/mcp",
          "headers": {"Authorization": "Bearer ..."}},
-        {"name": "local-fs", "url": "http://127.0.0.1:9900/mcp"}
+        {"name": "local-fs", "url": "http://127.0.0.1:9900/mcp"},
+        {"name": "local-fs2", "command": "/usr/bin/uvx",
+         "args": ["mcp-server-fs", "/srv/files"],
+         "env": {"FS_ROOT": "/srv/files"}}
       ]
     }
 
 A bare list (no {"servers": ...} wrapper) and a {name: {...}} mapping are
-accepted too. Trees only ever reference servers by NAME — a URL can never
-come from a tree param, so a run cannot redirect the bridge anywhere the
-admin did not configure.
+accepted too. Trees only ever reference servers by NAME — a URL or a
+command can never come from a tree param, so a run cannot redirect the
+bridge anywhere the admin did not configure.
 
-Transport notes (v1 scope):
-  - Streamable HTTP only (the current MCP transport). Responses are parsed
-    both as application/json and as text/event-stream (SSE reassembled).
-  - The Mcp-Session-Id from `initialize` is cached per server; on HTTP 404
-    (expired session) the bridge re-initializes once and retries.
+Transport notes:
+  - HTTP responses are parsed both as application/json and as
+    text/event-stream (SSE reassembled). The Mcp-Session-Id from
+    `initialize` is cached per server; on HTTP 404 (expired session) the
+    bridge re-initializes once and retries.
+  - stdio processes are spawned WITHOUT a shell (argv list), inherit only a
+    minimal environment (PATH, HOME, LANG, TMPDIR) plus the admin-declared
+    `env` mapping, and are reused across calls; a crashed process restarts
+    on the next call. stderr is drained (ring buffer, surfaced on errors)
+    so a chatty server can never deadlock on a full pipe.
   - Client-initiated sampling / elicitation requests from the server are
-    out of scope: the bridge closes the stream after its response arrives.
+    out of scope: the bridge closes the stream after its response arrives
+    (HTTP) and only ever matches replies to its own request ids (stdio).
   - This plugin performs outbound httpx connections itself instead of
     ctx.http(): ctx.http can only call statically whitelisted hosts, while
     MCP endpoints are admin-configured at runtime. URLs above are enforced:
@@ -39,8 +53,12 @@ Transport notes (v1 scope):
 """
 import ipaddress
 import json
+import os
 import re
+import subprocess
 import threading
+import time
+from collections import deque
 from urllib.parse import urlparse
 
 import httpx
@@ -48,11 +66,19 @@ import httpx
 CTX = None
 
 PROTOCOL_VERSION = "2025-06-18"
-CLIENT_INFO = {"name": "tarelgo-aia-mcp-bridge", "version": "1.0.0"}
+CLIENT_INFO = {"name": "tarelgo-aia-mcp-bridge", "version": "1.1.0"}
 
 # name -> {"session_id": str|None, "protocol": str, "server_info": dict}
 _SESSIONS: dict[str, dict] = {}
 _LOCK = threading.Lock()
+
+# ---- stdio transport (v1.1) --------------------------------------------
+# name -> box {proc, lock, cond, replies, next_id, alive, stderr, init,
+#              cfg_key, reader, drainer}
+_PROCS: dict[str, dict] = {}
+ENV_ALLOWLIST = ("PATH", "HOME", "LANG", "TMPDIR")   # nothing else is inherited
+STDIO_LINE_CAP = 2_000_000                            # one reply line, chars
+STDERR_RING = 30                                      # lines kept for diagnostics
 
 MAX_ARGUMENTS_CHARS = 100_000
 MAX_BODY_CHARS = 2_000_000
@@ -103,11 +129,29 @@ def _load_servers() -> dict[str, dict]:
         raise ValueError("servers_json: the server list is empty")
     for name, cfg in servers.items():
         url = str(cfg.get("url") or "").strip()
-        if not url:
-            raise ValueError(f"server '{name}': 'url' is required")
-        if not re.match(r"^https?://", url, re.IGNORECASE):
-            raise ValueError(f"server '{name}': url must start with http:// or "
-                             f"https:// (got {url[:60]!r})")
+        command = str(cfg.get("command") or "").strip()
+        if url and command:
+            raise ValueError(f"server '{name}': 'url' and 'command' are "
+                             "mutually exclusive (http vs stdio entry)")
+        if not url and not command:
+            raise ValueError(f"server '{name}': either 'url' (http) or "
+                             "'command' (stdio) is required")
+        if command:
+            args = cfg.get("args") or []
+            if not isinstance(args, list) or \
+                    not all(isinstance(a, (str, int, float)) for a in args):
+                raise ValueError(f"server '{name}': 'args' must be a list of "
+                                 "strings/numbers")
+            env_map = cfg.get("env") or {}
+            if not isinstance(env_map, dict) or \
+                    not all(isinstance(k, str) and isinstance(v, (str, int, float))
+                            for k, v in env_map.items()):
+                raise ValueError(f"server '{name}': 'env' must be a mapping "
+                                 "of strings")
+        if url:
+            if not re.match(r"^https?://", url, re.IGNORECASE):
+                raise ValueError(f"server '{name}': url must start with http:// or "
+                                 f"https:// (got {url[:60]!r})")
         headers = cfg.get("headers") or {}
         if not isinstance(headers, dict):
             raise ValueError(f"server '{name}': 'headers' must be a mapping")
@@ -292,10 +336,226 @@ def _invalidate(name: str) -> None:
         _SESSIONS.pop(name, None)
 
 
+# ------------------------------------------------------- stdio transport
+def _stdio_cfg_key(cfg: dict) -> str:
+    argv = [str(cfg["command"])] + [str(a) for a in (cfg.get("args") or [])]
+    return json.dumps([argv] + [sorted((str(k), str(v))
+                                       for k, v in (cfg.get("env") or {}).items())],
+                      default=str)
+
+
+def _stdio_spawn(name: str, cfg: dict) -> dict:
+    """Spawn one local MCP server process. argv list (NO shell), minimal
+    inherited environment + admin-declared env, piped stdin/stdout/stderr.
+    Returns the process box; never raises OSError — the caller converts
+    spawn failures into action results."""
+    argv = [str(cfg["command"])] + [str(a) for a in (cfg.get("args") or [])]
+    env_map = {k: os.environ[k] for k in ENV_ALLOWLIST if os.environ.get(k)}
+    env_map.setdefault("PATH", "/usr/local/bin:/usr/bin:/bin")
+    for k, v in (cfg.get("env") or {}).items():
+        env_map[str(k)] = str(v)
+    try:
+        proc = subprocess.Popen(
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env_map, text=False, shell=False,
+            start_new_session=True)   # a hung child cannot drag the kernel down
+    except OSError as exc:
+        raise ValueError(f"cannot spawn '{argv[0]}': "
+                         f"{type(exc).__name__}: {exc}"[:200]) from exc
+    box = {
+        "proc": proc, "name": name,
+        "lock": threading.RLock(),
+        "replies": {}, "next_id": 1, "alive": True,
+        "stderr": deque(maxlen=STDERR_RING), "init": None,
+        "cfg_key": _stdio_cfg_key(cfg),
+    }
+    box["cond"] = threading.Condition(box["lock"])
+    box["reader"] = threading.Thread(target=_stdio_reader, args=(box,),
+                                     daemon=True, name=f"mcp-stdio-{name}")
+    box["reader"].start()
+    box["drainer"] = threading.Thread(target=_stdio_drain, args=(box,),
+                                      daemon=True, name=f"mcp-stderr-{name}")
+    box["drainer"].start()
+    return box
+
+
+def _stdio_reader(box: dict) -> None:
+    """Pump stdout lines into the reply map, one JSON-RPC message per line.
+    Server-initiated requests (sampling/elicitation) have no route home —
+    they are dropped, exactly like the HTTP path closes the stream."""
+    proc = box["proc"]
+    try:
+        for raw in iter(proc.stdout.readline, b""):
+            if not raw:
+                break
+            line = raw.decode("utf-8", errors="replace").strip()[:STDIO_LINE_CAP]
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                continue  # non-JSON chatter on stdout is dropped loudly=never
+            if not isinstance(msg, dict) or "id" not in msg:
+                continue  # a notification or a broadcast — no reply expected
+            with box["lock"]:
+                box["replies"][msg["id"]] = msg
+                box["cond"].notify_all()
+    except (ValueError, OSError):
+        pass
+    finally:
+        with box["lock"]:
+            box["alive"] = False
+            box["cond"].notify_all()
+
+
+def _stdio_drain(box: dict) -> None:
+    """Keep stderr empty (a full pipe would deadlock the child); keep a
+    small ring so errors can say WHY the server died."""
+    try:
+        for raw in iter(box["proc"].stderr.readline, b""):
+            box["stderr"].append(raw.decode("utf-8", errors="replace")
+                                 .strip()[:400])
+    except (ValueError, OSError):
+        pass
+
+
+def _stdio_box(name: str, cfg: dict) -> dict:
+    """A live box for this server: reuse the running process, respawn when
+    it died or when its config changed. Callers must expect ValueError."""
+    with _LOCK:
+        box = _PROCS.get(name)
+        key = _stdio_cfg_key(cfg)
+        if box is not None:
+            if box["cfg_key"] != key or box["proc"].poll() is not None:
+                _stdio_kill(box)
+                box = None
+            else:
+                return box
+        box = _stdio_spawn(name, cfg)
+        _PROCS[name] = box
+        return box
+
+
+def _stdio_kill(box: dict) -> None:
+    try:
+        box["alive"] = False
+        box["proc"].terminate()
+        try:
+            box["proc"].wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            box["proc"].kill()
+    except (OSError, ValueError):
+        pass
+
+
+def _stdio_stop_all() -> None:
+    with _LOCK:
+        for box in _PROCS.values():
+            _stdio_kill(box)
+        _PROCS.clear()
+
+
+def _stderr_hint(box: dict) -> str:
+    tail = list(box["stderr"])[-3:]
+    return f" (server stderr: {' | '.join(tail)})" if tail else ""
+
+
+def _stdio_send(cfg: dict, name: str, method: str, params: dict,
+                timeout: float, notice: bool = False) -> dict | None:
+    """One newline-delimited JSON-RPC message to the stdio server.
+    Notices are fire-and-forget; requests wait for THE reply with their
+    id (notifications in between are never mistaken for answers)."""
+    box = _stdio_box(name, cfg)
+    with box["lock"]:
+        if not box["alive"]:
+            raise ValueError(f"stdio server '{name}' died unexpectedly"
+                             + _stderr_hint(box))
+        payload = {"jsonrpc": "2.0", "method": method, "params": params or {}}
+        rid = None
+        if not notice:
+            rid = box["next_id"]
+            box["next_id"] += 1
+            payload["id"] = rid
+        try:
+            box["proc"].stdin.write(
+                (json.dumps(payload, ensure_ascii=False)[:STDIO_LINE_CAP]
+                 + "\n").encode("utf-8"))
+            box["proc"].stdin.flush()
+        except (OSError, ValueError) as exc:
+            box["alive"] = False
+            raise ValueError(f"stdio server '{name}' pipe broke: "
+                             f"{type(exc).__name__}: {exc}"[:200]
+                             + _stderr_hint(box)) from exc
+        if notice:
+            return None
+        deadline = time.monotonic() + max(1.0, timeout)
+        while rid not in box["replies"]:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise ValueError(f"{method}: no reply within {timeout:.0f}s "
+                                 f"from stdio server '{name}'"
+                                 + _stderr_hint(box))
+            box["cond"].wait(min(left, 1.0))
+        reply = box["replies"].pop(rid)
+    err = reply.get("error")
+    if isinstance(err, dict):
+        raise ValueError(f"JSON-RPC {err.get('code', '?')}: "
+                         f"{str(err.get('message', 'unknown error'))[:200]}")
+    if "result" not in reply:
+        raise ValueError(f"{method}: reply carries no result")
+    return reply["result"]
+
+
+_INIT_LOCKS: dict[str, threading.Lock] = {}
+_INIT_LOCKS_GUARD = threading.Lock()
+
+
+def _stdio_ensure_init(cfg: dict, name: str, timeout: float) -> dict:
+    """initialize handshake per process lifetime (the process IS the
+    session); the initialized notice follows per the MCP spec. Serialized
+    per server so two tree actions never double-initialize one process."""
+    box = _stdio_box(name, cfg)
+    with box["lock"]:
+        if box["init"] is not None:
+            return box["init"]
+    with _INIT_LOCKS_GUARD:
+        il = _INIT_LOCKS.setdefault(name, threading.Lock())
+    with il:
+        box = _stdio_box(name, cfg)
+        with box["lock"]:
+            if box["init"] is not None:
+                return box["init"]
+        result = _stdio_send(cfg, name, "initialize", {
+            "protocolVersion": PROTOCOL_VERSION,
+            "capabilities": {}, "clientInfo": CLIENT_INFO}, timeout)
+        if not isinstance(result, dict):
+            raise ValueError(f"stdio server '{name}': initialize returned no result")
+        _stdio_send(cfg, name, "notifications/initialized", {}, timeout, notice=True)
+        init = {"protocol": str(result.get("protocolVersion") or PROTOCOL_VERSION),
+                "server_info": result.get("serverInfo") or {}}
+        with box["lock"]:
+            box["init"] = init
+        return init
+
+
+def _stdio_call(cfg: dict, name: str, method: str, params: dict,
+                timeout: float) -> dict:
+    _stdio_ensure_init(cfg, name, timeout)
+    result = _stdio_send(cfg, name, method, params or {}, timeout)
+    if not isinstance(result, dict):
+        raise ValueError(f"{method}: stdio server returned a non-object result")
+    return result
+
+
 def _rpc_call(cfg: dict, name: str, method: str, params: dict,
               timeout: float, _retried: bool = False) -> dict:
-    """One JSON-RPC request with a cached session; on HTTP 404 (expired
-    session per the Streamable HTTP spec) re-initialize once and retry."""
+    """One JSON-RPC request over whichever transport the entry declares:
+    stdio (command entry) or Streamable HTTP with a cached session; on HTTP
+    404 (expired session per the Streamable HTTP spec) re-initialize once
+    and retry."""
+    if str(cfg.get("command") or "").strip():
+        return _stdio_call(cfg, name, method, params, timeout)
     sess = _ensure_session(cfg, name, timeout)
     rid = 2
     res = _post(cfg, cfg["url"],
@@ -349,20 +609,32 @@ def _resolve_server(params: dict, servers: dict) -> tuple[str, dict]:
         raise ValueError(f"unknown server '{name}' — configured: "
                          f"{', '.join(sorted(servers))}")
     url = str(cfg.get("url") or "").strip()
-    if not url:
+    if url:
+        _check_url_security(name, url)
+    elif not str(cfg.get("command") or "").strip():
         raise ValueError(f"server '{name}': 'url' is required")
-    _check_url_security(name, url)
     return name, cfg
 
 
 # --------------------------------------------------------------- actions
+def _session_view(cfg: dict, name: str, timeout: float) -> dict:
+    """Session facts for ping output, transport-aware: a stdio entry keeps
+    its state in the process itself (session 'yes' = a live process)."""
+    if str(cfg.get("command") or "").strip():
+        init = _stdio_ensure_init(cfg, name, timeout)
+        return {"session_id": f"stdio-pid-{_stdio_box(name, cfg)['proc'].pid}",
+                "protocol": init["protocol"],
+                "server_info": init["server_info"]}
+    return _ensure_session(cfg, name, timeout)
+
+
 def action_mcp_ping(params: dict, run_ctx: dict) -> tuple[bool, str]:
     """Verify a server: initialize handshake + MCP ping."""
     try:
         servers = _load_servers()
         name, cfg = _resolve_server(params, servers)
         timeout = _cfg_timeout(params)
-        sess = _ensure_session(cfg, name, timeout)
+        sess = _session_view(cfg, name, timeout)
         _rpc_call(cfg, name, "ping", {}, timeout)
     except ValueError as exc:  # config / protocol problems are results, not crashes
         return False, f"mcp_ping: {exc}"[:300]
@@ -468,5 +740,7 @@ def on_load(ctx) -> None:
 def on_unload(ctx) -> None:
     with _LOCK:
         _SESSIONS.clear()
+    _stdio_stop_all()
     if CTX is not None:
-        CTX.log("info", "mcp-bridge unloaded, session cache dropped")
+        CTX.log("info", "mcp-bridge unloaded, session cache and stdio "
+                        "processes dropped")

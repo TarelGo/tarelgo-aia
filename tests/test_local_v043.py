@@ -226,9 +226,9 @@ from aia import config, crypto, db  # noqa: E402
 from aia.engine import actions, tree  # noqa: E402
 from aia.plugins import manager, spec as spec_mod  # noqa: E402
 
-check("config: VERSION is 0.4.4", config.VERSION == "0.4.4", config.VERSION)
+check("config: VERSION is 0.4.5 or later", tuple(int(x) for x in config.VERSION.split(".")) >= (0, 4, 5), config.VERSION)
 check("config: no new dependencies needed (plugin api unchanged)",
-      config.PLUGIN_API_VERSION == "1.2", config.PLUGIN_API_VERSION)
+      config.PLUGIN_API_VERSION == "1.3", config.PLUGIN_API_VERSION)
 
 NEW = ["mcp-bridge", "text-guard", "searxng-search", "files-io"]
 

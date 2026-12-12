@@ -9,6 +9,10 @@ A PluginContext is the ONLY supported way for a plugin to touch the world:
   ctx.config(key)                  -> admin-editable setting from the Plugins page
   ctx.approvals_pending()          -> HITL transport: list pending approvals
   ctx.approval_resolve(id, ok, by) -> HITL transport: apply a human verdict
+  ctx.tasks_submit(agent, name, tree) -> API 1.3: create a REAL kernel task
+                                      and start its run (permissions.tasks)
+  ctx.tasks_status(task_id, n)     -> API 1.3: last runs of one task (tasks)
+  ctx.pride_list()                 -> API 1.3: the pride roster (pride)
 
 Every capability is checked against the plugin's declared permissions from
 plugin.yaml. Python cannot sandbox arbitrary code inside a process, so the
@@ -17,7 +21,10 @@ auditable — they are not a security boundary against deliberately hostile
 code. Rule of thumb, same as the whole ecosystem: install only plugins you
 have read or trust. Review plugin.yaml before enabling anything.
 """
+import json
 import pathlib
+import threading
+from datetime import date
 
 import httpx
 
@@ -141,3 +148,106 @@ class PluginContext:
             ap["run_id"], bool(approved),
             verdict_by=(by or f"plugin:{self.plugin_name}")[:80],
             approval_id=approval_id)
+
+    # ------------------------------------------------- tasks + pride (1.3)
+    def tasks_submit(self, agent_id, name: str, tree: dict,
+                     priority: int = 0) -> tuple[bool, str]:
+        """Plugin API 1.3 task hook: create a REAL task row in the kernel
+        and start its run in a kernel-owned thread (the same fire-and-forget
+        pattern the grazing scheduler uses). The kernel owns every guard:
+        the agent must exist and be active, the tree passes the standard
+        validator (depth/action fuses included), the task name is capped
+        and submissions are capped per plugin per day (AIA_PLUGIN_TASKS_PER
+        _DAY). Quotas, the kill switch and HITL pauses inside the tree all
+        stay exactly where they are — this hook only opens the same door
+        the admin's own "Run" button uses. Requires permissions.tasks.
+        Returns (ok, detail)."""
+        if not self.permissions.get("tasks"):
+            raise PermissionDenied(
+                f"plugin '{self.plugin_name}' has no tasks permission")
+        agent = db.one("SELECT id, name, status FROM agents WHERE id=?",
+                       [agent_id])
+        if not agent:
+            return False, f"agent #{agent_id} not found"
+        if agent["status"] != "active":
+            return False, f"agent '{agent['name']}' is {agent['status']} — not running"
+        name = str(name or "").strip()[:config.PLUGIN_TASK_NAME_CAP]
+        if not name:
+            return False, "task name is required"
+        from ..engine import tree as tree_mod  # local import, like runner above
+        if not isinstance(tree, dict):
+            return False, "tree must be a JSON object"
+        try:
+            tree_mod.validate(tree)
+        except (ValueError, tree_mod.TreeError) as exc:
+            return False, f"invalid action tree: {str(exc)[:200]}"
+        try:
+            priority = max(0, min(99, int(priority or 0)))
+        except (TypeError, ValueError):
+            priority = 0
+        cap_key = (f"plugin_tasks:{self.plugin_name}:"
+                   f"{date.today():%Y-%m-%d}")
+        used = int(db.kv_get(cap_key) or 0)
+        if used >= config.PLUGIN_TASKS_PER_DAY:
+            return False, (f"daily task cap reached for plugin "
+                           f"'{self.plugin_name}' ({used}/{config.PLUGIN_TASKS_PER_DAY})")
+        task_id = db.ex(
+            "INSERT INTO tasks(agent_id,binding_id,template_id,name,tree,priority) "
+            "VALUES(?,?,?,?,?,?)",
+            [int(agent["id"]), None, None, name, json.dumps(tree), priority])
+        db.kv_set(cap_key, str(used + 1))
+        db.event("info", "plugin",
+                 f"plugin '{self.plugin_name}' submitted task #{task_id} "
+                 f"'{name}' for agent '{agent['name']}' — run starting")
+        threading.Thread(
+            target=self._run_task, args=(task_id,), daemon=True,
+            name=f"aia-plugin-task-{task_id}").start()
+        return True, (f"task #{task_id} '{name}' accepted for agent "
+                      f"'{agent['name']}' — run started")
+
+    def _run_task(self, task_id: int) -> None:
+        """Kernel-owned worker: run one submitted task, swallow everything
+        (the run itself records its outcome; this thread only carries it)."""
+        try:
+            from ..engine import runner
+            runner.execute_task(task_id, mode="run")
+        except Exception as exc:  # noqa: BLE001 — the run row keeps the truth
+            db.event("error", "plugin",
+                     f"plugin task run #{task_id} crashed: "
+                     f"{type(exc).__name__}: {exc}"[:300])
+
+    def tasks_status(self, task_id, limit: int = 5) -> dict:
+        """Plugin API 1.3 task hook: the last runs of one task (id, mode,
+        status, timing) so a remote host can poll what happened to the work
+        it submitted. Requires permissions.tasks."""
+        if not self.permissions.get("tasks"):
+            raise PermissionDenied(
+                f"plugin '{self.plugin_name}' has no tasks permission")
+        try:
+            task_id = int(task_id)
+            limit = max(1, min(20, int(limit or 5)))
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "bad task id"}
+        task = db.one("SELECT id, name, agent_id, status FROM tasks WHERE id=?",
+                      [task_id])
+        if not task:
+            return {"ok": False, "error": f"task #{task_id} not found"}
+        runs = [dict(r) for r in db.q(
+            "SELECT id, mode, status, started_at, finished_at, error "
+            "FROM runs WHERE task_id=? ORDER BY id DESC LIMIT ?",
+            [task_id, limit])]
+        return {"ok": True, "task": dict(task), "runs": runs}
+
+    def pride_list(self) -> list[dict]:
+        """Plugin API 1.3 pride hook: the roster — every agent with breed,
+        status, tags and its active task count. Read-only; requires
+        permissions.pride."""
+        if not self.permissions.get("pride"):
+            raise PermissionDenied(
+                f"plugin '{self.plugin_name}' has no pride permission")
+        rows = db.q(
+            "SELECT a.id, a.name, a.breed, a.status, a.tags, "
+            "(SELECT COUNT(*) FROM tasks t WHERE t.agent_id=a.id AND "
+            "t.status='active') AS active_tasks "
+            "FROM agents a ORDER BY a.name")
+        return [dict(r) for r in rows]

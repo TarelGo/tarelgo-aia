@@ -22,6 +22,7 @@ it (NEURO summaries, Telegram alerts, weekly digests into Discourse).
 | `log_mark` | `message` | convenience milestone: info level, `mark` tag |
 | `log_tail` | `n` (default 20, max 200), `min_level`, `tag` | `{logs.text}`, `{logs.count}` |
 | `log_stats` | — | `{logs.stats}` = total, by_level, top_tags, files |
+| `log_digest` (v1.1) | `hours` (1–168, default 24), `min_level`, `tag`, `max_chars` (200–4000, default 1500), `max_lines` (0–50, default 10), `title` | `{logs.digest}` = `{text, count, hours, by_level, top_tags}` — a compact, chat-sized report |
 
 Every event carries `ts`, `level`, `tag`, `agent`, `run_id` (taken from
 the run context) and the message (capped at 2 000 chars).
@@ -70,18 +71,55 @@ Weekly digest by NEURO:
 ]
 ```
 
+### Daily report to Discourse (v1.1)
+
+`log_digest` + the kernel's `discourse_post_reply` (v0.4.1) turn a scheduled
+patrol task into a self-reporting pride: the digest is composed locally,
+published through your Gate AI connect, and Discourse never sees a duplicate
+(idempotency is the kernel's). Bind the task to the agent that holds the
+Gate AI connect, then:
+
+```json
+{"op": "THEN", "items": [
+  {"act": "log_digest", "params": {"hours": 24,
+          "title": "TarelGo AIA — daily pride report"}},
+  {"act": "discourse_post_reply", "params": {"topic_id": "42",
+          "text": "{logs.digest.text}", "max_per_day": 1}}
+]}
+```
+
+Sample output (exactly what lands in the topic):
+
+```text
+TarelGo AIA — daily pride report
+
+Window: 2026-12-12T08:00 .. 2026-12-12T19:40 (last 24h) — 14 event(s) [info=11, warn=2, error=1]
+Top tags: patrol:6, discourse:4, mcp:3
+
+Notable (warn/error):
+  2026-12-12T13:22:10 WARN  [mcp] tool 'search' slow once (4.1s)
+  2026-12-12T18:03:44 ERROR [discourse] post refused: 403
+```
+
+A calm window renders as `Nothing logged in the last 24h — the pride is
+calm (or the log level eats it).` — silence is also a report.
+
 On the VPS:
 
 ```bash
 jq -c 'select(.level=="error")' data/plugins/tarelgo-logs/events.jsonl
 ```
 
-## Honest limitations (v1)
+## Honest limitations (v1.1)
 
-- Levels filter **writing**; `log_tail`'s `min_level` filters *reading*.
-- `log_tail` / `log_stats` scan at most the last 256 KB per file (stats
-  1 MB) — counting is approximate for huge rotated archives by design;
-  use `jq` on the VPS for full archaeology.
+- Levels filter **writing**; `log_tail` / `log_digest`'s `min_level` filters
+  *reading*.
+- `log_tail` / `log_stats` / `log_digest` scan at most the last 256 KB per
+  file (stats and digest 1 MB) — counting is approximate for huge rotated
+  archives by design; use `jq` on the VPS for full archaeology.
+- The digest window uses the `ts` stamps inside the records; a record with
+  a broken/unparseable timestamp never enters a window (fail-safe: silence
+  beats a wrong count).
 - Rotation happens on write, one level deep shift (`events.1` → `events.2`
   …), no compression — that is what the Cleanup page is for.
 - No ship-out (no syslog/webhook sink): pair `log_tail` with

@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.4.4"
+VERSION = "0.4.5"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -126,11 +126,16 @@ RETRY_AFTER_MAX_SEC = max(0, int(env("AIA_RETRY_AFTER_MAX_SEC", "120")))
 # Master switch: AIA_PLUGINS=0 hard-disables the whole plugin system.
 PLUGINS_ON = env("AIA_PLUGINS", "1") == "1"
 PLUGINS_DIR = pathlib.Path(env("AIA_PLUGINS_DIR", str(ROOT / "plugins"))).resolve()
-PLUGIN_API_VERSION = "1.2"          # 1.2: per-key tooltips (tip:) in config; 1.1: config keys + approvals transport
+PLUGIN_API_VERSION = "1.3"          # 1.3: tasks (submit/status) + pride (roster) capabilities; 1.2: per-key tooltips (tip:) in config; 1.1: config keys + approvals transport
+# v0.4.5 (API 1.3): a plugin with permissions.tasks may create REAL tasks in
+# the kernel (and read their runs). A chatty MCP host must not be able to
+# flood the pride with work, so submissions are capped per plugin per day.
+PLUGIN_TASKS_PER_DAY = max(1, int(env("AIA_PLUGIN_TASKS_PER_DAY", "50")))
 # Hooks must answer within these budgets; a hung hook degrades the plugin,
 # never the kernel.
 PLUGIN_HOOK_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_HOOK_TIMEOUT", "15")))
 PLUGIN_ACTION_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_ACTION_TIMEOUT", "20")))
+PLUGIN_TASK_NAME_CAP = 120          # max chars of a plugin-submitted task name
 
 # --- Telegram setup wizard (v0.3.4) ---
 # Public Bot API base. Point it at a self-hosted bot api server or a stub for

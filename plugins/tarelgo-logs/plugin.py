@@ -11,6 +11,12 @@ back; the operator greps the file on the VPS with plain jq/grep.
                 {logs.count}
     log_stats  {}                     — counts by level, top tags, sizes
                 -> {logs.stats}
+    log_digest {hours, min_level, tag, max_chars, title}  — a compact
+                human-readable digest of the last N hours -> {logs.digest}
+                (counts by level, top tags, the latest warn/error lines).
+                Pair it with the kernel's discourse_post_reply action in a
+                scheduled patrol tree and the pride reports itself to
+                Discourse once a day — zero network inside this plugin.
 
 Storage is the plugin's PRIVATE data dir (kernel-jailed:
 data/plugins/tarelgo-logs/). Every path goes through ctx.data_path(); a
@@ -297,6 +303,101 @@ def action_log_stats(params: dict, run_ctx: dict) -> tuple[bool, str]:
     return True, (f"tarelgo-logs: {total} event(s) on disk "
                   f"(levels: {json.dumps(by_level)}; top tags: {top}) "
                   f"-> {{logs.stats}}")
+
+
+def _ts_epoch(raw) -> float:
+    """Parse a record ts (ISO-like local time) to an epoch, 0.0 when bad."""
+    try:
+        return time.mktime(time.strptime(str(raw)[:19], "%Y-%m-%dT%H:%M:%S"))
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def action_log_digest(params: dict, run_ctx: dict) -> tuple[bool, str]:
+    """A compact digest of the last N hours -> {logs.digest} (and
+    {logs.digest.text} for templates). Counts by level, top tags and the
+    latest notable (warn/error) lines — sized for a Discourse reply or a
+    Telegram message. Read-only: touches exactly the same JSONL files."""
+    p = params or {}
+    hours = _int_param(p.get("hours"), 24, 1, 168)
+    min_raw = str(p.get("min_level") or "").strip().lower()
+    min_num = _level_num(min_raw) if min_raw else 0
+    if min_raw and min_num is None:
+        return False, (f"tarelgo-logs: unknown min_level {min_raw[:16]!r} — "
+                       f"one of: {', '.join(LEVEL_ORDER)}")
+    tag_f = str(p.get("tag") or "").strip()
+    max_chars = _int_param(p.get("max_chars"), 1500, 200, 4000)
+    title = str(p.get("title") or "TarelGo AIA — log digest").strip()[:120]
+    cutoff = time.time() - hours * 3600
+    max_files = _int_cfg("max_files", 3, 1, 9)
+    window: list[dict] = []
+    scanned = 0
+    for name in _files(max_files):
+        path = _data_file(name)
+        if path is None:
+            continue
+        lines = _read_lines(path, TAIL_BYTES * 4)
+        scanned += len(lines)
+        for raw in lines:
+            try:
+                rec = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            ts = _ts_epoch(rec.get("ts"))
+            if ts < cutoff:
+                continue
+            if tag_f and rec.get("tag") != tag_f:
+                continue
+            rec_num = _level_num(rec.get("level")) or 0
+            if min_num and rec_num < min_num:
+                continue
+            rec["_num"] = rec_num
+            window.append(rec)
+    window.sort(key=lambda r: str(r.get("ts") or ""))
+    by_level: dict[str, int] = {}
+    by_tag: dict[str, int] = {}
+    for r in window:
+        lvl = str(r.get("level") or "?")
+        by_level[lvl] = by_level.get(lvl, 0) + 1
+        tg = str(r.get("tag") or "?")
+        by_tag[tg] = by_tag.get(tg, 0) + 1
+    tags_top = sorted(by_tag.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
+    notable_n = _int_param(p.get("max_lines"), 10, 0, 50)
+    notable = [r for r in window
+               if r.get("_num", 0) >= max(min_num, 30)][-notable_n:]
+    lines_out = [title, ""]
+    if window:
+        first, last = window[0].get("ts", "?"), window[-1].get("ts", "?")
+        counts = ", ".join(f"{k}={v}" for k, v in
+                           sorted(by_level.items(), key=lambda kv: -kv[1]))
+        lines_out.append(f"Window: {first[:16]} .. {last[:16]} "
+                         f"(last {hours}h) — {len(window)} event(s) "
+                         f"[{counts or 'none'}]")
+        if tags_top:
+            lines_out.append("Top tags: " + ", ".join(
+                f"{t}:{c}" for t, c in tags_top))
+        if notable:
+            lines_out.append("")
+            lines_out.append("Notable (warn/error):")
+            for r in notable:
+                lines_out.append(f"  {r.get('ts', '?')} "
+                                 f"{str(r.get('level', '?')).upper():5} "
+                                 f"[{r.get('tag', '?')}] "
+                                 f"{str(r.get('msg', ''))[:160]}")
+    else:
+        lines_out.append(f"Nothing logged in the last {hours}h — "
+                         "the pride is calm (or the log level eats it).")
+    text = "\n".join(lines_out)[:max_chars]
+    merged = dict((run_ctx.get("vars") or {}).get("logs") or {})
+    merged["digest"] = {"text": text, "count": len(window), "hours": hours,
+                        "by_level": by_level,
+                        "top_tags": [t for t, _ in tags_top]}
+    _store(run_ctx, "logs", merged)
+    return True, (f"tarelgo-logs: digest of the last {hours}h — "
+                  f"{len(window)} event(s) (scanned {scanned} lines), "
+                  f"notable={len(notable)} -> {{logs.digest}}")
 
 
 def on_load(ctx) -> None:

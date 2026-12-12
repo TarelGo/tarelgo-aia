@@ -148,23 +148,30 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
   Verdict application is serialized — two transports racing on the same
   approval cannot double-execute the tree. An unanswered approval expires
   and counts as **REJECT**.
-- **Plugins (API 1.2)** — manifest-driven (`plugin.yaml`),
-  capability-scoped (network / secrets / fs / config / approvals), with
-  admin-editable settings (+ hover `tip:` per field), hook-based lifecycle
-  (`on_load`, `on_unload`, `on_error`), hard timeouts with a *degraded*
-  flag: a hung or crashing plugin can never take the kernel down. Nine
-  bundled plugins ship in `plugins/`:
+- **Plugins (API 1.3)** — manifest-driven (`plugin.yaml`),
+  capability-scoped (network / secrets / fs / config / approvals / tasks /
+  pride), with admin-editable settings (+ hover `tip:` per field),
+  hook-based lifecycle (`on_load`, `on_unload`, `on_error`), hard timeouts
+  with a *degraded* flag: a hung or crashing plugin can never take the
+  kernel down. Nine bundled plugins ship in `plugins/`:
   - `net-doctor` (v0.4.4) — the network doctor: DNS + TCP + TLS probes
     (certificate expiry days), system-vs-public resolver cross-check,
     LLM API liveness (a keyless 401 still proves the link); one
     `net_report` action is a whole patrol task.
-  - `tarelgo-logs` (v0.4.4) — TarelGo Logs: structured JSONL event log in
+  - `tarelgo-logs` (v1.1) — TarelGo Logs: structured JSONL event log in
     the kernel-jailed data dir (levels, tags, agent, run), rotated;
     trees write milestones with `log_event` / `log_mark` and read them
     back with `log_tail` / `log_stats` — greppable on the VPS with jq.
-  - `mcp-bridge` (v0.4.3, **MCP native**) — connect any Model Context
-    Protocol server over Streamable HTTP; its tools become tree actions
-    (`mcp_ping` / `mcp_tools` / `mcp_call`), results land in run variables.
+    v1.1 adds `log_digest`: a compact human-readable digest of the last
+    N hours (counts by level, top tags, the latest warn/error lines) —
+    pair it with `discourse_post_reply` in a scheduled patrol tree and
+    the pride posts its own daily report to Discourse.
+  - `mcp-bridge` (v1.1, **MCP native**) — connect any Model Context
+    Protocol server over Streamable HTTP (url entries) or spawn a LOCAL
+    MCP server over stdio (command entries — argv, no shell, minimal env);
+    its tools become tree actions (`mcp_ping` / `mcp_tools` /
+    `mcp_call`), results land in run variables; a crashed stdio process
+    respawns on the next call.
   - `text-guard` (v0.4.3) — the pride's immune system: a local, zero-network
     filter (banned words/domains/regexes, links, CAPS, length) before any
     publish; `mode: block` fails loudly, `mode: flag` pairs with

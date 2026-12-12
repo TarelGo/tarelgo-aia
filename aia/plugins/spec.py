@@ -4,7 +4,7 @@ Hand-rolled validator on purpose: plugin manifests are a small, fixed
 surface, and the kernel must stay dependency-light. PyYAML is already a
 core dependency (registry YAML export/import), so nothing new is added.
 
-Manifest contract (Plugin API 1.0/1.1/1.2):
+Manifest contract (Plugin API 1.0 .. 1.3):
 
     name: example-hello          # [a-z][a-z0-9-]{1,31}, unique
     version: 1.0.0               # free-form but required
@@ -16,6 +16,8 @@ Manifest contract (Plugin API 1.0/1.1/1.2):
       secrets: []                #   secret keys the plugin may read
       fs: false                  #   data dir under data/plugins/<name>/
       approvals: false           #   HITL transport: list/resolve pending approvals
+      tasks: false               #   API 1.3: create kernel tasks + read their runs
+      pride: false               #   API 1.3: read the pride roster (agents)
       config:                    #   admin-editable settings shown on the Plugins page
         - {key: chat_id, title: "Chat to serve", default: "",
            tip: "Shown as a hover tooltip next to the field (API 1.2+)"}
@@ -40,7 +42,8 @@ SECRET_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 CONFIG_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 
 TOP_LEVEL = {"name", "version", "api", "description", "entry", "permissions", "actions"}
-PERM_KEYS = {"network", "secrets", "fs", "approvals", "config"}
+PERM_KEYS = {"network", "secrets", "fs", "approvals", "config",
+              "tasks", "pride"}
 CONFIG_KEYS = {"key", "title", "default", "tip"}   # tip: hover tooltip (API 1.2+)
 ACTION_KEYS = {"name", "description", "function"}
 
@@ -110,10 +113,15 @@ def parse(path) -> dict:
     permissions = {
         "network": [], "secrets": [], "fs": bool(perms_in.get("fs", False)),
         "approvals": bool(perms_in.get("approvals", False)),
+        "tasks": bool(perms_in.get("tasks", False)),
+        "pride": bool(perms_in.get("pride", False)),
         "config": [],
     }
     if "approvals" in perms_in and not isinstance(perms_in["approvals"], bool):
         raise PluginSpecError("permissions.approvals must be a boolean")
+    for flag in ("tasks", "pride"):
+        if flag in perms_in and not isinstance(perms_in[flag], bool):
+            raise PluginSpecError(f"permissions.{flag} must be a boolean")
     for i, c in enumerate(perms_in.get("config") or []):
         if not isinstance(c, dict):
             raise PluginSpecError(f"permissions.config[{i}] must be a mapping")

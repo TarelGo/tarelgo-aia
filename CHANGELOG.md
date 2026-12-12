@@ -4,6 +4,58 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.5] — 2026-12-12
+
+### Added
+
+- **Plugin API 1.3 (kernel) — the task/pride pair.** Two new manifest
+  permissions and three context capabilities, deliberately tiny:
+  `permissions.tasks` unlocks `ctx.tasks_submit()` (creates a REAL task
+  row and starts its run in a kernel-owned thread — the same door the
+  admin's own "Run" button uses) and `ctx.tasks_status()` (the last runs
+  of one task, so a remote caller can poll what happened);
+  `permissions.pride` unlocks `ctx.pride_list()` (the read-only roster:
+  every agent with breed, status, tags and its active task count). The
+  kernel keeps every guard: the tree passes the standard validator (depth
+  and action fuses), the agent must exist and be active, task names are
+  capped at 120 chars, and submissions are capped per plugin per day
+  (`AIA_PLUGIN_TASKS_PER_DAY`, default 50). Quotas, the kill switch and
+  HITL pauses inside a submitted tree stay exactly where they were.
+- **mcp-bridge v1.1 (free) — stdio transport.** Local MCP servers join the
+  party: a `command` entry (`args`, optional `env`) spawns the server
+  process and speaks newline-delimited JSON-RPC over stdin/stdout — no
+  port, no listening socket, nothing to expose. Spawned WITHOUT a shell
+  (argv list), inheriting only PATH/HOME/LANG/TMPDIR plus the
+  admin-declared env mapping; the process is reused across calls, a
+  crashed process respawns on the next call, stderr is drained into a
+  ring buffer and surfaced in error messages so a dead server says WHY.
+  `url` and `command` are mutually exclusive per entry; the Streamable
+  HTTP path is unchanged (regression-tested in the same suite).
+- **tarelgo-logs v1.1 (free) — the daily digest.** `log_digest
+  {hours, min_level, tag, max_chars, max_lines, title}` composes a
+  compact human-readable digest of the last N hours -> `{logs.digest}`:
+  window, counts by level, top tags and the latest notable (warn/error)
+  lines, size-capped for a chat message. Pair it with the kernel's
+  `discourse_post_reply` in a scheduled patrol tree and the pride posts
+  its own daily report to Discourse — zero network inside the plugin,
+  publishing rides the kernel's Gate AI connect with its idempotency and
+  HITL guards.
+- Tests: `tests/test_local_v045.py` — 46 checks, ALL GREEN: the real
+  subprocess walk of the stdio transport (ping/tools/call, process reuse,
+  respawn after death, honest spawn failures, url+command conflicts), the
+  Streamable HTTP regression stub, the full Plugin API 1.3 contract
+  (denials, unknown/paused agents, invalid trees, REAL task rows, runs
+  through the real runner, the per-plugin daily cap), the end-to-end
+  chain hook -> runner -> plugin action (a submitted tree writes a
+  tarelgo-logs record), and the digest window/filter/cap/tree-render
+  matrix. Historical suites synced (version line, Plugin API 1.3).
+
+### Changed
+
+- README: the bundled plugin map reflects mcp-bridge v1.1 (stdio) and
+  tarelgo-logs v1.1 (digest); docs/PLUGIN_API.md documents the 1.3
+  surface and its trust model.
+
 ## [0.4.4] — 2026-12-12
 
 ### Added

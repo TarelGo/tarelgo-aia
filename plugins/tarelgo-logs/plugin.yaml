@@ -1,14 +1,17 @@
 name: tarelgo-logs
-version: 1.0.0
+version: 1.1.0
 api: ">=1.2"
 description: >
   TarelGo Logs — extended structured logging for the pride and the TarelGo
   ecosystem. Trees append JSONL events (level, tag, agent, run, message)
   into a rotated log file inside the plugin's private data dir; log_tail
   returns the last entries for NEURO summaries or Telegram alerts, log_stats
-  counts by level and tag. Perfect for testing and debugging: milestones,
-  counters, checkpoints — greppable on the VPS with plain jq/grep, readable
-  from Action Trees. No network, no secrets, no new dependencies.
+  counts by level and tag, log_digest composes a compact human-readable
+  digest of the last N hours — pair it with the kernel's discourse_post_reply
+  in a scheduled patrol tree and the pride posts its own daily report to
+  Discourse. Perfect for testing and debugging: milestones, counters,
+  checkpoints — greppable on the VPS with plain jq/grep, readable from
+  Action Trees. No network, no secrets, no new dependencies.
 entry: plugin.py
 permissions:
   network: []
@@ -39,3 +42,6 @@ actions:
   - name: log_stats
     description: "Counts by level and top tags across all log files + file sizes -> {logs.stats}."
     function: action_log_stats
+  - name: log_digest
+    description: "Compact digest of the last N hours (counts by level, top tags, latest warn/error lines) -> {logs.digest}; pair with discourse_post_reply for the daily pride report."
+    function: action_log_digest

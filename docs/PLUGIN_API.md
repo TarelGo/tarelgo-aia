@@ -1,15 +1,20 @@
-# TarelGo AIA — Plugin API 1.2
+# TarelGo AIA — Plugin API 1.3
 
 Thin kernel, thick plugins. A plugin adds **action types** to Action Trees,
 **hooks** to the lifecycle, and gets **scoped capabilities** (network /
-secrets / fs / config / approvals) through one context object. The kernel
-never depends on any plugin; a hung or crashing plugin is flagged *degraded*
-and can never take the kernel down.
+secrets / fs / config / approvals / tasks / pride) through one context
+object. The kernel never depends on any plugin; a hung or crashing plugin
+is flagged *degraded* and can never take the kernel down.
 
 1.1 adds `permissions.config` (admin-editable settings) and the
 `approvals` transport capability for HITL verdicts from chat.
 1.2 adds the `tip:` field on config keys — a hover tooltip shown next to
 the field on the Plugins page (used by both official packs since v1.1.0).
+1.3 (v0.4.5) adds the task/pride pair: `permissions.tasks` unlocks
+`ctx.tasks_submit()` (create REAL kernel tasks + read their runs) and
+`ctx.tasks_status()`; `permissions.pride` unlocks `ctx.pride_list()` (the
+read-only roster). This is what let the Pro MCP gateway grow past
+approvals — see its `allow_task_submit` gate for the admin-side switch.
 
 ## 1. Layout
 
@@ -39,6 +44,8 @@ permissions:               # declarative capabilities
     - token
   fs: false                # private data dir data/plugins/<name>/
   approvals: false         # HITL transport: list/resolve pending verdicts
+  tasks: false             # API 1.3: create kernel tasks + read their runs
+  pride: false             # API 1.3: read the pride roster (agents)
   config:                  # admin-editable settings on the Plugins page
     - {key: chat_id, title: "Chat to serve", default: "", tip: "Numeric chat id; groups are negative (e.g. -100123...)"}
 actions:
@@ -108,6 +115,9 @@ kernel publish actions do it — that part is your responsibility.
 | `ctx.data_path(rel)` | requires `fs: true`; jailed under `data/plugins/<name>/`, traversal rejected |
 | `ctx.approvals_pending()` | requires `approvals: true`; returns every pending HITL approval (id, run_id, agent_name, prompt, expires_at, ...) |
 | `ctx.approval_resolve(id, approved, by=)` | requires `approvals: true`; applies one human verdict through the kernel; targeted by approval id, so a stale verdict can never hit a newer pending one; `by` is recorded verbatim (e.g. `telegram:12345`) |
+| `ctx.tasks_submit(agent_id, name, tree, priority=0)` | API 1.3, requires `tasks: true`; creates a REAL task row and starts its run in a kernel-owned thread; the kernel validates the tree (depth/action fuses), requires an active agent, caps the name (120 chars) and submissions per plugin per day (`AIA_PLUGIN_TASKS_PER_DAY`, default 50); quotas, kill switch and HITL pauses inside the tree all stay in force; returns `(ok, detail)` |
+| `ctx.tasks_status(task_id, limit=5)` | API 1.3, requires `tasks: true`; the last runs of one task (id, mode, status, timing, error) so a remote caller can poll what happened |
+| `ctx.pride_list()` | API 1.3, requires `pride: true`; read-only roster: every agent (id, name, breed, status, tags) with its active task count |
 
 **Trust model.** Python does not sandbox in-process code. Permissions gate
 the provided capabilities and make misuse loud and auditable; they are not
@@ -162,8 +172,9 @@ Name repos `tarelgo-plugin-<name>`, MIT license, ship `plugin.yaml` +
 entry module + a README with the permissions table. The bundled plugins are
 the reference set: `example-hello` (minimal skeleton), `telegram-approval`
 and `discord-approval` (HITL transport plugins), `mcp-bridge`
-(admin-configured dynamic network targets, structured results into run
-variables), `text-guard`, `searxng-search` and `files-io` (the v0.4.3 free
-pack: config forms, secrets and the fs jail in action), `net-doctor` and
-`tarelgo-logs` (the v0.4.4 free pack: own-socket probes against
-admin-configured targets, rotated JSONL records in the fs jail).
+(admin-configured dynamic network targets — Streamable HTTP AND stdio —
+structured results into run variables), `text-guard`, `searxng-search` and
+`files-io` (the v0.4.3 free pack: config forms, secrets and the fs jail in
+action), `net-doctor` and `tarelgo-logs` (the v0.4.4 free pack: own-socket
+probes against admin-configured targets, rotated JSONL records in the fs
+jail; v1.1 adds the `log_digest` -> Discourse report).
