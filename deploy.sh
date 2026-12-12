@@ -6,9 +6,9 @@ set -euo pipefail
 # ─── Config ────────────────────────────────────────────────────
 REPO="${AIA_REPO:-https://github.com/TarelGo/tarelgo-aia.git}"
 SERVICE_NAME="${AIA_SERVICE_NAME:-tarelgo-aia}"
-PORT="${AIA_PORT:-8000}"
 SILENT="${AIA_SILENT:-0}"
 INSTALL_DIR="${AIA_INSTALL_DIR:-}"
+PORT="${AIA_PORT:-}" # Может быть пустым, определится ниже
 
 # ─── Colors ────────────────────────────────────────────────────
 G='\033[0;32m'; Y='\033[1;33m'; R='\033[0;31m'; C='\033[0;36m'; N='\033[0m'
@@ -18,7 +18,6 @@ err()  { echo -e "${R}✖${N} $*" >&2; }
 hint() { echo -e "${C}→${N} $*"; }
 
 # ─── Interactive prompt that works with `curl | bash` ─────────
-# When stdin is a pipe, read from /dev/tty so prompts still work.
 ask() {
   local prompt="$1" default="${2:-}" answer=""
   if [[ "$SILENT" == "1" ]]; then
@@ -52,7 +51,6 @@ normalize_path() {
 find_existing_install() {
   local found=()
 
-  # 1. From systemd service
   if command -v systemctl >/dev/null 2>&1; then
     local wd
     wd=$(systemctl show "$SERVICE_NAME" -p WorkingDirectory --value 2>/dev/null || true)
@@ -61,23 +59,19 @@ find_existing_install() {
     fi
   fi
 
-  # 2. Common locations
   for p in "$HOME/tarelgo-aia" "/opt/tarelgo-aia" "/var/www/tarelgo-aia" "/srv/tarelgo-aia"; do
     [[ -d "$p/.git" && -f "$p/aia/config.py" ]] && found+=("$p")
   done
 
-  # 3. Shallow search in $HOME for dirs named tarelgo-aia
   while IFS= read -r d; do
     [[ -d "$d/.git" && -f "$d/aia/config.py" ]] && found+=("$d")
   done < <(find "$HOME" -maxdepth 3 -type d -name "tarelgo-aia" 2>/dev/null || true)
 
-  # Deduplicate, preserve order
   printf '%s\n' "${found[@]}" | awk '!seen[$0]++'
 }
 
-# ─── Choose install directory (interactive) ───────────────────
+# ─── Choose install directory ─────────────────────────────────
 choose_install_dir() {
-  # Priority: env var beats everything
   if [[ -n "$INSTALL_DIR" ]]; then
     log "Using AIA_INSTALL_DIR from env: $INSTALL_DIR"
     INSTALL_DIR=$(normalize_path "$INSTALL_DIR")
@@ -110,7 +104,6 @@ choose_install_dir() {
     fi
     answer=$(ask "Install directory" "$default_dir")
 
-    # Did user type a number?
     if [[ "$answer" =~ ^[0-9]+$ ]]; then
       local idx=$((answer - 1))
       if [[ "$idx" -ge 0 && "$idx" -lt "${#arr[@]}" ]]; then
@@ -130,7 +123,6 @@ choose_install_dir() {
     INSTALL_DIR=$(normalize_path "$answer")
   fi
 
-  # Confirm
   echo
   if [[ -d "$INSTALL_DIR/.git" ]]; then
     local remote
@@ -148,6 +140,57 @@ choose_install_dir() {
     exit 1
   else
     log "Mode: ${C}FRESH INSTALL${N} → $INSTALL_DIR"
+  fi
+}
+
+# ─── Choose port ──────────────────────────────────────────────
+choose_port() {
+  # 1. Env var priority
+  if [[ -n "$PORT" ]]; then
+    log "Using AIA_PORT from env: $PORT"
+    return
+  fi
+
+  # 2. Detect from existing systemd service
+  local svc="/etc/systemd/system/${SERVICE_NAME}.service"
+  if [[ -f "$svc" ]]; then
+    local detected
+    detected=$(sed -n 's/.*--port[ =]\([0-9]\+\).*/\1/p' "$svc" | head -1 || true)
+    if [[ -n "$detected" ]]; then
+      PORT="$detected"
+      log "Detected port from systemd service: $PORT"
+    fi
+  fi
+
+  # 3. Detect from .env
+  if [[ -f "$INSTALL_DIR/.env" ]]; then
+    local env_port
+    env_port=$(sed -n 's/^AIA_PORT=\([0-9]\+\).*/\1/p' "$INSTALL_DIR/.env" | head -1 || true)
+    if [[ -n "$env_port" ]]; then
+      PORT="$env_port"
+      log "Detected port from .env: $PORT"
+    fi
+  fi
+
+  # 4. Fallback to default 8000
+  PORT="${PORT:-8000}"
+
+  # 5. Ask user
+  if [[ "$SILENT" == "0" ]]; then
+    local answer
+    answer=$(ask "Port for the admin panel" "$PORT")
+    PORT="$answer"
+  fi
+
+  # 6. Validate
+  if ! [[ "$PORT" =~ ^[0-9]+$ ]] || [[ "$PORT" -lt 1 ]] || [[ "$PORT" -gt 65535 ]]; then
+    err "Invalid port: $PORT (must be 1–65535)"
+    exit 1
+  fi
+
+  # 7. Check if port is in use (optional warning)
+  if command -v ss >/dev/null 2>&1 && ss -tuln 2>/dev/null | grep -q ":$PORT "; then
+    warn "Port $PORT appears to be in use by another process. The service may fail to start."
   fi
 }
 
@@ -207,6 +250,10 @@ setup_env() {
   cd "$INSTALL_DIR"
   if [[ -f ".env" ]]; then
     log ".env exists — leaving as is"
+    # Ensure AIA_PORT is saved to .env for next runs
+    if ! grep -q "^AIA_PORT=" .env; then
+      echo "AIA_PORT=$PORT" >> .env
+    fi
     return
   fi
 
@@ -216,6 +263,7 @@ setup_env() {
   local admin_path
   admin_path="panel-$(python3 -c 'import secrets; print(secrets.token_urlsafe(16))')"
   sed -i "s|^AIA_ADMIN_PATH=.*|AIA_ADMIN_PATH=$admin_path|" .env
+  echo "AIA_PORT=$PORT" >> .env
 
   if [[ "$SILENT" == "0" ]]; then
     echo
@@ -244,6 +292,12 @@ setup_service() {
   local svc="/etc/systemd/system/${SERVICE_NAME}.service"
 
   if [[ -f "$svc" ]]; then
+    # Update the port in the existing service file if it changed
+    if ! grep -q "\-\-port $PORT" "$svc"; then
+      log "Updating port in existing service file to $PORT"
+      sudo sed -i "s|\-\-port [0-9]*|--port $PORT|g" "$svc"
+      sudo systemctl daemon-reload
+    fi
     log "Service exists — restarting"
     sudo systemctl restart "$SERVICE_NAME"
     return
@@ -320,6 +374,8 @@ main() {
   check_prereqs
   echo
   choose_install_dir
+  echo
+  choose_port
   echo
   install_or_update
   setup_python
