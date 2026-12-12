@@ -164,4 +164,6 @@ the reference set: `example-hello` (minimal skeleton), `telegram-approval`
 and `discord-approval` (HITL transport plugins), `mcp-bridge`
 (admin-configured dynamic network targets, structured results into run
 variables), `text-guard`, `searxng-search` and `files-io` (the v0.4.3 free
-pack: config forms, secrets and the fs jail in action).
+pack: config forms, secrets and the fs jail in action), `net-doctor` and
+`tarelgo-logs` (the v0.4.4 free pack: own-socket probes against
+admin-configured targets, rotated JSONL records in the fs jail).

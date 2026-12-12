@@ -1,0 +1,48 @@
+name: net-doctor
+version: 1.0.0
+api: ">=1.2"
+description: >
+  Network and LLM connectivity diagnostics: DNS resolution (system vs public
+  resolvers), TCP/TLS probes with certificate expiry days, and per-provider
+  liveness checks against the LLM APIs the pride uses (Gemini, Groq,
+  OpenRouter, OpenAI, Anthropic or any admin-defined endpoint). Built for
+  patrol tasks: schedule net_report once a day, read the verdict in the
+  journal, alert through telegram/discord when something is down. Hosts are
+  admin-configured — a tree param can only pick a subset by name, never add
+  a target. Stdlib + httpx, no new dependencies, no background threads.
+entry: plugin.py
+permissions:
+  # Probe targets are ADMIN-CONFIGURED at runtime (config fields), so the
+  # host set cannot be declared statically. The plugin opens its own
+  # socket/httpx connections to exactly those hosts and nothing else — no
+  # host ever comes from a tree param (same model as mcp-bridge). See README.
+  network: []
+  secrets:
+    - llm_keys_json
+  fs: false
+  config:
+    - {key: hosts, title: "Hosts to watch, comma-separated", default: "api.groq.com,generativelanguage.googleapis.com,openrouter.ai",
+       tip: "Hosts net-doctor probes, comma-separated (max 20). Trees select a subset by name; adding targets happens only here."}
+    - {key: port, title: "TCP port to probe (default 443)", default: "443",
+       tip: "TCP port used by net_probe (1-65535, default 443). A tree can override per call — the host is still limited to this list."}
+    - {key: timeout_sec, title: "Per-operation timeout, s (1-15)", default: "3",
+       tip: "Timeout for each DNS / TCP / TLS / HTTP step (1-15 s). Keep it small: an action must fit inside AIA_PLUGIN_ACTION_TIMEOUT (default 20 s) — raise that env var for bigger sweeps."}
+    - {key: dns_servers, title: "Public resolvers to cross-check DNS, e.g. 1.1.1.1,8.8.8.8 or 127.0.0.1:5353", default: "1.1.1.1,8.8.8.8",
+       tip: "Resolvers used by net_dns_check to cross-check the system answer (ip or ip:port, port 53 by default). Internal hosts (loopback/private) are skipped."}
+    - {key: endpoints_json, title: "Optional extra LLM endpoints, JSON {provider: url}", default: "",
+       tip: "Optional JSON map adding or overriding providers for llm_ping, e.g. {\"vllm\": \"https://llm.example.com/v1/models\"}. Built-ins: gemini, groq, openrouter, openai, anthropic."}
+    - {key: allow_insecure, title: "Allow skipping TLS verification (0/1)", default: "0",
+       tip: "1 = net_probe may probe public hosts with certificate verification off (self-signed / pinned TLS). Internal hosts never verify anyway. Keep 0 unless you need it."}
+actions:
+  - name: net_probe
+    description: "DNS + TCP (+TLS certificate) probe of the watched hosts -> {probe.results}; ok only when every probed host is healthy."
+    function: action_net_probe
+  - name: net_dns_check
+    description: "Cross-check system DNS answers against public resolvers (1.1.1.1 / 8.8.8.8 by default) -> {dns.results}; catches a poisoned or misconfigured VPS resolver."
+    function: action_net_dns_check
+  - name: llm_ping
+    description: "Liveness check of the LLM APIs -> {llm_ping.results}; without keys an HTTP 401 still proves the endpoint is reachable; with keys a real 200 is required."
+    function: action_llm_ping
+  - name: net_report
+    description: "Full sweep: probe + DNS cross-check + LLM ping in one compact text report -> {report.text} — ideal for a scheduled patrol task."
+    function: action_net_report

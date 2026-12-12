@@ -1,0 +1,41 @@
+name: tarelgo-logs
+version: 1.0.0
+api: ">=1.2"
+description: >
+  TarelGo Logs — extended structured logging for the pride and the TarelGo
+  ecosystem. Trees append JSONL events (level, tag, agent, run, message)
+  into a rotated log file inside the plugin's private data dir; log_tail
+  returns the last entries for NEURO summaries or Telegram alerts, log_stats
+  counts by level and tag. Perfect for testing and debugging: milestones,
+  counters, checkpoints — greppable on the VPS with plain jq/grep, readable
+  from Action Trees. No network, no secrets, no new dependencies.
+entry: plugin.py
+permissions:
+  network: []
+  secrets: []
+  fs: true
+  approvals: false
+  config:
+    - {key: level, title: "Minimum level to write (debug/info/warn/error)", default: "info",
+       tip: "Events below this level are dropped (debug < info < warn < error). Set debug while testing, info in production."}
+    - {key: source, title: "Default tag when a tree passes none", default: "aia",
+       tip: "Default event tag (1-32 chars: letters, digits, _ . -). Tags make tailing selective: payments, discourse, mcp, patrol."}
+    - {key: max_file_mb, title: "Rotate the log past this size, MB (1-50)", default: "5",
+       tip: "events.jsonl rotates to events.1.jsonl ... when it grows past this size. Weak-VPS friendly: the newest file always stays bounded."}
+    - {key: max_files, title: "Rotated files to keep (1-9)", default: "3",
+       tip: "How many rotated files (events.N.jsonl) survive before the oldest is dropped."}
+    - {key: echo_bell, title: "Mirror events into the event bell (0/1)", default: "0",
+       tip: "1 = every written event also goes through ctx.log() so it shows on the dashboard event bell. Off by default — the bell is for surprises, the file is for history."}
+actions:
+  - name: log_event
+    description: "Append one structured event (level/tag/message, {text} interpolated) to the rotated JSONL log."
+    function: action_log_event
+  - name: log_mark
+    description: "Convenience milestone: info-level event tagged 'mark' — checkpoints between tree steps."
+    function: action_log_mark
+  - name: log_tail
+    description: "Last N events, optionally filtered by minimum level and tag -> {logs.text} / {logs.count}."
+    function: action_log_tail
+  - name: log_stats
+    description: "Counts by level and top tags across all log files + file sizes -> {logs.stats}."
+    function: action_log_stats

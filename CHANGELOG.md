@@ -4,6 +4,42 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.4] — 2026-12-12
+
+### Added
+
+- **net-doctor plugin (free) — the network doctor.** Diagnostics built for
+  patrol tasks: `net_probe` (DNS + TCP + TLS handshake per watched host,
+  certificate expiry days), `net_dns_check` (system resolver vs public
+  resolvers 1.1.1.1/8.8.8.8 via a hand-rolled UDP A-query — catches a
+  poisoned or misconfigured VPS resolver), `llm_ping` (liveness of Gemini /
+  Groq / OpenRouter / OpenAI / Anthropic or any admin endpoint; without a
+  key a 401 still proves the link, with keys a real 200 is required) and
+  `net_report` (all of it in one compact `{report.text}`). Hosts are
+  admin-configured; tree params can only pick a subset by name. Stdlib +
+  httpx, no new dependencies, no background threads.
+- **tarelgo-logs plugin (free) — TarelGo Logs.** Extended structured
+  logging for the pride and the ecosystem: `log_event` / `log_mark` append
+  JSONL records (ts, level, tag, agent, run_id, message, `{text}`
+  interpolated) into a rotated file inside the kernel-jailed data dir
+  (`events.jsonl` -> `events.N.jsonl`, size-capped); `log_tail` and
+  `log_stats` read events back into `{logs.text}` / `{logs.stats}` for
+  NEURO summaries or Telegram alerts. Level filtering (debug while
+  testing, info in production), optional echo into the event bell,
+  greppable on the VPS with plain jq/grep. No network, no secrets.
+- Tests: `tests/test_local_v044.py` — 48 checks, ALL GREEN: TCP/TLS probes
+  against a real self-signed openssl endpoint (cert-expiry parsing), a
+  stub UDP DNS server for the cross-check (match + poisoning detection),
+  stub LLM endpoints for the honest 401/auth-failed semantics, log
+  write/tail/stats/rotation, escapes and clean-refusal paths, and an
+  end-to-end mark -> tail tree through the real dispatcher. Historical
+  suites synced (version line, 9 bundled manifests).
+
+### Changed
+
+- README: the bundled plugin map now lists nine plugins with the v0.4.4
+  additions and their actions.
+
 ## [0.4.3] — 2026-12-12
 
 ### Added

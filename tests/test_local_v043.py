@@ -226,7 +226,7 @@ from aia import config, crypto, db  # noqa: E402
 from aia.engine import actions, tree  # noqa: E402
 from aia.plugins import manager, spec as spec_mod  # noqa: E402
 
-check("config: VERSION is 0.4.3", config.VERSION == "0.4.3", config.VERSION)
+check("config: VERSION is 0.4.4", config.VERSION == "0.4.4", config.VERSION)
 check("config: no new dependencies needed (plugin api unchanged)",
       config.PLUGIN_API_VERSION == "1.2", config.PLUGIN_API_VERSION)
 
@@ -248,7 +248,7 @@ discovered = manager.discover()
 ok_disc = {r["name"]: r["ok"] for r in discovered}
 for name in NEW:
     check(f"discover: {name} ok", ok_disc.get(name) is False or ok_disc.get(name), "")
-check("discover: 7 bundled manifests found", len(discovered) == 7,
+check("discover: 9 bundled manifests found", len(discovered) == 9,
       ", ".join(sorted(ok_disc)))
 
 # configure before enable so on_load logs success, not a warning

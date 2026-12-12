@@ -152,8 +152,16 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
   capability-scoped (network / secrets / fs / config / approvals), with
   admin-editable settings (+ hover `tip:` per field), hook-based lifecycle
   (`on_load`, `on_unload`, `on_error`), hard timeouts with a *degraded*
-  flag: a hung or crashing plugin can never take the kernel down. Seven
+  flag: a hung or crashing plugin can never take the kernel down. Nine
   bundled plugins ship in `plugins/`:
+  - `net-doctor` (v0.4.4) — the network doctor: DNS + TCP + TLS probes
+    (certificate expiry days), system-vs-public resolver cross-check,
+    LLM API liveness (a keyless 401 still proves the link); one
+    `net_report` action is a whole patrol task.
+  - `tarelgo-logs` (v0.4.4) — TarelGo Logs: structured JSONL event log in
+    the kernel-jailed data dir (levels, tags, agent, run), rotated;
+    trees write milestones with `log_event` / `log_mark` and read them
+    back with `log_tail` / `log_stats` — greppable on the VPS with jq.
   - `mcp-bridge` (v0.4.3, **MCP native**) — connect any Model Context
     Protocol server over Streamable HTTP; its tools become tree actions
     (`mcp_ping` / `mcp_tools` / `mcp_call`), results land in run variables.
@@ -206,40 +214,6 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
     declared per manifest and shown on the Plugins page.
 
 ## Quickstart
-
-## One-line install
-
-On any fresh Ubuntu/Debian server:
-
-```bash
-curl -sSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/deploy.sh | bash
-```
-
-The script **searches for existing installations first**, shows what it
-found, and lets you pick — or type a new path. Then it installs (or updates),
-sets up a venv, generates a hidden admin path, asks for LLM API keys,
-creates a systemd service, and starts AIA.
-
-Re-run the same command anytime to update — it detects the existing
-install and does a `git pull`.
-
-### Non-interactive (CI, automation)
-
-```bash
-AIA_INSTALL_DIR=/opt/tarelgo-aia AIA_SILENT=1 \
-  GEMINI_API_KEY=... GROQ_API_KEY=... \
-  curl -sSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/deploy.sh | bash
-```
-
-### Prefer to inspect first
-
-```bash
-curl -sSLO https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/deploy.sh
-less deploy.sh
-bash deploy.sh
-```
-
-## Manual installation:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -335,13 +309,15 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.4.3 — kernel: `visit_read`, `check_replies`,
+Actions available in v0.4.4 — kernel: `visit_read`, `check_replies`,
 `http_call`, `post`, `comment`, `like`, `discourse_read_topic`,
 `discourse_post_reply` (idempotency, `max_per_day`, propose-mode),
 `generate_text`, `store`, `notify_admin`, `wait_approval` (HITL pause);
 bundled plugins: `telegram_send`, `discord_send`, `mcp_ping`, `mcp_tools`,
 `mcp_call`, `text_guard`, `searxng_search`, `files_write`, `files_read`,
-`files_list` — plus anything your enabled plugins register.
+`files_list`, `net_probe`, `net_dns_check`, `llm_ping`, `net_report`,
+`log_event`, `log_mark`, `log_tail`, `log_stats` — plus anything your
+enabled plugins register.
 
 `http_call` (and every HTTP action) captures its response: JSON responses
 become `{response.field.sub}` for later actions, non-JSON wraps as
