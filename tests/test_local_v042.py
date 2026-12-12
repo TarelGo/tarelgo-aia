@@ -47,7 +47,7 @@ from aia import config, crypto, db  # noqa: E402
 from aia.engine import actions, providers, runner, tree  # noqa: E402
 
 # ---------------------------------------------------------------- version
-check("config: VERSION is 0.4.2", config.VERSION == "0.4.2", config.VERSION)
+check("config: VERSION is 0.4.3", config.VERSION == "0.4.3", config.VERSION)
 check("config: LLM_TIMEOUT_SEC default 120", config.LLM_TIMEOUT_SEC == 120, str(config.LLM_TIMEOUT_SEC))
 check("config: watchdog default 240", config.ACTION_WATCHDOG_SEC == 240, str(config.ACTION_WATCHDOG_SEC))
 check("config: 429 cap default 120", config.RETRY_AFTER_MAX_SEC == 120, str(config.RETRY_AFTER_MAX_SEC))

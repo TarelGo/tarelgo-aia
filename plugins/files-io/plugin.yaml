@@ -1,0 +1,23 @@
+name: files-io
+version: 1.0.0
+api: ">=1.2"
+description: >
+  The pride's scratchpad: read/write/list UTF-8 text files inside the
+  plugin's private, kernel-jailed data dir (data/plugins/files-io/).
+  Prompt libraries, drafts between tree steps, simple CSV handoffs.
+entry: plugin.py
+permissions:
+  network: []
+  secrets: []
+  fs: true
+  config: []
+actions:
+  - name: files_write
+    description: "Write (or append) UTF-8 text into a file inside the plugin sandbox; templates render in 'path' and 'content'."
+    function: action_files_write
+  - name: files_read
+    description: "Read a UTF-8 text file from the plugin sandbox; the text lands in a run variable ({file.text} by default)."
+    function: action_files_read
+  - name: files_list
+    description: "List files (name, size, dir flag) in a sandbox subdirectory -> {files.entries} by default."
+    function: action_files_list

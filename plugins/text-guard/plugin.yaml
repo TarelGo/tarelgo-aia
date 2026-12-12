@@ -1,0 +1,29 @@
+name: text-guard
+version: 1.0.0
+api: ">=1.2"
+description: >
+  Local pre-publication filter for the pride: stop-words, banned domains,
+  shouting (CAPS ratio), length caps and custom regexes. Zero network, zero
+  dependencies — the AI-safety net before any publish/HITL step.
+entry: plugin.py
+permissions:
+  network: []
+  secrets: []
+  fs: true
+  config:
+    - {key: banned_words, title: "Banned words/phrases", default: "",
+       tip: "Comma-separated, case-insensitive, whole-word match, any language. For long lists use the file data/plugins/text-guard/rules.json instead."}
+    - {key: banned_domains, title: "Banned link domains", default: "",
+       tip: "Comma-separated domains; subdomains are banned too (evil.com bans sub.evil.com). Checked against every link found in the text."}
+    - {key: banned_patterns, title: "Banned regexes", default: "",
+       tip: "Comma-separated Python regexes (re.search, case-insensitive). Keep each under ~100 chars; bulk lists go to rules.json."}
+    - {key: allow_links, title: "Allow links (0/1)", default: "1",
+       tip: "0 — any link in the text blocks it. 1 — links allowed, but banned_domains still apply."}
+    - {key: max_caps_ratio, title: "Max CAPS ratio (0=off)", default: "0",
+       tip: "Share of UPPERCASE among letters (0-1). Example: 0.6 blocks 60%+ shouting texts. Needs 40+ letters to judge; 0 = off."}
+    - {key: max_length, title: "Max text length (0=off)", default: "0",
+       tip: "Characters allowed in the text. 0 = off."}
+actions:
+  - name: text_guard
+    description: "Screen a text against local rules; mode=block fails the run when dirty, mode=flag passes with a FLAGGED verdict. Verdict lands in {guard.*}."
+    function: action_text_guard

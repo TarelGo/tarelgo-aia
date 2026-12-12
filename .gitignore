@@ -10,16 +10,3 @@ venv/
 .venv/
 .pytest_cache/
 *.log
-
-# Pro plugins (paid/licensed, not for public repo)
-plugins/airtable-pro/
-plugins/backup-pro/
-plugins/google-drive-pro/
-plugins/google-sheets-pro/
-plugins/llm-providers-pro/
-plugins/local-db-pro/
-plugins/notion-pro/
-plugins/rss-monitor-pro/
-plugins/slack-approval/
-plugins/smtp-mailer/
-plugins/webhook-out/

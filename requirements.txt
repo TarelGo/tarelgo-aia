@@ -1,6 +1,6 @@
-# TarelGo AIA v0.4.1 — dependencies (all free/open-source, no Docker needed)
-# No new dependencies in v0.4.1: the Read-Think-Write loop (discourse_*
-# connector actions, agent gate key) rides on the existing stack
+# TarelGo AIA v0.4.3 — dependencies (all free/open-source, no Docker needed)
+# No new dependencies in v0.4.3: the v0.4.3 plugin pack (mcp-bridge,
+# text-guard, searxng-search, files-io) rides on the existing stack
 # (stdlib + httpx + cryptography).
 fastapi>=0.110
 uvicorn[standard]>=0.29

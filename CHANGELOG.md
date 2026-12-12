@@ -4,6 +4,67 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.3] — 2026-12-12
+
+### Added
+
+- **mcp-bridge plugin (free) — "MCP native" becomes true.** Connects any
+  Model Context Protocol server over Streamable HTTP: `mcp_ping`,
+  `mcp_tools`, `mcp_call`. Sessions cached per server with one automatic
+  re-initialize on an expired `Mcp-Session-Id` (HTTP 404), responses parsed
+  both as JSON and SSE; tool results land in run variables (`{mcp.text}`,
+  `{mcp.content}`, `{mcp.structured}`) for later tree nodes. Servers are
+  admin-configured in the Fernet-encrypted `servers_json` secret; trees
+  reference them by name only, public hosts must use https, redirects are
+  not followed. The kernel stayed untouched — Plugin API 1.2 surface only.
+- **text-guard plugin (free) — the pride's immune system.** A local,
+  zero-network pre-publication filter: banned words (unicode whole-word,
+  Cyrillic included), banned domains (subdomains included), custom regexes,
+  links policy, CAPS-ratio ("shouting") and length caps. `mode: block`
+  fails the run loudly, `mode: flag` passes with a FLAGGED verdict for the
+  HITL queue. Verdict + `{guard.masked_text}` (words -> `***`, banned links
+  -> `[link removed]`) land in run variables; bulk lists via
+  `data/plugins/text-guard/rules.json`.
+- **searxng-search plugin (free) — the pride's eyes.** Web research through
+  the admin's self-hosted SearXNG (JSON API, no vendor keys): normalized
+  results in `{search.results}`, an LLM-ready numbered list in
+  `{search.text}`. Live hints for the two classic setup mistakes (JSON
+  format disabled in settings.yml; limiter 403) and optional HTTP basic
+  auth via a secret.
+- **files-io plugin (free) — the pride's scratchpad.** `files_write`
+  (append supported) / `files_read` / `files_list` over UTF-8 text inside
+  the kernel-jailed `data/plugins/files-io/` sandbox: `..` traversal,
+  absolute paths and any escape outside the base are rejected; no network,
+  no deletion.
+- `CHANGELOG.md` now ships in the repository root (this file).
+
+### Changed
+
+- **README rewritten for The Pride** — the quick start and the feature map
+  use the v0.4.2 page names (Tasks / Pride / Patrol / Chat) and roles
+  (Prime / Hunter / Advisor); the action list now names all kernel and
+  bundled-plugin actions of v0.4.3; the glossary defines The Pride and MCP.
+- `docs/PLUGIN_API.md` — the stale "plugin template (coming in v0.3.2)"
+  promise replaced with the bundled reference set (mcp-bridge, text-guard,
+  searxng-search, files-io join the transports).
+- Plugin READMEs for the four new plugins document actions, config,
+  secrets, permissions and worked tree examples.
+
+### Technical
+
+- **Kernel untouched** except the version string: the whole feature set
+  rides on Plugin API 1.2 (manifest actions, ctx.http/secret/config/
+  data_path, worker-pool timeouts). Plugin actions store structured results
+  into the run context `vars` — the documented template namespace — no
+  interpreter changes.
+- No new dependencies: httpx + stdlib only (requirements.txt header updated).
+- Regression: new unit suite `tests/test_local_v043.py` (74 checks: MCP
+  stub server over JSON and SSE incl. session-retry and degraded-free
+  config errors; text-guard rule engine incl. Cyrillic and rules.json;
+  SearXNG stubs incl. HTML/403 hints; sandbox escape attempts; end-to-end
+  trees through the real dispatcher). All previous suites (v0.3.3 … v0.4.2,
+  plugins, transports) kept green.
+
 ## [0.4.2] — 2026-12-12
 
 ### Fixed

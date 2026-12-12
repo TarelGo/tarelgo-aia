@@ -1,0 +1,32 @@
+name: mcp-bridge
+version: 1.0.0
+api: ">=1.2"
+description: >
+  Model Context Protocol bridge: connect any MCP server over Streamable HTTP
+  and call its tools from Action Trees (mcp_ping / mcp_tools / mcp_call).
+  Tool results land in run variables ({mcp.text} by default) for later nodes.
+entry: plugin.py
+permissions:
+  # Note: MCP servers are ADMIN-CONFIGURED at runtime (plugin secret
+  # servers_json), so the URL set cannot be declared statically here.
+  # The plugin opens its own httpx connections to exactly those URLs and
+  # nothing else -- no URL ever comes from a tree param. See README.
+  network: []
+  secrets:
+    - servers_json
+  fs: false
+  config:
+    - {key: timeout_sec, title: "Tool call timeout, s", default: "15",
+       tip: "Per-request timeout (5-120 s). Must fit inside AIA_PLUGIN_ACTION_TIMEOUT (default 20 s) — raise that env var if you need slower tools."}
+    - {key: max_result_chars, title: "Max result text chars", default: "4000",
+       tip: "Each text block stored into the run variable is truncated to this length (200-20000). Raw JSON-RPC errors are never truncated."}
+actions:
+  - name: mcp_ping
+    description: "MCP bridge: initialize a server and send ping — verify the connection and get its name/version."
+    function: action_mcp_ping
+  - name: mcp_tools
+    description: "MCP bridge: list the tools an MCP server exposes; stores them into a run variable ({mcp_tools.tools} by default)."
+    function: action_mcp_tools
+  - name: mcp_call
+    description: "MCP bridge: call one tool on an MCP server; the result (text + raw content) lands in a run variable ({mcp.text} by default)."
+    function: action_mcp_call

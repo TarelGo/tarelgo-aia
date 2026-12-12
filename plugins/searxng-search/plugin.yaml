@@ -1,0 +1,31 @@
+name: searxng-search
+version: 1.0.0
+api: ">=1.2"
+description: >
+  The pride's eyes: web research through YOUR self-hosted SearXNG instance
+  (metasearch, no API keys, no third parties). Results land in a run
+  variable ({search.results}, {search.text}) ready for generate_text.
+entry: plugin.py
+permissions:
+  # The SearXNG base URL is ADMIN-CONFIGURED (config field base_url), so it
+  # cannot be declared statically in permissions.network. The plugin opens
+  # its own httpx connection to exactly that URL and nowhere else.
+  network: []
+  secrets:
+    - basic_auth
+  fs: false
+  config:
+    - {key: base_url, title: "SearXNG base URL", default: "http://127.0.0.1:8888",
+       tip: "Root of your SearXNG instance. Plain http is allowed for loopback/private hosts only; public hosts must use https."}
+    - {key: default_limit, title: "Default result limit", default: "5",
+       tip: "How many results to keep unless the tree passes params.limit (1-20)."}
+    - {key: language, title: "Default language", default: "",
+       tip: "SearXNG language code, e.g. en, ru, en-US. Empty = all languages. A tree can override it with params.language."}
+    - {key: safe_search, title: "Safe search (0/1/2)", default: "1",
+       tip: "0 = off, 1 = moderate, 2 = strict. A tree can override it with params.safe_search."}
+    - {key: result_text_max_chars, title: "Max {search.text} chars", default: "4000",
+       tip: "The compact numbered list built for LLM prompts is truncated to this length (200-8000)."}
+actions:
+  - name: searxng_search
+    description: "Search the web through your self-hosted SearXNG (JSON API); normalized results -> {search.results}, LLM-ready text -> {search.text}."
+    function: action_searxng_search

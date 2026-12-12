@@ -159,7 +159,9 @@ serialized into `runs.state`, and a pending approval row is created.
 ## 8. Publishing
 
 Name repos `tarelgo-plugin-<name>`, MIT license, ship `plugin.yaml` +
-entry module + a README with the permissions table. Fork
-`tarelgo-plugin-template` (coming in v0.3.2) for the skeleton. The bundled
-`telegram-approval` and `discord-approval` plugins are the reference
-implementation of a transport plugin.
+entry module + a README with the permissions table. The bundled plugins are
+the reference set: `example-hello` (minimal skeleton), `telegram-approval`
+and `discord-approval` (HITL transport plugins), `mcp-bridge`
+(admin-configured dynamic network targets, structured results into run
+variables), `text-guard`, `searxng-search` and `files-io` (the v0.4.3 free
+pack: config forms, secrets and the fs jail in action).
