@@ -207,6 +207,35 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
 
 ## Quickstart
 
+## One-line install
+
+On any fresh Ubuntu/Debian server:
+
+```bash
+curl -sSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/deploy.sh | bash
+```
+
+The script installs prerequisites, clones the repo, sets up a venv,
+generates a hidden admin path, asks for LLM API keys, creates a systemd
+service, and starts AIA. Re-run the same command anytime to update.
+
+Prefer to inspect first:
+
+```bash
+curl -sSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/deploy.sh -o deploy.sh
+less deploy.sh
+bash deploy.sh
+```
+
+Non-interactive (keys via env):
+
+```bash
+AIA_SILENT=1 GEMINI_API_KEY=... GROQ_API_KEY=... \
+  curl -sSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/deploy.sh | bash
+```
+
+## Manual installation:
+
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
