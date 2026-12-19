@@ -1,0 +1,5 @@
+name: "TarelGo CodeQL config"
+paths-ignore:
+  - "tests/**"
+  - "scripts/demo_*.py"
+  - "plugins/*/tests/**"
