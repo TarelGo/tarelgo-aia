@@ -245,6 +245,22 @@ Flags win over env, env over interactive asks:
 `--path --port --bind --timezone --demo/--no-demo --service/--no-service --service-name --run-as --repo --ref --gemini-key --groq-key --openrouter-key --public-url --no-apt --yes --dry-run`.  
 Env twins: `AIA_PATH AIA_PORT AIA_BIND AIA_TIMEZONE AIA_DEMO_SEED AIA_REPO AIA_REF AIA_SERVICE_NAME AIA_RUN_AS` (+ `*_API_KEY`). Cron/CI: `--yes`.
 
+### Manual install (from git)
+
+No one-liners, you drive every step:
+
+```bash
+git clone https://github.com/TarelGo/tarelgo-aia.git tarelgo-aia
+cd tarelgo-aia
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env            # then edit: host, port, AIA_ADMIN_PATH, keys
+.venv/bin/uvicorn aia.web.app:app --host 127.0.0.1 --port 8000
+```
+
+Open `http://127.0.0.1:8000/<AIA_ADMIN_PATH>` for the first-run wizard. For the bundled plugin pack (the same folders under `plugins/`) nothing else is needed — they ship with the repo; to work ON the pack itself, see the
+[plugin-pack repo](https://github.com/TarelGo/tarelgo-aia-plugins) (`make install`, `make test`).
+
 ### First login
 
 Panel listens on `127.0.0.1` by default. From your laptop:

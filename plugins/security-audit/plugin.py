@@ -1,4 +1,4 @@
-"""TarelGo AIA — security-audit v1.0 (Plugin API 2.0, default ON).
+"""TarelGo AIA — security-audit v1.1 (Plugin API 2.0, default ON).
 
 The flight recorder of the security wave (Wave S2). Vulnerability class:
 not an attack itself but the BLINDNESS around attacks — without a journal
@@ -16,14 +16,19 @@ What it does — subscribe and record, decide nothing:
     capped at ~8 KB by the bus, so one line can never blow the disk.
   - `scope` config: `security` (default) records blocked/failed calls,
     approvals, plugin failures and every custom.* finding of the bundled
-    security plugins; `all` additionally records started/finished calls
-    and agent messages (apply after a plugin reload).
-  - Rotation: when audit.jsonl grows past `max_mb` it is renamed to
-    audit-<timestamp>.jsonl, a fresh file starts, and the oldest rotations
-    beyond `keep_rotations` are deleted. The journal stays bounded on a
-    small VPS disk.
+    security plugins (including the fail-closed wave events: email verdict
+    refusals, webhook HMAC refusals, audit rotations, low-disk warnings);
+    `all` additionally records started/finished calls and agent messages
+    (apply after a plugin reload).
+  - Rotation: when audit.jsonl grows past `max_mb` (config, following the
+    TARELGO_AUDIT_MAX_MB env var when empty; default 100 MB) it is moved
+    into the fs-jailed archive/ directory as audit-<timestamp>.jsonl, a
+    fresh file starts, and the oldest rotations are kept forever unless
+    `keep_rotations` > 0 — rotated by size, archived, NEVER DELETED by
+    default. The disk budget belongs to the OS logrotate config (see
+    deploy/ in the main repo), not to silent plugin-side pruning.
 
-Deliberate limits (honest scope for v1.0):
+Deliberate limits (honest scope for v1.x):
   - Plain JSONL, no cryptographic hash-chaining — tamper-evident evidence
     bundles are the compliance-evidence-chain plugin (Wave S4), not this.
   - The journal records what the bus saw. Decisions that never became
@@ -47,6 +52,18 @@ EVENTS_SECURITY = [
     "plugin.failed",
     "custom.security.injection", "custom.dlp.finding",
     "custom.limiter.exceeded",
+    # fail-closed wave (v1.1): refusals/warnings from the transports,
+    # the webhook hub, the evidence chain and net-doctor's disk sensor
+    "custom.email.verdict_rejected_no_code",
+    "custom.email.verdict_rejected_bad_code",
+    "custom.email.auth_fail",
+    "custom.webhook.rejected_no_secret",
+    "custom.webhook.rejected_bad_hmac",
+    "custom.webhook.hmac_optional",
+    "custom.telegram.refused",
+    "custom.discord.refused",
+    "custom.audit.rotated",
+    "custom.disk.low",
 ]
 EVENTS_EXTRA = [   # added in `all` scope
     "llm.call.started", "llm.call.finished",
@@ -59,9 +76,11 @@ _ROTATE_CHECK_EVERY = 64   # lines written between size checks
 
 
 class _Journal:
-    """Append-only JSONL writer with size rotation. One instance per
-    loaded plugin; the file lock serializes appends across event-bus
-    threads (handlers run inline in the emitter's thread)."""
+    """Append-only JSONL writer with size rotation into the archive/ dir.
+    One instance per loaded plugin; the file lock serializes appends
+    across event-bus threads (handlers run inline in the emitter's
+    thread). Rotated files are ARCHIVED, not deleted: keep == 0 (the
+    default) keeps every rotation forever."""
 
     def __init__(self, path: pathlib.Path, max_bytes: int, keep: int):
         self.path = path
@@ -94,16 +113,25 @@ class _Journal:
                     self.path.stat().st_size < self.max_bytes:
                 return
             stamp = time.strftime("%Y%m%d-%H%M%S")
-            rotated = self.path.with_name(f"audit-{stamp}.jsonl")
+            archive = self.path.parent / "archive"
+            archive.mkdir(parents=True, exist_ok=True)
+            rotated = archive / f"audit-{stamp}.jsonl"
+            suffix = 1
+            while rotated.exists():   # two rotations in one second:
+                suffix += 1           # never overwrite an earlier archive
+                rotated = archive / f"audit-{stamp}-{suffix}.jsonl"
             self.path.replace(rotated)
             self._prune()
         except OSError:
             pass   # rotation trouble is logged by the caller's next append
 
     def _prune(self) -> None:
+        """Only when keep > 0 (a deliberate admin cap): delete the oldest
+        archived journals. keep == 0 (the default) deletes nothing — the
+        disk budget belongs to the OS logrotate config, not to us."""
         if self.keep <= 0:
             return
-        base = self.path.parent
+        base = self.path.parent / "archive"
         rotations = sorted(base.glob("audit-*.jsonl"))
         for old in rotations[:-self.keep] if len(rotations) > self.keep else []:
             try:
@@ -135,14 +163,24 @@ def on_load(ctx):
     except Exception:  # noqa: BLE001 — config trouble falls back to security
         scope_raw = ""
     scope = scope_raw if scope_raw in ("security", "all") else "security"
+    # max_mb follows the explicit config value, then TARELGO_AUDIT_MAX_MB,
+    # then the built-in default (100 MB — the audit-wave threshold)
+    raw_mb = ""
     try:
-        max_mb = max(1, int(float(ctx.config("max_mb") or 20)))
-    except (TypeError, ValueError):
-        max_mb = 20
+        raw_mb = (ctx.config("max_mb") or "").strip()
+    except Exception:  # noqa: BLE001
+        raw_mb = ""
+    if not raw_mb:
+        import os
+        raw_mb = (os.environ.get("TARELGO_AUDIT_MAX_MB") or "").strip()
     try:
-        keep = max(0, int(float(ctx.config("keep_rotations") or 5)))
+        max_mb = max(1, int(float(raw_mb or 100)))
     except (TypeError, ValueError):
-        keep = 5
+        max_mb = 100
+    try:
+        keep = max(0, int(float(ctx.config("keep_rotations") or 0)))
+    except (TypeError, ValueError):
+        keep = 0
     try:
         path = ctx.data_path("audit.jsonl")
     except Exception:  # noqa: BLE001 — no fs permission: stay loud but alive
@@ -160,7 +198,8 @@ def on_load(ctx):
             subscribed += 1
     ctx.log("info", f"security-audit active — journal {path} "
                     f"(scope {scope}, {subscribed} events, "
-                    f"rotate at {max_mb} MB, keep {keep})")
+                    f"rotate at {max_mb} MB, "
+                    f"archives {'never deleted' if keep == 0 else f'keep {keep}'})")
 
 
 def on_unload(ctx):

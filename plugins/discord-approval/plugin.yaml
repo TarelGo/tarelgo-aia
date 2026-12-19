@@ -1,5 +1,5 @@
 name: discord-approval
-version: 1.1.0
+version: 1.1.1
 api: ">=1.2"
 description: >
   Free transport plugin: delivers pending HITL approvals to a Discord
@@ -18,6 +18,8 @@ permissions:
   config:
     - {key: channel_id, title: "Discord channel id the bot serves (Developer Mode -> Copy ID)", default: "", tip: "Discord channel id the bot serves. Enable Developer Mode in Discord settings, then right-click the channel and Copy ID."}
     - {key: allowed_users, title: "Discord user ids allowed to approve/reject, comma-separated", default: "", tip: "Discord user ids allowed to issue approve/reject verdicts, comma-separated. Right-click a member and Copy User ID (Developer Mode)."}
+events:
+  - custom.discord.refused
 actions:
   - name: discord_send
     description: Send a text message to the configured Discord channel ({text} placeholder supported).

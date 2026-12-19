@@ -186,11 +186,13 @@ manager.enable(AUDIT)
 AUDIT_MOD = manager._loaded[AUDIT].module
 
 # rotation + pruning, deterministic and off-bus
+# v1.3.1-security1: rotations are ARCHIVED (archive/ subdir), never deleted
+# by default; keep>0 is an explicit retention cap on the ARCHIVE.
 tmp = pathlib.Path(tempfile.mkdtemp(prefix="aia-audit-"))
 j = AUDIT_MOD._Journal(tmp / "audit.jsonl", max_bytes=2000, keep=2)
 for i in range(200):
     j.append("llm.call.started", {"n": i, "pad": "x" * 80})
-rotated = sorted(tmp.glob("audit-*.jsonl"))
+rotated = sorted((tmp / "archive").glob("audit-*.jsonl"))
 check("journal: size rotation produced rotated files",
       bool(rotated) and (tmp / "audit.jsonl").exists(),
       f"{len(rotated)} rotated")
@@ -198,11 +200,13 @@ check("journal: keep=2 prunes old rotations", len(rotated) <= 2,
       str([p.name for p in rotated]))
 tmp2 = pathlib.Path(tempfile.mkdtemp(prefix="aia-audit2-"))
 (tmp2 / "audit.jsonl").write_text("", encoding="utf-8")
+(tmp2 / "archive").mkdir(parents=True, exist_ok=True)
 for i in (1, 2, 3):
-    (tmp2 / f"audit-2026010{i}-000000.jsonl").write_text("x", encoding="utf-8")
+    (tmp2 / "archive" / f"audit-2026010{i}-000000.jsonl").write_text(
+        "x", encoding="utf-8")
 j2 = AUDIT_MOD._Journal(tmp2 / "audit.jsonl", max_bytes=10 ** 9, keep=2)
 j2._prune()
-left = sorted(p.name for p in tmp2.glob("audit-*.jsonl"))
+left = sorted(p.name for p in (tmp2 / "archive").glob("audit-*.jsonl"))
 check("journal: _prune keeps exactly the newest 2",
       left == ["audit-20260102-000000.jsonl", "audit-20260103-000000.jsonl"],
       str(left))

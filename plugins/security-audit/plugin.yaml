@@ -1,14 +1,17 @@
 name: security-audit
-version: 1.0.0
+version: 1.1.0
 api: ">=2.0"
 description: >
   The free, default-on flight recorder of TarelGo AIA. Subscribes to the
   kernel event bus and writes an append-only JSONL journal of every
   security-relevant decision: blocked/failed LLM and tool calls, HITL
   approvals (requested/granted/denied), plugin failures, and the custom.*
-  findings of the bundled security plugins (prompt-injection-guard,
-  dlp-redaction, resource-limiter). Rotation by size, bounded retention.
-  Zero network, zero new dependencies, zero ports.
+  findings of the bundled security plugins — including the fail-closed
+  wave events (email verdict refusals, webhook HMAC refusals, audit
+  rotations, low-disk warnings). Rotation BY SIZE (TARELGO_AUDIT_MAX_MB,
+  default 100 MB) moves the outgrown journal into the fs-jailed archive/
+  directory; ARCHIVES ARE NEVER DELETED by default. Zero network, zero
+  new dependencies, zero ports.
 entry: plugin.py
 priority: 900
 hooks: []
@@ -32,6 +35,16 @@ events:
   - custom.security.injection
   - custom.dlp.finding
   - custom.limiter.exceeded
+  - custom.email.verdict_rejected_no_code
+  - custom.email.verdict_rejected_bad_code
+  - custom.email.auth_fail
+  - custom.webhook.rejected_no_secret
+  - custom.webhook.rejected_bad_hmac
+  - custom.webhook.hmac_optional
+  - custom.telegram.refused
+  - custom.discord.refused
+  - custom.audit.rotated
+  - custom.disk.low
 on_failure: fail-closed
 default_on: true
 provides_ui_config: true
@@ -42,7 +55,7 @@ permissions:
   config:
     - {key: scope, title: "Journal scope", default: "security",
        tip: "security — blocked/failed calls, approvals, plugin failures and custom.* security findings; all — additionally every started/finished call and message (bigger journal). Apply with a plugin reload"}
-    - {key: max_mb, title: "Rotate journal at (MB)", default: "20",
-       tip: "when audit.jsonl exceeds this size it is renamed to audit-<timestamp>.jsonl and a fresh file starts"}
-    - {key: keep_rotations, title: "Rotated files to keep", default: "5",
-       tip: "oldest rotated files beyond this count are deleted; 0 keeps every rotation"}
+    - {key: max_mb, title: "Rotate journal at (MB, 1-1000)", default: "",
+       tip: "when audit.jsonl exceeds this size it moves into the fs-jailed archive/ directory and a fresh file starts. Leave empty to follow the TARELGO_AUDIT_MAX_MB env var — default 100 MB"}
+    - {key: keep_rotations, title: "Archived files to keep (0 = all)", default: "0",
+       tip: "0 (default) = rotated journals are archived and NEVER deleted. A positive number is a deliberate cap — the oldest archive files beyond it are deleted"}

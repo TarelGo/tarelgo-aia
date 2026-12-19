@@ -1,4 +1,4 @@
-"""temple 1.1.0 — offline unit suite (fake kernel + fake Discourse, no AIA).
+"""temple 2.0.0 — offline unit suite (fake kernel + fake Discourse, no AIA).
 
 Covers: manifest validity, store/retrieve/list/search roundtrip (FTS5),
 search mode=all|any and the LIKE fallback, DLP redaction (string + structured,
@@ -36,21 +36,30 @@ RUN_B = {"agent_id": "agentB", "agent_name": "Beta"}
 def test_manifest_valid(tmp_path):
     spec = spec_parse(HERE / "plugin.yaml")
     assert spec["name"] == "temple"
-    assert spec["version"] == "1.1.0"
+    assert spec["version"] == "2.0.0"
     assert spec["api"] == ">=2.0"
     assert spec["entry"] == "main.py"
     assert spec["permissions"]["fs"] is True
     assert spec["permissions"]["approvals"] is True
+    assert spec["permissions"]["pride"] is True
     assert spec["on_failure"] == "fail-open"
     names = [a["name"] for a in spec["actions"]]
-    assert names == ["temple_store", "temple_retrieve", "temple_list",
-                     "temple_search", "temple_forget", "temple_consolidate",
-                     "temple_export", "temple_import", "temple_stats",
-                     "temple_verify"]
+    assert names[:10] == ["temple_store", "temple_retrieve", "temple_list",
+                          "temple_search", "temple_forget", "temple_consolidate",
+                          "temple_export", "temple_import", "temple_stats",
+                          "temple_verify"]
+    assert set(names[10:]) == {
+        "temple_put", "temple_recall", "temple_ping", "temple_snapshot",
+        "temple_snapshot_list", "temple_reincarnate", "temple_pyre",
+        "temple_amend", "temple_history", "temple_confess", "temple_vigil",
+        "temple_gift", "temple_lineage", "temple_migrate", "temple_patrol"}
     cfg_keys = {c["key"] for c in spec["permissions"]["config"]}
     for k in ("auth_mode", "allow_cross_agent_write", "injection_screen",
-              "require_hitl_on_replace", "hitl_timeout_sec", "max_import_items"):
+              "require_hitl_on_replace", "hitl_timeout_sec", "max_import_items",
+              "driver", "remote_url", "node_tgid", "top_k",
+              "recency_half_life_days", "vigil_stale_days"):
         assert k in cfg_keys, k
+    assert "remote_token" in spec["permissions"]["secrets"]
     # every event the plugin may emit is declared in the manifest
     mod, ctx, disc = make_temple(tmp_path)
     assert set(mod._EVENT_MAP.values()) <= set(spec["events"])
@@ -516,7 +525,7 @@ def test_stats_and_event_signatures(tmp_path):
     body = json.loads(detail)
     assert body["fragments"]["total"] == 1
     assert body["fragments"]["by_kind"] == {"fact": 1}
-    assert body["backend"] == "sqlite-fts" and body["version"] == "1.1.0"
+    assert body["backend"] == "sqlite-fts" and body["version"] == "2.0.0"
     emitted = {name for name, _ in ctx.events}
     assert emitted <= declared, (emitted, declared)
     assert "custom.temple.store" in emitted

@@ -86,8 +86,12 @@ Captured records additionally carry `ev` (the kernel event name) and
 - **source** — default tag when a tree passes none (default `aia`).
   Bus records are tagged `bus`.
 - **max_file_mb** — rotate `events.jsonl` past this size (default `5`).
-- **max_files** — rotated files to keep, 1–9 (default `3`). Oldest is
-  dropped: a chatty pride can never fill the VPS disk.
+- **max_files** — rotated files in the active window, 1–9 (default `3`).
+  The newest file always stays bounded.
+- **archive_keep** — `0` (default) = the rotation that falls out of the
+  window is moved into the fs-jailed `archive/` directory
+  (`events-<timestamp>.jsonl`) and **never deleted**. A positive number
+  is a deliberate cap: the oldest archives beyond it are deleted.
 - **echo_bell** — `1` also mirrors every EXPLICIT record into the
   dashboard event bell. Bus records never ring the bell — the bell is
   for surprises, the file is for history.

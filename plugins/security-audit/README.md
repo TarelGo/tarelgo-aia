@@ -3,7 +3,6 @@
 The free, **default-on** flight recorder of TarelGo AIA (Plugin API 2.0,
 Wave S2). It decides nothing and blocks nothing — it records.
 
-![security-audit — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/security-audit.png)
 
 
 ## What it does
@@ -22,8 +21,8 @@ Subscribes to the kernel event bus and appends one JSON line per event to
 | Key | Default | Meaning |
 |---|---|---|
 | `scope` | `security` | `security` — blocked/failed calls, approvals, plugin failures, `custom.*` security findings. `all` — additionally every started/finished call and agent message. Apply with a reload. |
-| `max_mb` | `20` | rotate `audit.jsonl` to `audit-<timestamp>.jsonl` past this size |
-| `keep_rotations` | `5` | oldest rotated files beyond this are deleted (`0` = keep all) |
+| `max_mb` | *(empty)* | rotate `audit.jsonl` into the `archive/` directory past this size. Leave empty to follow `TARELGO_AUDIT_MAX_MB` (default **100 MB**) |
+| `keep_rotations` | `0` | `0` = rotated journals are ARCHIVED and **never deleted** (the disk budget belongs to the OS logrotate config — see `deploy/logrotate-tarelgo-aia.conf` in the main repo). A positive number is a deliberate cap: the oldest archives beyond it are deleted |
 
 ## What lands in the `security` scope
 
@@ -33,6 +32,12 @@ Subscribes to the kernel event bus and appends one JSON line per event to
 - `plugin.failed`
 - `custom.security.injection` (prompt-injection-guard), `custom.dlp.finding`
   (dlp-redaction), `custom.limiter.exceeded` (resource-limiter)
+- the fail-closed wave (v1.3.1-security1): `custom.email.verdict_rejected_no_code`
+  / `_bad_code` / `custom.email.auth_fail` (email-link),
+  `custom.webhook.rejected_no_secret` / `_bad_hmac` / `custom.webhook.hmac_optional`
+  (webhook-hub), `custom.telegram.refused` / `custom.discord.refused`
+  (transports), `custom.audit.rotated` (evidence chain), `custom.disk.low`
+  (net-doctor) — every refusal of the wave is on the record here
 
 ## Honest limits
 

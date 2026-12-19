@@ -1,10 +1,10 @@
 # net-doctor — network & LLM connectivity diagnostics
 
-The eyes of the pride. Four actions that answer, on schedule or before an
+The eyes of the pride. Five actions that answer, on schedule or before an
 important tree: **is the network healthy, is DNS lying, are the LLM APIs
-reachable?** Designed for the weakest link of a small VPS — the network.
+reachable — and is the disk about to drown the audit journals?** Designed
+for the weakest link of a small VPS — the network and the disk ceiling.
 
-![net-doctor — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/net-doctor.png)
 
 
 | Action | Answers | Run variable |
@@ -13,6 +13,7 @@ reachable?** Designed for the weakest link of a small VPS — the network.
 | `net_dns_check` | Does the system resolver answer the same as 1.1.1.1 / 8.8.8.8? | `{dns.results}` |
 | `llm_ping` | Is each LLM API reachable (Gemini / Groq / OpenRouter / OpenAI / Anthropic / yours)? | `{llm_ping.results}` |
 | `net_report` | All of the above in one compact text — perfect for a daily patrol task | `{report.text}` |
+| `disk_check` | Free disk space vs the audit-wave thresholds (default: warn below **10% free** or **500 MB** free, `disk_min_percent` / `disk_min_mb`) — the security journals are archived, never deleted, so the disk is their ceiling. An unhealthy verdict shouts `custom.disk.low` onto the event bus (once per hour) where security-audit records it | `{disk.results}` |
 
 Stdlib + httpx only. No background threads, no new dependencies.
 
@@ -23,7 +24,7 @@ Stdlib + httpx only. No background threads, no new dependencies.
 | `network` | `[]` (empty, on purpose) | Probe targets are **admin-configured** in the config fields below; they cannot be declared statically. The plugin opens its own socket/httpx connections to exactly those hosts and nothing else — **no host ever comes from a tree param** (same model as `mcp-bridge`). |
 | `secrets` | `llm_keys_json` | Optional API keys for authenticated liveness checks. Fernet-encrypted at rest. |
 | `fs` | false | No filesystem access. |
-| `config` | 6 fields | See below. |
+| `config` | 8 fields | See below. |
 
 > **Read `plugin.py` before enabling** — that is the rule for every plugin
 > that dials out beyond `ctx.http()`, and net-doctor dials out.
@@ -47,7 +48,12 @@ Stdlib + httpx only. No background threads, no new dependencies.
   `llm_ping` targets, e.g. `{"vllm": "https://llm.example.com/v1/models"}`.
 - **allow_insecure** — `1` lets `net_probe` skip certificate verification
   for **public** hosts (self-signed/pinned TLS). Internal hosts never
-  verify anyway. Keep `0` unless you need it.
+  verify anyway — and every unverified probe is logged as a warning, so
+  the gap never hides. Keep `0` unless you need it.
+- **disk_min_percent** — `disk_check` turns unhealthy below this percent
+  of free space (default `10`).
+- **disk_min_mb** — `disk_check` also turns unhealthy below this many MB
+  free (default `500`).
 
 ## Secret `llm_keys_json` (optional)
 

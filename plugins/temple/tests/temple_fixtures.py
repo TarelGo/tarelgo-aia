@@ -149,7 +149,9 @@ class FakeCtx:
     def __init__(self, base, disc):
         self._base = pathlib.Path(base).resolve()
         self._base.mkdir(parents=True, exist_ok=True)
-        self._cfg = {}
+        # the LEGACY suite exercises the v1.x discourse carrier by default;
+        # v2 tests override cfg with driver=sqlite / driver=remote
+        self._cfg = {"driver": "discourse"}
         self._secrets = {"discourse_api_key": "test-key-123"}
         self.discourse = disc
         self.logs = []
@@ -160,6 +162,12 @@ class FakeCtx:
         self.auto_approve = False     # approve every future approval instantly
         self.next_verdict = None      # force verdict of the NEXT approval
         self.approval_fail_once = 0   # raise N times from approval_result
+        self.http_script = []         # scripted responses BEFORE the fake forum
+        self.roster = [
+            {"id": 1, "name": "AIA Prime", "breed": "aia", "status": "active"},
+            {"id": 2, "name": "Scout", "breed": "aiki", "status": "active"},
+            {"id": 3, "name": "Weaver", "breed": "aiki", "status": "active"},
+        ]
 
     def data_path(self, rel=""):
         """Kernel-faithful jail: absolute paths and '..' are refused."""
@@ -185,7 +193,16 @@ class FakeCtx:
         self.events.append((name, data))
         return 0
 
+    def pride_list(self):
+        return self.roster
+
     def http(self, method, url, headers=None, body=None, timeout=20.0):
+        if self.http_script:            # scripted remote responses first
+            script = self.http_script.pop(0)
+            script.setdefault("ok", 200 <= script.get("status", 200) < 300)
+            script.setdefault("text", "{}")
+            script.setdefault("error", "")
+            return script
         return self.discourse.request(method, url, headers=headers,
                                       body=body, timeout=timeout)
 

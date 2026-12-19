@@ -5,7 +5,6 @@ task/pride hooks as chat commands — and since v0.8.0 the pride's actual
 LEVERS (`/stop`, `/go`, `/squad`). Long polling (`getUpdates`,
 15 s hold) — no webhook, no public endpoint, no open ports.
 
-![telegram-link — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/telegram-link.png)
 
 
 ## Commands
@@ -70,7 +69,8 @@ in BotFather and give each plugin its own token.
 
 Only the configured `chat_id` is served; messages from any other chat are
 dropped silently. Only `allowed_users` may issue commands — everyone else
-gets one polite refusal and a bell entry. Verdicts are attributed
+gets one polite refusal, a bell entry and a `custom.telegram.refused` row
+in the security-audit journal (v1.3.1-security1). Verdicts are attributed
 `telegram:<uid>`; every pride lever flip (`/stop`, `/go`, `/squad`) lands
 in the event bell with the actor. The poller is a daemon thread: the kernel
 is never blocked, and disabling the plugin stops it within one poll cycle.

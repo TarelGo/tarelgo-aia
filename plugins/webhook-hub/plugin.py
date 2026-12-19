@@ -7,6 +7,16 @@ lives in an admin-edited `hooks_json` secret; the kernel door already did
 the bearer-token auth, the body cap and the daily rate cap before this
 plugin sees anything.
 
+FAIL-CLOSED HMAC (v1.1): every hook verifies an HMAC-SHA256 signature BY
+DEFAULT (`verify_hmac: required`). A `task` hook without a secret is
+REFUSED — the kernel door answers its standard non-2xx for the refused
+delivery and the attempt is written to the security-audit journal
+(custom.webhook.rejected_no_secret / custom.webhook.rejected_bad_hmac).
+Running a hook with `verify_hmac: optional` is an explicit, admin-made
+decision: the plugin shouts about it in the security-audit journal at
+every startup (custom.webhook.hmac_optional) and marks every unsigned
+delivery it accepts.
+
 hooks_json secret (Fernet-encrypted, edited on the Plugins page):
 
     {
@@ -23,8 +33,14 @@ Per hook:
               "task" (submit a REAL kernel task through ctx.tasks_submit —
               the same guards as the API 1.3 hook: tree validator, active
               agent, per-plugin daily cap);
-  secret      optional HMAC-SHA256 secret: the request must carry a valid
-              signature in `sig_header` (default x-hub-signature-256),
+  secret      HMAC-SHA256 secret. REQUIRED while `verify_hmac` is
+              `required` (the default); with `verify_hmac: optional` the
+              hook may run without one — and if a secret IS set, the
+              signature is still enforced;
+  verify_hmac "required" (default) | "optional" — per-hook override of the
+              plugin-wide setting (config `verify_hmac`, seeded by the
+              TARELGO_WEBHOOK_HMAC_REQUIRED env var, default required);
+  sig_header  signature header (default x-hub-signature-256),
               "sha256=<hex>" or a bare hex string;
   allow_ips   optional comma list of IPs/CIDR networks that may call the hook;
   max_per_hour optional per-hook hourly cap (default 60);
@@ -42,6 +58,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import os
 import threading
 import time
 from contextlib import closing
@@ -57,6 +74,11 @@ DEFAULT_MAX_PER_HOUR = 60
 JOURNAL_LINE_CAP = 3000     # per-line cap (payload excerpt included)
 MAX_HOOKS = 50
 RATE_LOCK = threading.Lock()
+# plugin-wide HMAC policy, resolved at load:
+# per-hook field > config verify_hmac > env TARELGO_WEBHOOK_HMAC_REQUIRED
+# > "required". Never anything else — the default is fail-closed.
+_hmac_default = "required"
+_hmac_optional_warned: set[str] = set()
 
 
 # ------------------------------------------------------------- tiny helpers
@@ -210,6 +232,28 @@ def _verify_sig(event: dict, secret: str, header: str) -> tuple[bool, str]:
     return True, ""
 
 
+def _audit(ctx, event: str, data: dict) -> None:
+    """One refusal/warning into the security-audit journal through the
+    event bus (names must be declared in plugin.yaml `events`; on a
+    pre-2.0 kernel the emit is skipped and the log line remains)."""
+    try:
+        ctx.event_emit(event, data)
+    except Exception:  # noqa: BLE001 — audit must never break the door
+        pass
+    ctx.log("warn", f"security: {event} "
+                    f"{json.dumps(data, ensure_ascii=False)[:200]}")
+
+
+def _resolve_policy(hook: dict) -> str:
+    """HMAC policy for one hook: the per-hook `verify_hmac` field wins,
+    then the plugin-wide default resolved at load. Only two states exist:
+    required (fail-closed) or optional (an explicit admin decision)."""
+    per_hook = str(hook.get("verify_hmac") or "").strip().lower()
+    if per_hook in ("required", "optional"):
+        return per_hook
+    return _hmac_default
+
+
 def _inject(tree: dict, repl: dict) -> dict:
     """Placeholder injection: {{hook_json}} / {{hook_raw}} / {{hook_ip}} /
     {{hook_id}} inside string values (walked recursively)."""
@@ -228,9 +272,42 @@ def _inject(tree: dict, repl: dict) -> dict:
 
 
 # ------------------------------------------------------------- hook: ingest
+def on_load(ctx) -> None:
+    """Resolve the plugin-wide HMAC policy (config > env > required) and
+    shout into the security-audit journal for every hook that runs with
+    `verify_hmac: optional` — at EVERY startup, per the fail-closed wave
+    spec. Refusals at delivery time land in the same journal."""
+    global CTX, _hmac_default, _hmac_optional_warned
+    CTX = ctx
+    _hmac_optional_warned = set()
+    try:
+        cfg_val = (ctx.config("verify_hmac") or "").strip().lower()
+    except Exception:  # noqa: BLE001 — undeclared key on an old kernel
+        cfg_val = ""
+    env_val = (os.environ.get("TARELGO_WEBHOOK_HMAC_REQUIRED") or "").strip().lower()
+    if cfg_val in ("required", "optional"):
+        _hmac_default = cfg_val
+    elif env_val in ("0", "false", "no", "optional"):
+        _hmac_default = "optional"
+    else:
+        _hmac_default = "required"   # TARELGO_WEBHOOK_HMAC_REQUIRED=true too
+    optional_hooks = [hid for hid, h in _hooks().items()
+                      if _resolve_policy(h) == "optional"]
+    if optional_hooks:
+        _audit(ctx, "custom.webhook.hmac_optional",
+               {"hooks": optional_hooks,
+                "note": "HMAC verification is OFF for these hooks — "
+                        "unsigned deliveries are accepted; set a secret "
+                        "or delete verify_hmac: optional"})
+    ctx.log("info", f"webhook-hub loaded — HMAC {_hmac_default} by default, "
+                    f"{len(_hooks())} hook(s), "
+                    f"{len(optional_hooks)} optional-HMAC hook(s)")
+
+
 def on_ingest(ctx, event: dict) -> None:
     """Plugin API 1.4 inbound webhook hook. The kernel already authenticated
-    the bearer key, capped the body and counted the delivery."""
+    the bearer key, capped the body and counted the delivery. Auth-level
+    refusals here are fail-closed: no secret => no execution."""
     global CTX
     CTX = ctx
     hid, hook, err = _pick_hook(event)
@@ -244,13 +321,38 @@ def on_ingest(ctx, event: dict) -> None:
                         "(not in allow_ips)")
         raise ValueError("sender IP is not allowed for this hook")
 
+    # ---- fail-closed HMAC gate (v1.1) -----------------------------------
+    # required (default): no secret => refused, bad signature => refused.
+    # optional: only by explicit admin decision; a set secret is still
+    # enforced. Every refusal is written to the security-audit journal.
     secret = str(hook.get("secret") or "").strip()
+    policy = _resolve_policy(hook)
+    if not secret and policy == "required":
+        _audit(ctx, "custom.webhook.rejected_no_secret",
+               {"hook": hid, "mode": hook.get("mode"),
+                "ip": event.get("ip"),
+                "note": "verify_hmac=required (default) but no secret "
+                        "configured — delivery refused"})
+        ctx.log("warn", f"hook '{hid}' refused: verify_hmac=required "
+                        "but the hook has no secret")
+        raise ValueError("401 refused: HMAC required but no secret "
+                         "configured for this hook")
     if secret:
         header = str(hook.get("sig_header") or "x-hub-signature-256").strip()
         ok, err = _verify_sig(event, secret, header)
         if not ok:
+            _audit(ctx, "custom.webhook.rejected_bad_hmac",
+                   {"hook": hid, "mode": hook.get("mode"),
+                    "ip": event.get("ip"), "reason": err})
             ctx.log("warn", f"hook '{hid}' signature rejected: {_scrub(err)}")
-            raise ValueError(f"signature rejected: {err}")
+            raise ValueError(f"401 refused: {err}")
+    elif policy == "optional":
+        # explicit admin decision, warned about at every startup; mark the
+        # journal row so unsigned deliveries are always traceable
+        if hid not in _hmac_optional_warned:
+            _hmac_optional_warned.add(hid)
+            ctx.log("warn", f"hook '{hid}' accepts UNSIGNED deliveries "
+                            "(verify_hmac=optional)")
 
     max_per_hour = int(hook.get("max_per_hour") or DEFAULT_MAX_PER_HOUR)
     if not _rate_ok(hid, max_per_hour):
@@ -284,12 +386,15 @@ def on_ingest(ctx, event: dict) -> None:
         if not ok:
             _journal(event, hid, f"task refused: {detail}", False)
             raise ValueError(f"task not submitted: {_scrub(detail)}")
-        _journal(event, hid, f"task submitted: {detail}", True)
+        _journal(event, hid, "task submitted: " + str(detail)
+                 + ("" if secret else " [unsigned, verify_hmac=optional]"),
+                 True)
         ctx.log("info", f"hook '{hid}' -> task: {detail}")
         return
 
     # mode == "log"
-    _journal(event, hid, "logged", True)
+    note = "logged" + ("" if secret else " [unsigned, verify_hmac=optional]")
+    _journal(event, hid, note, True)
     payload = event.get("json")
     excerpt = json.dumps(payload, ensure_ascii=False)[:300] if payload is not None \
         else body[:300]

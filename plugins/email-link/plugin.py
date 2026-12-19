@@ -5,12 +5,30 @@ Discord (discord-approval) and now plain old email — the channel every
 business already has and every phone already checks. Two jobs, nothing more:
 
   1. HITL transport. Pending human verdicts are announced by email (one
-     compact mail per batch) and resolved by REPLY: the allowed sender
-     answers "approve 12" / "reject 12" (ok / no work too, subject line
-     counts) and the plugin applies the verdict through
-     ctx.approval_resolve(), attributed `email:<sender>`. Silence never
-     approves — unanswered approvals still expire as REJECT, exactly like
-     every other transport.
+     compact mail per pending approval, subject carries the code) and
+     resolved by REPLY — but a bare "approve 12" is NOT enough anymore:
+
+     THE VERDICT IS BOUND TO A ONE-TIME CODE. When a new approval appears,
+     the plugin generates a cryptographically random 8-character code
+     (`secrets`, no ambiguous glyphs: no I/L/O/0/1), stores it in its
+     fs-jailed state (approval id + code + TTL) and puts it into the
+     subject AND the body of the request mail:
+
+         Subject: [TarelGo] Approve 12 - code: A7K2QX7M
+
+     A reply is honored only when ALL of this holds:
+       - the sender is in `allowed_senders`;
+       - the reply carries the code issued for THAT approval id;
+       - the code is still inside its TTL and has never been used.
+     A forged `From:` header can write "approve 12" all day — without the
+     code the verdict is silently refused and the attempt is written to
+     the security-audit journal (custom.email.verdict_rejected_no_code /
+     _bad_code). The code is single-use: after a successful verdict it is
+     invalidated; replaying the same mail is refused. Codes are never
+     logged in full — the journal and the audit trail carry a masked hint
+     (first two glyphs + asterisks). Silence never approves: unanswered
+     approvals still expire as REJECT, exactly like every other transport.
+
   2. Inbox watcher. The poller reads unseen mail from the configured IMAP
      folder, journals every message into the fs jail (`inbox.jsonl`) and —
      when a rule in `watch_json` matches — fires a REAL reaction task
@@ -18,6 +36,17 @@ business already has and every phone already checks. Two jobs, nothing more:
      {{mail_snippet}} / {{mail_date}} injected into the tree. An invoice
      arrives -> the pride reacts. No trigger configured -> the mail is
      only journaled and logged.
+
+  3. Email authentication (MTA results only). The plugin READS the
+     Authentication-Results header that the receiving MTA already wrote —
+     it never runs its own SPF/DMARC/ARC checks. Any `spf=fail`,
+     `dmarc=fail` or `arc=fail` in those headers blocks the message
+     completely (no verdict, no watch trigger) and lands in the audit
+     journal (custom.email.auth_fail). When the header is absent (some
+     relays do not add it) the message is NOT blocked, but the journal
+     row carries the `email_auth_headers_absent` mark so the gap is
+     visible. Attachments and links are never fetched, opened or
+     followed — the plugin parses plain text and headers only.
 
 What this plugin is NOT: it does not send arbitrary mail from trees (that
 is Pro smtp-mailer's `email_send`, with HTML, cc/bcc and attachments) and
@@ -39,6 +68,7 @@ import imaplib
 import json
 import os
 import re
+import secrets
 import smtplib
 import threading
 import time
@@ -51,12 +81,23 @@ CTX = None
 
 VERDICT_RE = re.compile(
     r"\b(approve|reject|ok|yes|no)\s*#?\s*(\d{1,9})\b", re.IGNORECASE)
+# One-time code glyph class: no I/L/O/0/1 (never misread), 6-8 glyphs,
+# at least one digit (separates codes from ordinary capitalized words).
+CODE_RE = re.compile(r"\b(?=[A-HJ-KM-NP-Z2-9]*\d)[A-HJ-KM-NP-Z2-9]{6,8}\b")
+# Authentication-Results mechs we honor (fail => block). Results written
+# by the MTA are parsed verbatim; the plugin never runs SPF/DMARC itself.
+AUTH_FAIL_RE = re.compile(
+    r"\b(spf|dmarc|arc)\s*=\s*fail\b", re.IGNORECASE)
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+CODE_LEN = 8
 SNIPPET_CAP = 800          # journal excerpt per message
 SNIPPET_INJECT_CAP = 4000  # {{mail_snippet}} cap inside trigger trees
 JOURNAL_LINE_CAP = 2500
 MAX_RULES = 20
 MAX_BODY_BYTES = 512_000   # do not even parse monsters beyond half a MB
 TEXT_CAP = 8000            # extracted plain-text cap per message
+CODES_FILE = "approval_codes.json"
+ANNOUNCE_CAP = 8           # request mails per cycle (spam guard)
 
 
 # ------------------------------------------------------------- module state
@@ -112,6 +153,159 @@ def _rules() -> list[dict]:
     return out
 
 
+# ------------------------------------------------------------- audit trail
+def _mask(code: str) -> str:
+    """Masked code hint for journals/logs: first two glyphs + asterisks.
+    The full code never appears in any persisted line."""
+    if not code:
+        return ""
+    return code[:2] + "*" * max(0, len(code) - 2)
+
+
+def _audit(event: str, data: dict) -> None:
+    """Write one refusal/block into the security-audit journal through the
+    event bus. The event names must be declared in plugin.yaml `events`;
+    a kernel older than API 2.0 simply skips the emit."""
+    try:
+        CTX.event_emit(event, data)
+    except Exception as exc:  # noqa: BLE001 — audit must never raise
+        CTX.log("warn", f"audit event {event} not delivered: "
+                        f"{type(exc).__name__}")
+    CTX.log("warn", f"security: {event} " +
+            json.dumps({k: v for k, v in data.items()
+                        if k not in ("code_hint",)}, ensure_ascii=False)[:300])
+
+
+# ------------------------------------------------------- one-time verdict codes
+def _code_ttl_h() -> int:
+    try:
+        return max(1, min(168, int(_cfg("code_ttl_hours") or 48)))
+    except (TypeError, ValueError):
+        return 48
+
+
+def _codes_load() -> dict:
+    """Read the fs-jailed code state: {approval_id: {code, created,
+    expires, used, hint, mailed}}. Small file, re-read per cycle."""
+    try:
+        path = CTX.data_path(CODES_FILE)
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.loads(fh.read())
+        return data.get("codes", {}) if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _codes_save(codes: dict) -> None:
+    """Persist the code state with 0600 permissions (it holds live
+    verdict codes — treat like a password file)."""
+    path = CTX.data_path(CODES_FILE)
+    fd = os.open(path, os.O_WRONLY | os.O_TRUNC | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({"codes": codes}, ensure_ascii=False))
+
+
+def _gen_code() -> str:
+    """Cryptographically random 8-glyph code from `secrets`, no ambiguous
+    glyphs (I/L/O/0/1), guaranteed to carry at least one digit and at
+    least four letters (so it is readable aloud and typable)."""
+    for _ in range(20):
+        code = "".join(secrets.choice(CODE_ALPHABET)
+                       for _ in range(CODE_LEN))
+        digits = sum(c.isdigit() for c in code)
+        if 1 <= digits <= 6 and len(code) - digits >= 4:
+            return code
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LEN))
+
+
+def _code_ensure(aid: int, now: float) -> dict:
+    """Return the live code record for one approval id, creating (or
+    re-issuing) it when missing/expired. Expired entries are re-issued
+    fresh so a slow approver always has a working code while the approval
+    itself is still pending."""
+    codes = _codes_load()
+    # garbage-collect stale entries (expired for more than a TTL, or used)
+    ttl = _code_ttl_h() * 3600
+    codes = {k: v for k, v in codes.items()
+             if now - float(v.get("created") or 0) < ttl * 2}
+    rec = codes.get(str(aid))
+    if not rec or float(rec.get("expires") or 0) <= now:
+        code = _gen_code()
+        rec = {"code": code, "created": now, "expires": now + ttl,
+               "used": False, "hint": _mask(code), "mailed": False}
+        codes[str(aid)] = rec
+        _codes_save(codes)
+    return rec
+
+
+def _code_check(aid: int, candidates: list[str], now: float) \
+        -> tuple[bool, str, str]:
+    """Validate reply candidates against the live code for one approval.
+    Returns (ok, reason, hint). reason: no_code / expired / already_used /
+    mismatch. Constant-time compares; the code is never returned."""
+    codes = _codes_load()
+    rec = codes.get(str(aid))
+    if not rec:
+        return False, "no_code", ""
+    hint = str(rec.get("hint") or "")
+    if not candidates:
+        return False, "no_code", hint
+    if float(rec.get("expires") or 0) <= now:
+        return False, "expired", hint
+    if rec.get("used"):
+        return False, "already_used", hint
+    expected = str(rec.get("code") or "")
+    for cand in candidates:
+        if _const_eq(cand, expected):
+            return True, "", hint
+    return False, "mismatch", hint
+
+
+def _const_eq(a: str, b: str) -> bool:
+    """Constant-time string equality (keeps timing side channels closed)."""
+    if len(a) != len(b):
+        return False
+    result = 0
+    for x, y in zip(a.encode(), b.encode()):
+        result |= x ^ y
+    return result == 0
+
+
+def _code_mark_used(aid: int) -> None:
+    """One-time semantics: after a successful verdict the code is dead.
+    A replayed mail answers `already_used` and is refused + audited."""
+    codes = _codes_load()
+    rec = codes.get(str(aid))
+    if rec:
+        rec["used"] = True
+        rec["used_at"] = time.time()
+        rec.pop("code", None)     # the secret itself is destroyed
+        _codes_save(codes)
+
+
+def _code_mark_mailed(aid: int) -> None:
+    codes = _codes_load()
+    rec = codes.get(str(aid))
+    if rec:
+        rec["mailed"] = True
+        _codes_save(codes)
+
+
+def _find_code_candidates(text: str) -> list[str]:
+    """Uppercased 6-8 glyph tokens that could be the verdict code."""
+    return [m.upper() for m in CODE_RE.findall(str(text or ""))]
+
+
+def _scrub_codes(text: str, candidates: list[str]) -> str:
+    """Replace any code-shaped token with its masked form so the journal
+    never carries a live (or replayed) verdict code in clear text."""
+    out = str(text or "")
+    for cand in set(candidates):
+        out = out.replace(cand, _mask(cand))
+        out = out.replace(cand.lower(), _mask(cand))
+    return out
+
+
 # ------------------------------------------------------------------ journal
 def _journal(entry: dict) -> None:
     """Append one processed-mail record to the journal, encrypted at rest.
@@ -120,7 +314,7 @@ def _journal(entry: dict) -> None:
     snippet), so every line is Fernet-encrypted with the kernel master key
     (data/master.key, 0600) and the file itself is created with 0600
     permissions. Legacy plaintext rows written before v0.9.6 stay readable
-    in `email_tail`."""
+    in `email_tail`. Verdict codes are stored masked only (code_hint)."""
     path = Path(CTX.data_path("inbox.jsonl"))
     line = dict(entry)
     line["snippet"] = str(line.get("snippet") or "")[:SNIPPET_CAP]
@@ -145,7 +339,8 @@ def _decode_header(value: str) -> str:
 
 def _extract_text(msg) -> str:
     """Plain text of one parsed email (first text/plain part wins; html
-    parts are stripped naively — enough for verdict parsing)."""
+    parts are stripped naively — enough for verdict parsing). Attachments
+    are NEVER decoded, saved or executed: non-text parts are skipped."""
     body, html_part = "", ""
     for part in (msg.walk() if msg.is_multipart() else [msg]):
         ctype = part.get_content_type()
@@ -170,15 +365,37 @@ def _extract_text(msg) -> str:
     return re.sub(r"[ \t\r\f\v]+", " ", text).replace("\r", "").strip()[:TEXT_CAP]
 
 
+def _auth_results(msg) -> tuple[str, list[str]]:
+    """Read the MTA's Authentication-Results verdict — never re-check
+    SPF/DMARC locally. Returns (state, failed_mechs):
+      state = "fail"   — at least one of spf/dmarc/arc = fail => block;
+      state = "absent" — no Authentication-Results header => don't block,
+                         mark the row email_auth_headers_absent;
+      state = "pass"   — header present, no failing mech."""
+    headers = msg.get_all("Authentication-Results") or []
+    if not headers:
+        return "absent", []
+    failed: list[str] = []
+    for h in headers:
+        for m in AUTH_FAIL_RE.finditer(str(h)):
+            mech = m.group(1).lower()
+            if mech not in failed:
+                failed.append(mech)
+    return ("fail", failed) if failed else ("pass", [])
+
+
 def _parse_message(raw: bytes) -> dict:
     msg = email_mod.message_from_bytes(raw[:MAX_BODY_BYTES])
     sender = (email_mod.utils.parseaddr(str(msg.get("From") or ""))[1]
               or "").lower()
+    state, failed = _auth_results(msg)
     return {
         "from": sender[:120],
         "subject": _decode_header(msg.get("Subject"))[:200],
         "date": str(msg.get("Date") or "")[:60],
         "text": _extract_text(msg),
+        "auth": state,
+        "auth_failed": failed,
     }
 
 
@@ -282,6 +499,7 @@ def _fetch_unseen(con) -> tuple[list[dict], str]:
             out.append(parsed)
         except Exception as exc:  # noqa: BLE001 — one bad mail must not kill a poll
             out.append({"from": "", "subject": "", "date": "",
+                        "auth": "absent", "auth_failed": [],
                         "text": f"(unparsable mail: "
                                 f"{type(exc).__name__}: {_scrub(str(exc))})"})
     return out, ""
@@ -295,6 +513,24 @@ def _find_verdict(text: str) -> tuple[int, bool] | None:
     word, num = m.group(1).lower(), int(m.group(2))
     approved = word in ("approve", "ok", "yes")
     return num, approved
+
+
+def _refuse(entry: dict, m: dict, aid: int, reason: str,
+            event: str, hint: str) -> None:
+    """One silent refusal: no reply mail, no verdict — the message is
+    journaled and the attempt lands in the security-audit journal."""
+    label = {"no_code": "no code in reply",
+             "expired": "code expired",
+             "already_used": "code already used (replay refused)",
+             "mismatch": "wrong code"}.get(reason, reason)
+    entry["verdict"] = f"REFUSED #{aid}: {label}"
+    entry["code_hint"] = hint or ""
+    _audit(event, {"transport": "email", "approval_id": aid,
+                   "from": m["from"], "reason": reason,
+                   "code_hint": hint or ""})
+    CTX.log("warn", f"verdict #{aid} refused ({label}) from "
+                    f"email:{m['from']} — no code, wrong, expired or "
+                    f"replayed")
 
 
 def _apply_verdicts() -> int:
@@ -320,38 +556,77 @@ def _apply_verdicts() -> int:
 
     allowed = _allowed_senders()
     rules = _rules()
+    now = time.time()
     for m in messages:
         verdict_from = m["from"] if m["from"] in allowed else ""
+        # code-shaped tokens of this message: used for the verdict check
+        # AND for scrubbing the journal (codes never persist in the clear)
+        cands = _find_code_candidates(m["subject"]) + \
+            _find_code_candidates(m["text"])
         entry = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "from": m["from"],
-            "subject": m["subject"],
+            "subject": _scrub_codes(m["subject"], cands),
             "date": m["date"],
             "allowed": bool(verdict_from),
+            "auth": m.get("auth", "absent"),
             "verdict": None,
             "trigger": None,
         }
+        if m.get("auth") == "absent":
+            entry["email_auth_headers_absent"] = True
         if not m["from"]:
-            entry["snippet"] = m["text"][:200]
+            entry["snippet"] = _scrub_codes(m["text"], cands)[:200]
             _journal(entry)
             CTX.log("warn", f"mail with no From header skipped: "
                             f"{m['text'][:120]}")
             continue
+
+        # MTA auth results: spf/dmarc/arc = fail blocks EVERYTHING
+        # (no verdict, no watch trigger — a spoofed invoice must not be
+        # able to fire reaction trees either).
+        if m.get("auth") == "fail":
+            failed = ", ".join(m.get("auth_failed") or ["auth"])
+            entry["verdict"] = f"BLOCKED: mail auth fail ({failed})"
+            _audit("custom.email.auth_fail",
+                   {"transport": "email", "from": m["from"],
+                    "failed": m.get("auth_failed") or [],
+                    "subject": m["subject"][:120]})
+            CTX.log("warn", f"mail from {m['from']} BLOCKED by MTA "
+                            f"auth results: {failed} = fail")
+            entry["snippet"] = _scrub_codes(m["text"], cands)[:SNIPPET_CAP]
+            _journal(entry)
+            continue
+
         if verdict_from:
             verdict = _find_verdict(m["subject"]) or _find_verdict(m["text"])
             if verdict:
                 aid, approved = verdict
+                ok_code, reason, hint = _code_check(aid, cands, now)
+                if not ok_code:
+                    event = ("custom.email.verdict_rejected_no_code"
+                             if reason == "no_code"
+                             else "custom.email.verdict_rejected_bad_code")
+                    _refuse(entry, m, aid, reason, event, hint)
+                    entry["snippet"] = _scrub_codes(m["text"], cands)[:SNIPPET_CAP]
+                    _journal(entry)
+                    continue  # silent refusal: triggers stay off too
                 label = "APPROVE" if approved else "REJECT"
                 entry["verdict"] = f"{label} #{aid}"
+                entry["code_hint"] = hint
                 try:
                     ok, detail = CTX.approval_resolve(
                         aid, approved, by=f"email:{m['from'][:60]}")
+                    if ok:
+                        _code_mark_used(aid)  # one-time: burn the code
                     CTX.log("info" if ok else "warn",
                             f"verdict #{aid} {label} by email:{m['from']}: "
-                            f"{detail}")
-                    _smtp_send(f"#{aid} {label} -> {detail[:120]}",
-                               f"Verdict #{aid} {label} applied from your "
-                               f"reply.\n\n{detail}")
+                            f"{detail} (code {hint or 'verified'})")
+                    if ok:
+                        _smtp_send(f"#{aid} {label} -> {detail[:120]}",
+                                   f"Verdict #{aid} {label} applied from your "
+                                   f"reply (code verified, now invalidated)."
+                                   f"\n\n{detail}")
                 except Exception as exc:  # noqa: BLE001
                     CTX.log("error", f"verdict #{aid} failed: "
                                      f"{type(exc).__name__}: {exc}")
@@ -406,37 +681,64 @@ def _apply_verdicts() -> int:
                     CTX.log("info", f"mail matched rule '{name}' "
                                     f"({m['from']}): {m['subject'][:80]}")
                 break  # first matching rule wins
-        entry["snippet"] = m["text"][:SNIPPET_CAP]
+        entry["snippet"] = _scrub_codes(m["text"], cands)[:SNIPPET_CAP]
         _journal(entry)
     return len(messages)
 
 
 # --------------------------------------------------------------- announcer
 def _announce() -> None:
+    """Announce pending approvals, one mail per NEW approval, with the
+    one-time code in the subject AND the body. A forged From: can copy
+    the format — it cannot copy the code, so a bare `approve 12` reply
+    still refuses."""
     if (_cfg("announce_enabled") or "1").strip() not in ("1", "true", "yes"):
+        return
+    if not _cfg("smtp_host") or not _cfg("announce_to"):
         return
     rows = CTX.approvals_pending()
     if not rows:
         return
-    lines = [f"Pending approvals: {len(rows)}", ""]
-    for ap in rows[:8]:
+    now = time.time()
+    sent = 0
+    for ap in rows[:ANNOUNCE_CAP]:
+        aid = ap["id"]
+        rec = _code_ensure(aid, now)
+        if rec.get("mailed") or rec.get("used"):
+            continue  # already announced this TTL — no re-send spam
         prompt = (ap.get("prompt") or "").replace("\n", " ")[:800]
-        lines.append(f"#{ap['id']} | {ap.get('agent_name') or '?'} | "
-                     f"run #{ap.get('run_id')}")
-        lines.append(f"  {prompt}")
-        lines.append(f"  expires: {ap.get('expires_at') or '-'}")
-        lines.append(f"  reply with: approve {ap['id']}  or  reject {ap['id']}")
-        lines.append("")
-    ok, err = _smtp_send(
-        f"AIA pending approvals ({len(rows)})",
-        "\n".join(lines) +
-        "\nSent by TarelGo AIA (email-link plugin). Silence never approves: "
-        "unanswered approvals expire as REJECT.")
-    if ok:
-        CTX.log("info", f"approval digest mailed to {_cfg('announce_to')} "
-                        f"({len(rows)} pending)")
-    else:
-        CTX.log("warn", f"approval digest failed: {err}")
+        code = rec.get("code", "")
+        subject = f"[TarelGo] Approve {aid} - code: {code}"
+        body = (
+            f"New approval #{aid} needs a human verdict.\n\n"
+            f"  agent:  {ap.get('agent_name') or '?'}\n"
+            f"  run:    #{ap.get('run_id')}\n"
+            f"  task:   {prompt}\n"
+            f"  expires: {ap.get('expires_at') or '-'}\n\n"
+            f"One-time code: {code}\n\n"
+            f"Reply FROM AN ALLOWED SENDER with the code in the body "
+            f"(or subject):\n\n"
+            f"  approve {aid} {code}\n"
+            f"  reject {aid} {code}\n\n"
+            f"The code is REQUIRED and ONE-TIME: a reply without it is "
+            f"silently refused and recorded in the security audit. After a "
+            f"successful verdict the code is invalidated. Treat this mail "
+            f"like a password — forwarding it grants the verdict.\n\n"
+            f"Silence never approves: unanswered approvals expire as "
+            f"REJECT.\n"
+            f"Sent by TarelGo AIA (email-link plugin).")
+        ok, err = _smtp_send(subject, body)
+        if ok:
+            _code_mark_mailed(aid)
+            sent += 1
+            CTX.log("info", f"approval #{aid} mailed with one-time code "
+                            f"({_mask(code)}) to {_cfg('announce_to')}")
+        else:
+            # codes persist; the mail retries on the next poll cycle
+            CTX.log("warn", f"approval #{aid} announce failed: {err}")
+    if sent:
+        CTX.log("info", f"approval requests mailed: {sent} "
+                        f"(pending total {len(rows)})")
 
 
 # ------------------------------------------------------------------ poller
@@ -451,9 +753,8 @@ def _loop() -> None:
     err_streak = 0
     while not _stop.is_set():
         try:
-            did_mail = _apply_verdicts()
-            if did_mail:
-                _announce()
+            _apply_verdicts()
+            _announce()  # every cycle: new approvals get their code mail
             err_streak = 0
             _stop.wait(_interval())
         except Exception as exc:  # noqa: BLE001 — the poller never dies
@@ -471,8 +772,9 @@ def on_load(ctx) -> None:
     _thread = threading.Thread(target=_loop, name="aia-plugin-email-link",
                                daemon=True)
     _thread.start()
-    ctx.log("info", "email-link loaded — HITL transport + inbox watcher, "
-                    "raw stdlib sockets, no ports opened")
+    ctx.log("info", "email-link loaded — HITL transport (verdicts bound to "
+                    "one-time codes) + inbox watcher, raw stdlib sockets, "
+                    "no ports opened")
 
 
 def on_unload(ctx) -> None:
@@ -486,7 +788,8 @@ def on_unload(ctx) -> None:
 
 # ------------------------------------------------------------------ actions
 def action_email_approvals(params: dict, run_ctx: dict) -> tuple[bool, str]:
-    """Tree action `email_approvals`: pending verdicts as text -> {email.*}."""
+    """Tree action `email_approvals`: pending verdicts as text -> {email.*}.
+    Codes are shown MASKED only — the real code travels by email."""
     if CTX is None:
         return False, "plugin context is not initialized"
     rows = CTX.approvals_pending()
@@ -496,11 +799,25 @@ def action_email_approvals(params: dict, run_ctx: dict) -> tuple[bool, str]:
         lines = [f"Pending approvals: {len(rows)}"]
         for ap in rows[:10]:
             prompt = (ap.get("prompt") or "").replace("\n", " ")[:160]
+            rec = _codes_load().get(str(ap["id"])) or {}
+            code_state = ("code mailed" if rec.get("mailed")
+                          else "code queued")
+            if rec.get("used"):
+                code_state = "code used"
             lines.append(f"  #{ap['id']} | {ap.get('agent_name') or '?'} | "
-                         f"{prompt} (expires {ap.get('expires_at') or '-'})")
+                         f"{prompt} (expires {ap.get('expires_at') or '-'}, "
+                         f"{code_state})")
         text = "\n".join(lines)
     try:
-        run_ctx.setdefault("vars", {})["email"] = {"approvals": rows,
+        safe_rows = []
+        for ap in rows:
+            row = dict(ap)
+            rec = _codes_load().get(str(ap["id"])) or {}
+            row["code_issued"] = bool(rec.get("code")) or bool(rec.get("used"))
+            row["code_hint"] = str(rec.get("hint") or "")
+            row.pop("code", None)  # never leak the live code into trees
+            safe_rows.append(row)
+        run_ctx.setdefault("vars", {})["email"] = {"approvals": safe_rows,
                                                    "text": text}
     except Exception:  # noqa: BLE001
         pass

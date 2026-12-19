@@ -16,6 +16,26 @@ deployment must be boring and recoverable.
 - We acknowledge within 72 hours, ship a fix release, and credit you
   (unless you prefer to stay anonymous).
 
+## Security audits
+
+**Independent security audits: none yet. Reports welcome.** No third
+party has audited this code. If you run it in production and want your
+audit listed here, open a discussion or write to `security@tarelgo.com`.
+
+## Honest self-assessment
+
+- The security posture is **aligned with the OWASP Agentic Top 10
+  (self-assessed)** — the labels in the manifests, READMEs and the
+  evidence chain are our own navigation aids, not a certification.
+- We do not claim regulator-grade compliance. The
+  compliance-evidence-chain journal is tamper-EVIDENT (hash-chained,
+  offline-verifiable), not tamper-PROOF: an attacker with root on the
+  VPS can rewrite files; the chain then reports BROKEN, which is exactly
+  the point.
+- Where a claim and the code could drift apart, the docs state the
+  behavior the tests actually pin (see `tests/` in this repo and in
+  [TarelGo/tarelgo-aia-plugins](https://github.com/TarelGo/tarelgo-aia-plugins)).
+
 ## Supported versions
 
 | Version | Supported |

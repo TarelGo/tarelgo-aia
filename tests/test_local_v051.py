@@ -30,6 +30,7 @@ import http.server
 import json
 import os
 import pathlib
+import re
 import shutil
 import sys
 import threading
@@ -341,19 +342,27 @@ pending1 = wait_for(lambda: PluginContext("el-unit",
                                           {"approvals": True})
                     .approvals_pending())
 check("email: approval row pending", bool(pending1), "")
+apid = pending1[0]["id"]
 
 EMAIL._announce()
 ann = wait_for(lambda: FakeSMTP.sent, timeout=4)
-check("email: announce digest mailed", bool(ann),
+check("email: announce mailed", bool(ann),
       str(len(FakeSMTP.sent)))
 frm, to, msg_str = FakeSMTP.sent[-1]
-check("email: digest From/To/subject correct",
+# v1.3.1-security1: one mail per NEW approval, the one-time code in the
+# subject AND the body — a bare `approve 12` reply no longer resolves.
+code1 = ""
+m_code = re.search(r"code:\s*([A-Z0-9]{6,8})", mail_subject(msg_str))
+if m_code:
+    code1 = m_code.group(1)
+check("email: announce From/To/subject correct",
       frm == "bot@example.com" and to == ["admin@example.com"]
-      and mail_subject(msg_str) == "AIA pending approvals (1)",
+      and mail_subject(msg_str) == f"[TarelGo] Approve {apid} - code: {code1}"
+      and bool(code1),
       f"{frm} -> {to}: {mail_subject(msg_str)}")
-apid = pending1[0]["id"]
-check("email: digest carries the reply instruction",
+check("email: announce carries the reply instruction + code",
       f"approve {apid}" in mail_body(msg_str)
+      and "One-time code:" in mail_body(msg_str)
       and "Silence never approves" in mail_body(msg_str),
       mail_body(msg_str)[:160])
 check("email: password never travels",
@@ -368,7 +377,7 @@ def tail_rows():
 print("email-link: verdict by reply")
 set_mailbox(make_mail("Boss <BOSS@example.com>",
                       "Re: AIA pending approvals",
-                      f"approve {apid}\nthanks"))
+                      f"approve {apid} {code1}\nthanks"))
 n = EMAIL._apply_verdicts()
 check("email: one message processed", n == 1, str(n))
 resumed = wait_for(lambda: db.one("SELECT status FROM runs WHERE task_id=? "
@@ -405,7 +414,20 @@ pending2 = wait_for(lambda: [a for a in PluginContext(
     "el-unit", {"approvals": True}).approvals_pending()
     if a["id"] != apid])
 apid2 = pending2[0]["id"]
+# the second approval gets its own one-time code mail (one mail per NEW
+# approval since v1.3.1-security1)
+EMAIL._announce()
 before = len(FakeSMTP.sent)
+code2 = ""
+code2_mail = ""
+for _frm, _to, _msg in reversed(FakeSMTP.sent):
+    m2 = re.search(r"code:\s*([A-Z0-9]{6,8})", mail_subject(_msg))
+    if m2 and f"Approve {apid2} -" in mail_subject(_msg):
+        code2 = m2.group(1)
+        code2_mail = _msg
+        break
+check("email: second approval announces its own code", bool(code2),
+      mail_subject(code2_mail)[:90])
 set_mailbox(make_mail("intruder@example.com",
                       "urgent", f"reject {apid2}"))
 n = EMAIL._apply_verdicts()
@@ -424,7 +446,7 @@ check("email: outsider mail produced no confirmation",
       len(FakeSMTP.sent) == before, f"{before} -> {len(FakeSMTP.sent)}")
 
 print("email-link: subject-line verdict")
-set_mailbox(make_mail("boss@example.com", f"OK {apid2}", "please"))
+set_mailbox(make_mail("boss@example.com", f"OK {apid2}", f"code: {code2}"))
 n = EMAIL._apply_verdicts()
 resumed2 = wait_for(lambda: db.one("SELECT status FROM runs WHERE task_id=? "
                                    "AND status='ok'", [hitl2]))

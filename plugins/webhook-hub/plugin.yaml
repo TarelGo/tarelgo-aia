@@ -1,7 +1,7 @@
 name: webhook-hub
-version: 1.0.0
+version: 1.1.0
 api: ">=1.4"
-description: Universal inbound webhook receiver — HMAC verification, IP allowlists, dedupe, and webhook-to-task triggering
+description: Universal inbound webhook receiver — HMAC-SHA256 verification REQUIRED by default (a hook without a secret is refused and audited), IP allowlists, dedupe, and webhook-to-task triggering; running without HMAC is an explicit per-hook opt-out loudly recorded in the security audit
 entry: plugin.py
 permissions:
   ingest: true
@@ -9,6 +9,13 @@ permissions:
   tasks: true
   secrets:
     - hooks_json
+  config:
+    - {key: verify_hmac, title: "HMAC verification (required/optional)", default: "required",
+       tip: "required (default) = every hook must carry a valid HMAC signature; a hook without a secret is refused. optional = hooks without secrets accept unsigned deliveries — each such hook is loudly recorded in the security-audit journal at every startup. A per-hook verify_hmac field in hooks_json overrides this. Leave empty to follow TARELGO_WEBHOOK_HMAC_REQUIRED (default true)."}
+events:
+  - custom.webhook.rejected_no_secret
+  - custom.webhook.rejected_bad_hmac
+  - custom.webhook.hmac_optional
 actions:
   - name: hub_tail
     description: Read back recent ingested webhook events into {hub.events}

@@ -1,7 +1,7 @@
 name: email-link
-version: 1.0.0
+version: 1.1.0
 api: ">=1.3"
-description: Email HITL transport + inbox watcher — approval digests by mail, verdicts by reply, watch rules that trigger real tasks
+description: "Email HITL transport + inbox watcher — approval requests mailed with a one-time code in the subject, verdicts accepted only from allowlisted senders WITH that code (a spoofed From: without the code is silently refused and audited), MTA Authentication-Results honored (spf/dmarc/arc=fail blocks), watch rules that trigger real tasks"
 entry: plugin.py
 permissions:
   fs: true
@@ -12,22 +12,27 @@ permissions:
     - imap_password
     - watch_json
   config:
-    - {key: smtp_host, title: "SMTP host", default: "", tip: "e.g. smtp.gmail.com — empty disables announcement mail"}
+    - {key: smtp_host, title: "SMTP host", default: "", tip: "e.g. smtp.gmail.com — empty disables announcement mail (and therefore code delivery: verdicts stay OFF)"}
     - {key: smtp_port, title: "SMTP port", default: "587"}
     - {key: smtp_mode, title: "SMTP mode", default: "starttls", tip: "starttls (default) | ssl | plain (localhost relays only, warns every send)"}
     - {key: smtp_user, title: "SMTP user", default: "", tip: "login for the SMTP account; also the IMAP login fallback"}
     - {key: from_email, title: "From address", default: "", tip: "shown as the sender; defaults to smtp_user or announce_to"}
-    - {key: announce_to, title: "Announce approvals to", default: "", tip: "email address that receives pending-approval digests"}
-    - {key: announce_enabled, title: "Announce pending approvals", default: "1", tip: "1 = send a digest mail when new approvals appear; 0 = replies only"}
+    - {key: announce_to, title: "Announce approvals to", default: "", tip: "mailbox that receives the approval request with its one-time code — the code is REQUIRED in the reply, so this mailbox must belong to the approver (or forward codes deliberately)"}
+    - {key: announce_enabled, title: "Announce pending approvals", default: "1", tip: "1 = mail the approval request (with its one-time code) when it appears; 0 = no code is ever delivered, so email verdicts are effectively OFF"}
     - {key: imap_host, title: "IMAP host", default: "", tip: "e.g. imap.gmail.com — empty disables verdict/watch polling"}
     - {key: imap_port, title: "IMAP port", default: "993"}
     - {key: imap_mode, title: "IMAP mode", default: "ssl", tip: "ssl (default) | starttls | plain (localhost only)"}
     - {key: imap_user, title: "IMAP user", default: "", tip: "defaults to smtp_user, then announce_to"}
     - {key: imap_folder, title: "IMAP folder", default: "INBOX"}
-    - {key: allowed_senders, title: "Allowed senders", default: "", tip: "comma-separated emails allowed to issue approve/reject verdicts"}
+    - {key: allowed_senders, title: "Allowed senders", default: "", tip: "comma-separated emails allowed to issue approve/reject verdicts — the reply must ALSO carry the one-time code that was mailed for that approval"}
+    - {key: code_ttl_hours, title: "One-time code TTL, hours (1-168)", default: "48", tip: "how long the mailed verdict code stays valid; after that a new code is issued while the approval is still pending"}
     - {key: poll_interval_s, title: "Poll interval (seconds)", default: "120", tip: "60..3600 — one fresh IMAP connection per cycle"}
+events:
+  - custom.email.auth_fail
+  - custom.email.verdict_rejected_no_code
+  - custom.email.verdict_rejected_bad_code
 actions:
   - name: email_approvals
-    description: Pending HITL verdicts as text into {email.approvals} / {email.text}
+    description: Pending HITL verdicts as text into {email.approvals} / {email.text} (codes shown masked only)
   - name: email_tail
     description: Recent watched-inbox journal rows into {email.events} / {email.text}

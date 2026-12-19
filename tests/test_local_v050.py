@@ -330,17 +330,27 @@ print("webhook-hub: hooks, HMAC, dedupe, rate, task mode")
 hooks = {
     "ci": {"mode": "log", "secret": "whsec-123",
            "sig_header": "X-Hub-Signature-256"},
-    "noise": {"mode": "log"},
+    "noise": {"mode": "log", "secret": "whsec-noise",
+              "sig_header": "X-Hub-Signature-256"},
     "deploy": {"mode": "task", "agent_id": HUB_AGENT,
                "task_name": "Webhook deploy",
                "tree": {"act": "notify_admin",
                         "params": {"message": "hub payload {{hook_json}}"}},
-               "max_per_hour": 2},
+               "max_per_hour": 2,
+               "secret": "whsec-deploy",
+               "sig_header": "X-Hub-Signature-256"},
 }
 manager.set_secret("webhook-hub", "hooks_json", json.dumps(hooks))
 
+
+def _hmac_sig(body, secret):
+    # v1.3.1-security1: HMAC is REQUIRED by default — every hook carries a
+    # secret and every delivery is signed over the raw body.
+    return "sha256=" + hmac_mod.new(secret.encode(), body,
+                                    hashlib.sha256).hexdigest()
+
 body = json.dumps({"action": "push", "ref": "refs/heads/main"}).encode()
-sig = "sha256=" + hmac_mod.new(b"whsec-123", body, hashlib.sha256).hexdigest()
+sig = _hmac_sig(body, "whsec-123")
 r = client.post("/ingest/webhook-hub?hook=ci&key=" + HUB_KEY, content=body,
                 headers={"Content-Type": "application/json",
                          "X-Hub-Signature-256": sig})
@@ -362,17 +372,21 @@ check("hub: missing signature header -> rejected", r.status_code == 500, "")
 r = client.post("/ingest/webhook-hub?hook=ghost&key=" + HUB_KEY, content=body)
 check("hub: unknown hook id -> rejected", r.status_code == 500, "")
 
-# dedupe: identical body to the unsigned hook twice -> second skipped
+# dedupe: identical body to the log hook twice -> second skipped
 same = json.dumps({"n": 1}).encode()
-r1 = client.post("/ingest/webhook-hub?hook=noise&key=" + HUB_KEY, content=same)
-r2 = client.post("/ingest/webhook-hub?hook=noise&key=" + HUB_KEY, content=same)
+same_sig = _hmac_sig(same, "whsec-noise")
+r1 = client.post("/ingest/webhook-hub?hook=noise&key=" + HUB_KEY, content=same,
+                 headers={"X-Hub-Signature-256": same_sig})
+r2 = client.post("/ingest/webhook-hub?hook=noise&key=" + HUB_KEY, content=same,
+                 headers={"X-Hub-Signature-256": same_sig})
 check("hub: first delivery accepted", r1.status_code == 200, str(r1.status_code))
 dup_line = wait_for(lambda: "skipped duplicate" in journal_path.read_text())
 check("hub: duplicate suppressed (dedupe window)", bool(dup_line), "")
 
 # task mode with placeholder injection
 payload = json.dumps({"ref": "main", "id": 42}).encode()
-r = client.post("/ingest/webhook-hub?hook=deploy&key=" + HUB_KEY, content=payload)
+r = client.post("/ingest/webhook-hub?hook=deploy&key=" + HUB_KEY, content=payload,
+                headers={"X-Hub-Signature-256": _hmac_sig(payload, "whsec-deploy")})
 task_id = None
 for _ in range(50):
     row = db.one("SELECT id, tree FROM tasks WHERE name='Webhook deploy' "
@@ -391,9 +405,11 @@ check("hub: {{hook_json}} injected with the payload",
 
 # hourly cap on the deploy hook (max_per_hour=2; one used above)
 r = client.post("/ingest/webhook-hub?hook=deploy&key=" + HUB_KEY,
-                content=json.dumps({"n": 2}).encode())
+                content=json.dumps({"n": 2}).encode(),
+                headers={"X-Hub-Signature-256": _hmac_sig(json.dumps({"n": 2}).encode(), "whsec-deploy")})
 r = client.post("/ingest/webhook-hub?hook=deploy&key=" + HUB_KEY,
-                content=json.dumps({"n": 3}).encode())
+                content=json.dumps({"n": 3}).encode(),
+                headers={"X-Hub-Signature-256": _hmac_sig(json.dumps({"n": 3}).encode(), "whsec-deploy")})
 check("hub: per-hook hourly cap -> refused (500)",
       r.status_code == 500 and "plugin hook failed (ref " in r.text,
       r.text[:80])
@@ -409,7 +425,8 @@ check("hub: allow_ips admits insiders",
 today = time.strftime("%Y-%m-%d")
 db.kv_set(f"ingest_count:webhook-hub:{today}", "500")
 r = client.post("/ingest/webhook-hub?hook=noise&key=" + HUB_KEY,
-                content=json.dumps({"n": 4}).encode())
+                content=json.dumps({"n": 4}).encode(),
+                headers={"X-Hub-Signature-256": _hmac_sig(json.dumps({"n": 4}).encode(), "whsec-noise")})
 check("door: daily ingest cap -> 429", r.status_code == 429, str(r.status_code))
 db.kv_set(f"ingest_count:webhook-hub:{today}", "0")
 
@@ -830,7 +847,8 @@ r = client.post("/ingest/webhook-hub?hook=noise&key=" + HUB_KEY, content=b"{}")
 check("door: disabled plugin -> 404", r.status_code == 404, str(r.status_code))
 manager.enable("webhook-hub")
 r = client.post("/ingest/webhook-hub?hook=noise&key=" + HUB_KEY,
-                content=json.dumps({"n": 5}).encode())
+                content=json.dumps({"n": 5}).encode(),
+                headers={"X-Hub-Signature-256": _hmac_sig(json.dumps({"n": 5}).encode(), "whsec-noise")})
 check("door: re-enabled plugin works again", r.status_code == 200,
       str(r.status_code))
 

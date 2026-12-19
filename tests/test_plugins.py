@@ -415,7 +415,7 @@ assert m_free and int(m_free.group(1)) == len(disk), \
 plugins_md = (REPO / "PLUGINS.md").read_text(encoding="utf-8")
 assert f"full catalog ({len(disk)})" in plugins_md, \
     f"PLUGINS.md header does not state {len(disk)}"
-rows = set(re.findall(r"^\| \*\*`([a-z0-9-]+)`\*\* \|", plugins_md, re.M))
+rows = set(re.findall(r"^\| (?:\[\*\*|\*\*)`([a-z0-9-]+)`\*\*", plugins_md, re.M))  # link-format (1.3.x) or plain format
 missing = sorted(set(disk) - rows)
 assert not missing, f"PLUGINS.md has no catalog row for: {missing}"
 print(f"doc drift-guard: PASS (README + PLUGINS.md == {len(disk)} manifests)")

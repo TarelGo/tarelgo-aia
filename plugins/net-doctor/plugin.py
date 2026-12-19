@@ -1,13 +1,17 @@
 """TarelGo AIA — net-doctor: network & LLM connectivity diagnostics.
 
 The eyes of the pride: is the network healthy, is DNS lying, are the LLM
-APIs reachable? Four actions, designed for scheduled patrol tasks:
+APIs reachable — and is the DISK about to drown the audit journals? Five
+actions, designed for scheduled patrol tasks:
 
     net_probe     — DNS + TCP (+ TLS certificate) per watched host
                     -> {probe.results}
     net_dns_check — system resolver vs public resolvers (catches a poisoned
                     or misconfigured VPS resolver) -> {dns.results}
     llm_ping      — is each LLM API reachable -> {llm_ping.results}
+    disk_check    — free disk space with fail-closed thresholds
+                    (default: warn below 10% free or below 500 MB)
+                    -> {disk.results}
     net_report    — all of the above in one compact text -> {report.text}
 
 Hosts are ADMIN-CONFIGURED (the `hosts` config field); a tree param can only
@@ -22,6 +26,14 @@ so it counts as `up (auth required)`. Paste keys into the `llm_keys_json`
 secret and 200 becomes the only `up`. TLS certificate expiry days are
 reported so a forgotten cert never surprises a patrol.
 
+disk_check semantics (the audit-wave rule): the journals of the security
+wave are archived, never deleted by default — so the disk is their only
+real ceiling. Below `disk_min_percent` (10%) or `disk_min_mb` (500 MB) of
+free space the action turns unhealthy and shouts once per hour onto the
+event bus (custom.disk.low), where security-audit records it. Wire the
+action into a daily patrol to hear about the ceiling before the journals
+do.
+
 No background threads, no new dependencies (stdlib + httpx). Keep
 `timeout_sec` small: one action call must fit inside the kernel's
 AIA_PLUGIN_ACTION_TIMEOUT (default 20 s) — see README for sweep budgets.
@@ -31,6 +43,7 @@ import json
 import os
 import random
 import re
+import shutil
 import socket
 import ssl
 import tempfile
@@ -64,6 +77,11 @@ AUTH_STYLE = {
     "openai": "bearer", "anthropic": "anthropic",
 }
 ANTHROPIC_VERSION = "2023-06-01"
+
+# disk sensor: one audit event per hour at most (cooldown), the rest of
+# the shouting happens in the action result / the patrol report
+_DISK_WARN_COOLDOWN_S = 3600
+_last_disk_warn = 0.0
 
 
 # ------------------------------------------------------------- tiny helpers
@@ -401,6 +419,13 @@ def action_net_probe(params: dict, run_ctx: dict) -> tuple[bool, str]:
         verify = (not _is_internal_host(h)
                   and _int_cfg("allow_insecure", 0) != 1)
         results.append(_probe_host(h, port, timeout, tls, verify))
+        if not verify:
+            # fail-closed hygiene: certificate verification is off for
+            # this probe (internal host or allow_insecure=1) — say so,
+            # every time, so the gap never hides in the journal
+            CTX.log("warn", f"probe {h}:{port} ran WITHOUT certificate "
+                            "verification (internal host or "
+                            "allow_insecure=1)")
     up = sum(1 for r in results if r["ok"])
     var_name = str((params or {}).get("var_name")
                    or "probe").strip() or "probe"
@@ -503,16 +528,20 @@ def action_llm_ping(params: dict, run_ctx: dict) -> tuple[bool, str]:
 
 
 def action_net_report(params: dict, run_ctx: dict) -> tuple[bool, str]:
-    """One compact text: probe + DNS + LLM ping -> {report.text}."""
+    """One compact text: probe + DNS + LLM ping + disk -> {report.text}."""
     params = dict(params or {})
     params["_report"] = True
     ok1, msg1 = action_net_probe(params, run_ctx)
     ok2, msg2 = action_net_dns_check(params, run_ctx)
     ok3, msg3 = action_llm_ping(params, run_ctx)
+    ok4, msg4 = action_disk_check(params, run_ctx)
     probe = (run_ctx.get("vars") or {}).get("probe") or {}
     llmp = (run_ctx.get("vars") or {}).get("llm_ping") or {}
+    disk = (run_ctx.get("vars") or {}).get("disk") or {}
     lines = [f"net_report — {time.strftime('%Y-%m-%d %H:%M %Z')}",
              f"probe: {msg1}", f"dns: {msg2}", f"llm: {msg3}"]
+    if disk.get("text"):
+        lines.append(f"disk: {msg4}")
     for r in (probe.get("results") or []):
         state = "UP" if r["ok"] else "DOWN"
         extra = (f"{r['tcp_ms']}ms tcp"
@@ -524,10 +553,71 @@ def action_net_report(params: dict, run_ctx: dict) -> tuple[bool, str]:
         lines.append(f"  {r['verdict']:>38} {r['provider']} ({r['ms']}ms)"
                      + (f" — {r['error'][:70]}" if r["error"] else ""))
     text = "\n".join(lines)
-    ok = ok1 and ok2 and ok3
+    ok = ok1 and ok2 and ok3 and ok4
     _store(run_ctx, "report", {"text": text, "ok": ok})
     return ok, (f"net_report: {'ALL GREEN' if ok else 'PROBLEMS FOUND'} "
                 f"-> {{report.text}} ({len(text)} chars)")[:300]
+
+
+# ------------------------------------------------------------------ disk
+def _int_range(value: int, lo: int, hi: int) -> int:
+    return max(lo, min(hi, value))
+
+
+def _disk_thresholds() -> tuple[int, int]:
+    """(min free percent, min free MB) — the audit-wave defaults."""
+    try:
+        pct = _int_range(int(_cfg("disk_min_percent", "10")), 1, 90)
+    except (TypeError, ValueError):
+        pct = 10
+    try:
+        mb = _int_range(int(_cfg("disk_min_mb", "500")), 50, 100_000)
+    except (TypeError, ValueError):
+        mb = 500
+    return pct, mb
+
+
+def action_disk_check(params: dict, run_ctx: dict) -> tuple[bool, str]:
+    """Free disk space on the AIA volume vs the audit-wave thresholds.
+    Unhealthy below disk_min_percent (default 10%) or disk_min_mb
+    (default 500 MB): the journals are archived, never deleted by
+    default, so the disk is their ceiling. An unhealthy verdict also
+    shouts onto the event bus (custom.disk.low, at most once per hour)
+    where security-audit records it."""
+    global _last_disk_warn
+    where = str((params or {}).get("path") or "/")
+    try:
+        usage = shutil.disk_usage(where)
+    except Exception as exc:  # noqa: BLE001 — a weird volume is a result
+        _store(run_ctx, "disk", {"ok": False,
+                                 "text": f"disk: cannot stat {where}"})
+        return False, f"disk: cannot stat {where} ({type(exc).__name__})"
+    free_mb = usage.free / 1_000_000
+    total_mb = usage.total / 1_000_000
+    free_pct = (usage.free / usage.total * 100.0) if usage.total else 0.0
+    min_pct, min_mb = _disk_thresholds()
+    ok = free_pct >= min_pct and free_mb >= min_mb
+    text = (f"{free_mb:.0f} MB free ({free_pct:.1f}% of {total_mb:.0f} MB)"
+            f" — thresholds {min_pct}% / {min_mb} MB — "
+            f"{'OK' if ok else 'LOW: journals are archived, never deleted — free space or cap the archives'}")
+    result = {"ok": ok, "free_mb": round(free_mb, 1),
+              "free_pct": round(free_pct, 2),
+              "total_mb": round(total_mb, 1), "path": where, "text": text}
+    _store(run_ctx, "disk", result)
+    if not ok:
+        now = time.time()
+        if now - _last_disk_warn >= _DISK_WARN_COOLDOWN_S:
+            _last_disk_warn = now
+            try:
+                CTX.event_emit("custom.disk.low",
+                               {"path": where, "free_mb": result["free_mb"],
+                                "free_pct": result["free_pct"],
+                                "thresholds": {"percent": min_pct,
+                                               "mb": min_mb}})
+            except Exception:  # noqa: BLE001 — the sensor never raises
+                pass
+            CTX.log("warn", f"disk low: {text}")
+    return ok, text
 
 
 def on_load(ctx) -> None:

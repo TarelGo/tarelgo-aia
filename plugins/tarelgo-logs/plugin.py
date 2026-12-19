@@ -182,7 +182,11 @@ def _append_line(path, line: str) -> None:
 
 def _rotate_if_needed(path, max_bytes: int, max_files: int) -> bool:
     """Shift events.N -> events.N+1 when the active file outgrew its cap.
-    Returns True when a rotation happened. Caller holds _LOCK."""
+    The rotation that falls OUT of the active window (events.max_files)
+    is not deleted: it moves into the fs-jailed archive/ directory as
+    events-<timestamp>.jsonl (never deleted by default — see
+    `archive_keep`). Returns True when a rotation happened. Caller holds
+    _LOCK."""
     try:
         if os.path.getsize(path) < max_bytes:
             return False
@@ -193,13 +197,37 @@ def _rotate_if_needed(path, max_bytes: int, max_files: int) -> bool:
         dst = path.parent / f"events.{i + 1}.jsonl"
         if src.exists():
             if dst.exists():
-                dst.unlink()
+                _archive_displaced(dst)  # archive, never delete
             src.rename(dst)
-    rotated = path.parent / "events.1.jsonl"
-    if rotated.exists():
-        rotated.unlink()
-    path.rename(rotated)
+    path.rename(path.parent / "events.1.jsonl")
     return True
+
+
+def _archive_displaced(rotated) -> None:
+    """Move the rotation that fell out of the active window into archive/
+    (kept forever by default; `archive_keep` > 0 is a deliberate cap)."""
+    try:
+        archive_dir = rotated.parent / "archive"
+        archive_dir.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        rotated.rename(archive_dir / f"events-{stamp}.jsonl")
+        _prune_archive(archive_dir)
+    except OSError:
+        pass  # archiving trouble must never block the active rotation
+
+
+def _prune_archive(archive_dir) -> None:
+    """Only when archive_keep > 0 (deliberate admin cap): delete the
+    oldest archived logs. 0 (the default) deletes nothing."""
+    keep = _int_cfg("archive_keep", 0, 0, 500)
+    if keep <= 0:
+        return
+    archives = sorted(archive_dir.glob("events-*.jsonl"))
+    for old in archives[:-keep] if len(archives) > keep else []:
+        try:
+            old.unlink()
+        except OSError:
+            pass
 
 
 def _read_lines(path, limit_bytes: int) -> list[str]:

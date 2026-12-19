@@ -8,7 +8,7 @@ The pride finally logs EVERYTHING, in one greppable JSONL stream:
   - tarelgo-logs v1.2 — the flight recorder:
     - manifest declares the full kernel event catalogue (20 names incl.
       the reserved memory.*/rag.* with no emitters yet), default_on,
-      9 actions, 7 config keys — every key with a tooltip, README names
+      9 actions, 8 config keys — every key with a tooltip, README names
       every action;
     - bus capture renders known events as short human sentences
       (LLM/tool calls, blocks with the blocker, approvals, plugin
@@ -90,7 +90,8 @@ kernel_actions = set(actions.DISPATCH.keys())
 # ------------------------------------------------- manifest of the recorder
 print("manifest: tarelgo-logs v1.2 declares the whole bus")
 s = spec_mod.parse(PLUGINS_TMP / "tarelgo-logs" / "plugin.yaml")
-check("manifest: version is 1.2.0", s.get("version") == "1.2.0",
+# v1.3.1-security1: 1.2.0 -> 1.2.1 (displaced rotations archived, not deleted)
+check("manifest: version is 1.2.1", s.get("version") == "1.2.1",
       str(s.get("version")))
 check("manifest: default_on — the recorder ships enabled",
       s.get("default_on") is True, str(s.get("default_on")))
@@ -119,9 +120,11 @@ check("manifest: the 4 new actions are log_search/log_export/"
 check("manifest: no action collides with the kernel dispatch",
       not (set(acts) & kernel_actions), str(set(acts) & kernel_actions))
 cfg_keys = [c.get("key") for c in s.get("permissions", {}).get("config") or []]
-check("manifest: 7 config keys incl. capture and capture_max_chars",
-      len(cfg_keys) == 7 and "capture" in cfg_keys
-      and "capture_max_chars" in cfg_keys, str(cfg_keys))
+# v1.3.1-security1 added archive_keep (archive retention cap, 0 = never delete)
+check("manifest: 8 config keys incl. capture, capture_max_chars and archive_keep",
+      len(cfg_keys) == 8 and "capture" in cfg_keys
+      and "capture_max_chars" in cfg_keys and "archive_keep" in cfg_keys,
+      str(cfg_keys))
 tipless = [c.get("key") for c in s.get("permissions", {}).get("config") or []
            if not (c.get("tip") or "").strip()]
 check("manifest: every config key carries a tooltip", not tipless,

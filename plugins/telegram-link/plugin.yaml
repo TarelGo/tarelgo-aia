@@ -1,7 +1,7 @@
 name: telegram-link
-version: 1.1.0
+version: 1.1.1
 api: ">=2.2"
-description: Full Telegram assistant bot — pride status, task polls, /ask the AI, reminders, HITL approval transport, plus the v0.8.0 pride levers (/stop, /go, /squad)
+description: Full Telegram assistant bot — pride status, task polls, /ask the AI, reminders, HITL approval transport, plus the v0.8.0 pride levers (/stop, /go, /squad). Verdicts only from allowlisted user ids; every refusal lands in the security-audit journal
 entry: plugin.py
 permissions:
   approvals: true
@@ -15,6 +15,8 @@ permissions:
     - {key: allowed_users, title: "Allowed Telegram user ids", default: "", tip: "Comma-separated user ids; everyone else is refused politely."}
     - {key: ask_agent_id, title: "Agent for /ask", default: "", tip: "Agent id whose run drafts answers to /ask questions (any active agent works; the LLM OR-chain is server-wide)."}
     - {key: ask_tree_json, title: "Custom /ask tree (JSON)", default: "", tip: "Optional override for the built-in generate_text -> tl_send chain. Advanced: keep {text} in the last action's params."}
+events:
+  - custom.telegram.refused
 actions:
   - name: tl_send
     description: Post a message to the configured chat (also used by the built-in /ask chain)

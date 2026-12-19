@@ -1,16 +1,20 @@
 name: net-doctor
-version: 1.0.0
+version: 1.0.1
 api: ">=1.2"
 description: >
-  Network and LLM connectivity diagnostics: DNS resolution (system vs public
-  resolvers), TCP/TLS probes with certificate expiry days, and per-provider
-  liveness checks against the LLM APIs the pride uses (Gemini, Groq,
-  OpenRouter, OpenAI, Anthropic or any admin-defined endpoint). Built for
-  patrol tasks: schedule net_report once a day, read the verdict in the
-  journal, alert through telegram/discord when something is down. Hosts are
-  admin-configured — a tree param can only pick a subset by name, never add
-  a target. Stdlib + httpx, no new dependencies, no background threads.
+  Network, LLM connectivity AND disk-space diagnostics: DNS resolution
+  (system vs public resolvers), TCP/TLS probes with certificate expiry
+  days, per-provider liveness checks against the LLM APIs (Gemini, Groq,
+  OpenRouter, OpenAI, Anthropic or any admin-defined endpoint), and
+  disk_check — the audit-wave disk sensor (warn below 10% free or 500 MB;
+  the security journals are archived, never deleted, so the disk is their
+  ceiling). Built for patrol tasks: schedule net_report once a day, read
+  the verdict in the journal, alert through telegram/discord when
+  something is down. Hosts are admin-configured — a tree param can only
+  pick a subset by name, never add a target. Stdlib + httpx, no new
+  dependencies, no background threads.
 entry: plugin.py
+priority: 850
 permissions:
   # Probe targets are ADMIN-CONFIGURED at runtime (config fields), so the
   # host set cannot be declared statically. The plugin opens its own
@@ -33,6 +37,12 @@ permissions:
        tip: "Optional JSON map adding or overriding providers for llm_ping, e.g. {\"vllm\": \"https://llm.example.com/v1/models\"}. Built-ins: gemini, groq, openrouter, openai, anthropic."}
     - {key: allow_insecure, title: "Allow skipping TLS verification (0/1)", default: "0",
        tip: "1 = net_probe may probe public hosts with certificate verification off (self-signed / pinned TLS). Internal hosts never verify anyway. Keep 0 unless you need it."}
+    - {key: disk_min_percent, title: "Warn below this % of free disk (1-90)", default: "10",
+       tip: "disk_check turns unhealthy when free space drops under this percent of the volume — the security journals are archived, never deleted by default, so the disk is their ceiling."}
+    - {key: disk_min_mb, title: "Warn below this many MB free (50-100000)", default: "500",
+       tip: "disk_check also turns unhealthy when fewer than this many MB are free. An unhealthy verdict shouts onto the event bus (custom.disk.low, once per hour) and lands in the security-audit journal."}
+events:
+  - custom.disk.low
 actions:
   - name: net_probe
     description: "DNS + TCP (+TLS certificate) probe of the watched hosts -> {probe.results}; ok only when every probed host is healthy."
@@ -44,5 +54,8 @@ actions:
     description: "Liveness check of the LLM APIs -> {llm_ping.results}; without keys an HTTP 401 still proves the endpoint is reachable; with keys a real 200 is required."
     function: action_llm_ping
   - name: net_report
-    description: "Full sweep: probe + DNS cross-check + LLM ping in one compact text report -> {report.text} — ideal for a scheduled patrol task."
+    description: "Full sweep: probe + DNS cross-check + LLM ping + disk space in one compact text report -> {report.text} — ideal for a scheduled patrol task."
     function: action_net_report
+  - name: disk_check
+    description: "Free disk space vs the audit-wave thresholds (10% / 500 MB by default) -> {disk.results}; unhealthy verdicts land in the security-audit journal as custom.disk.low."
+    function: action_disk_check

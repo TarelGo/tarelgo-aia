@@ -110,6 +110,9 @@ if DEPLOY.is_file():
     (vbin / "pip").write_text('#!/bin/sh\necho "[fake-pip] $*"\n')
     (vbin / "pip").chmod(0o755)
     shutil.copy(DEPLOY, work / "deploy-my.sh")
+    # the repo ships deploy-my.sh as 100644 (the admin chmods +x at install);
+    # the fixture needs the executable bit to actually drive the loop.
+    (work / "deploy-my.sh").chmod(0o755)
     sh("git add -A && git -c user.email=t@t -c user.name=t commit -qm init", cwd=work)
     sh(f"git remote add origin {origin}", cwd=work)
     sh(f"git push -q origin main", cwd=work)
@@ -146,6 +149,7 @@ if DEPLOY.is_file():
           r.returncode == 0 and not dirty, dirty[:120])
 
     # T4: backup pruning keeps 5
+    (work / "backups").mkdir(parents=True, exist_ok=True)
     for i in range(1, 8):
         (work / "backups" / f"deploy-pre-2026010{i}-000000.tar.gz").touch()
     r = sh(A + " --force", cwd=work, env_home=home)

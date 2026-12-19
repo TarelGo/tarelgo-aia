@@ -164,6 +164,16 @@ def _handle_message(msg: dict) -> None:
         return  # normal chatter stays invisible to the plugin
 
     if uid not in _allowed_users():
+        # fail-closed: verdicts answer only to allowlisted ids; the
+        # refusal is shouted onto the event bus so the security-audit
+        # journal keeps the attempt with the user id
+        try:
+            CTX.event_emit("custom.discord.refused",
+                           {"transport": "discord", "user_id": uid,
+                            "note": "!aia command from non-allowlisted "
+                                    "user refused"})
+        except Exception:  # noqa: BLE001 — audit never breaks intake
+            pass
         if uid not in _warned:
             _warned.add(uid)
             CTX.log("warn", f"!aia command from non-allowlisted user {uid} refused")

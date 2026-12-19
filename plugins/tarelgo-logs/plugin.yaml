@@ -1,5 +1,5 @@
 name: tarelgo-logs
-version: 1.2.0
+version: 1.2.1
 api: ">=2.0"
 description: >
   TarelGo Logs v1.2 — the pride's flight recorder. Everything in ONE
@@ -56,7 +56,9 @@ permissions:
     - {key: max_file_mb, title: "Rotate the log past this size, MB (1-50)", default: "5",
        tip: "events.jsonl rotates to events.1.jsonl ... when it grows past this size. Weak-VPS friendly: the newest file always stays bounded."}
     - {key: max_files, title: "Rotated files to keep (1-9)", default: "3",
-       tip: "How many rotated files (events.N.jsonl) survive before the oldest is dropped."}
+       tip: "How many rotated files (events.N.jsonl) stay in the active window before the oldest is moved into the archive/ directory."}
+    - {key: archive_keep, title: "Archived logs to keep (0 = all)", default: "0",
+       tip: "0 (default) = logs displaced by rotation are moved into the fs-jailed archive/ directory and NEVER deleted. A positive number is a deliberate cap — the oldest archives beyond it are deleted."}
     - {key: echo_bell, title: "Mirror explicit events into the event bell (0/1)", default: "0",
        tip: "1 = every explicit tree event also goes through ctx.log() so it shows on the dashboard event bell. Bus records never ring the bell: the bell is for surprises, the file is for history."}
 actions:

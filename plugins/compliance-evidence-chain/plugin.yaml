@@ -1,18 +1,22 @@
 name: compliance-evidence-chain
-version: 1.0.0
+version: 1.1.0
 api: ">=2.0"
 description: >
-  Wave S4 (security finale): the regulator-grade journal (part2 spec
-  2.1). Where security-audit records incidents, this plugin records ALL
-  of it: every tool call and every LLM call lands in an append-only,
-  HASH-CHAINED JSONL journal in the fs jail — each line {ts, seq, kind,
-  data, prev_hash, hash} where hash = SHA-256(prev_hash + body): any
-  later edit or deletion breaks the chain and evidence_verify names the
-  exact line where it broke. evidence_bundle exports a slice as an
-  offline-verifiable bundle (chain head + lines); evidence_verify
-  re-walks the whole chain in-process. Optionally maps each entry to
-  its OWASP Agentic Top 10 slot. Ships all-observing: fail-open (the
-  evidence must never block real traffic), size-rotated journal.
+  The tamper-evident twin journal (part2 spec 2.1). Where security-audit
+  records incidents, this plugin records ALL of it: every tool call and
+  every LLM call lands in an append-only, HASH-CHAINED JSONL journal in
+  the fs jail — each line {ts, seq, kind, data, prev_hash, hash} where
+  hash = SHA-256(prev_hash + body): any later edit or deletion breaks the
+  chain and evidence_verify names the exact line where it broke. Rotated
+  BY SIZE (TARELGO_AUDIT_MAX_MB, default 100 MB): the outgrown journal
+  moves into the fs-jailed archive/ directory and the chain continues
+  across the rotation through an explicit audit.rotation marker.
+  ARCHIVES ARE NEVER DELETED by default. evidence_verify re-walks every
+  line (archives first); evidence_bundle exports an offline-verifiable
+  slice; evidence_size reports the footprint for the weekly audit
+  patrol. Optionally maps each entry to its OWASP Agentic Top 10 slot
+  (self-assessed labels). Ships all-observing: fail-open (the evidence
+  must never block real traffic).
 entry: plugin.py
 priority: 950
 hooks:
@@ -20,7 +24,8 @@ hooks:
   - after_tool_call
   - before_llm_call
   - after_llm_call
-events: []
+events:
+  - custom.audit.rotated
 on_failure: fail-open
 default_on: true
 provides_ui_config: false
@@ -33,13 +38,16 @@ permissions:
   pride: false
   ingest: false
   config:
-    - {key: max_mb, title: "Journal rotation size, MB (1-50)", default: "20", tip: "The evidence journal rotates past this size (older rotations are kept, the chain continues across rotations via the carried prev_hash)."}
-    - {key: keep_rotations, title: "Keep N rotations", default: "5", tip: "How many rotated journal files stay in the fs jail."}
-    - {key: owasp_map, title: "Tag entries with their OWASP Agentic slot (1/0)", default: "1", tip: "When 1, each entry carries a coarse owasp label (LLM01 injection traffic, LLM02 output handling, LLM05 improper tool use, LLM07 prompt leakage, LLM10 consumption)."}
+    - {key: max_mb, title: "Journal rotation size, MB (1-1000)", default: "", tip: "Rotate the evidence journal past this size: the outgrown file moves into the fs-jailed archive/ and a fresh file starts (the chain continues). Leave empty to follow the TARELGO_AUDIT_MAX_MB env var — default 100 MB."}
+    - {key: keep_rotations, title: "Archive files to keep (0 = all)", default: "", tip: "0 (default) = rotated journals are archived and NEVER deleted. A positive number is a deliberate cap — the oldest archive files beyond it are deleted."}
+    - {key: owasp_map, title: "Tag entries with their OWASP Agentic slot (1/0)", default: "1", tip: "When 1, each entry carries a coarse self-assessed owasp label (LLM01 injection traffic, LLM02 output handling, LLM05 improper tool use, LLM07 prompt leakage, LLM10 consumption)."}
 actions:
   - name: evidence_verify
-    description: "Re-walk the whole hash chain and report: lines, head hash, and the exact seq where the chain breaks (or 'intact') -> facts.evidence."
+    description: "Re-walk the whole hash chain — archived journals first, then the active file — and report: lines, files, head hash, and the exact seq where the chain breaks (or 'intact') -> facts.evidence."
     function: action_evidence_verify
   - name: evidence_bundle
     description: "Export the last N lines as an offline-verifiable bundle (lines + chain head) in the fs jail -> facts.evidence_bundle."
     function: action_evidence_bundle
+  - name: evidence_size
+    description: "Journal + archive footprint as one compact text -> facts.evidence_size — built for the weekly audit patrol (pipe it into notify_send / telegram_send)."
+    function: action_evidence_size

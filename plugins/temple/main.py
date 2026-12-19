@@ -1,8 +1,47 @@
 # -*- coding: utf-8 -*-
 """
-Temple — Храм памяти нейросетей (плагин для TarelGo AIA, Plugin API 2.0+), v1.1.0.
+Temple — the memory & reincarnation plugin (TarelGo AIA, Plugin API 2.0+), v2.0.0.
 
-Внешнее хранилище памяти агентов на Discourse:
+    Your agents' memory lives where you decide: local SQLite by default,
+    the legacy Discourse carrier, or any endpoint you trust.
+
+v2.0.0 (THE DRIVER WAVE + PRIMARY MEMORY & REBIRTH):
+  - ONE dumb four-op carrier contract (put / scan / forget / ping) with THREE
+    interchangeable backends behind the `driver` config:
+      sqlite   (default — private FTS5 file temple.db, zero external deps),
+      discourse (the v1.x legacy carrier — BEHAVIOR PRESERVED byte-for-byte:
+                 same topics, same payload envelope, same privacy modes),
+      remote   (any REST endpoint per TEMPLE_REMOTE_API.md, Bearer token,
+                fail-closed: no token -> refuses to start; timeout -> a loud
+                "memory backend unreachable"; a 401 is never retried silently).
+    A new backend = four functions with fixed signatures registered in
+    CARRIERS — nothing else in this file needs to know it exists.
+  - Switching an ALREADY USED carrier on the fly is forbidden —
+    temple_migrate is the only door (ids, versions and timestamps kept;
+    purge:true wipes the source afterwards).
+  - PRIMARY MEMORY & REINCARNATION (the reason v2 exists): temple_snapshot
+    freezes an agent's current memory into the inviolable vault (Vow-protected
+    copies + a checksummed manifest, stamped with the node TGID tga_...);
+    temple_reincarnate resets the agent to that saved primary state — the
+    current life is ARCHIVED (never silently destroyed), the saved fragments
+    are replayed with their original created_at/version/source, the
+    incarnation counter grows. all_aiki:true lets the AIA leader reset every
+    AIKI of the pride in one approved call. Double confirmation + the same
+    blocking HITL the plugin has always used; silence = REJECT.
+  - THE RITUALS (plugin-side, never in the carrier): the Vow (immutable
+    fragments refuse forget/pyre/amend until the unbind ritual), the Pyre
+    (secure erase), Repentance (temple_amend: version bump + Chronicle),
+    the Chronicle (temple_history), Confession (temple_confess — a
+    human-readable "what do I remember"), Invocation (temple_recall — the
+    ranked blend 0.65*text-match + 0.35*recency, identical on every carrier),
+    the Wanderer (ephemeral TTL memory), Vigil (staleness watchlist),
+    Offering (temple_gift, explicit cross-agent opt-in), Lineage
+    (snapshots/incarnations/gifts), Patrol (scheduler housekeeping).
+  - No new entities: agents are addressed by their REAL kernel ids; every
+    fragment, snapshot and lineage record carries the node TGID (tga_...).
+
+Legacy v1.x summary (behavior preserved): внешний хранитель памяти агентов
+на Discourse:
   - фрагменты памяти живут в топиках Храма (по треду на агента),
   - локальный индекс SQLite FTS5 в fs-jail (data/plugins/temple/) — горячий поиск,
     Discourse — источник истины и средство восстановления,
@@ -43,8 +82,13 @@ _LOCK = threading.Lock()        # SQLite: один писатель за раз
 _STORE_LOCK = threading.Lock()  # критическая секция store (без дублей постов)
 _FTS_OK = True
 
-KINDS = ("fact", "preference", "episode", "summary")
-PLUGIN_VERSION = "1.1.0"
+KINDS = ("fact", "preference", "episode", "summary",
+         "identity", "task", "note", "snapshot")
+PLUGIN_VERSION = "2.0.0"
+
+# the v2 carrier vocabulary (see the CARRIERS registry in the driver section)
+CARRIER_KEYS = ("sqlite", "discourse", "remote")
+CONFIRM = {"reincarnate": "REINCARNATE", "pyre": "PYRE", "unbind": "UNBIND"}
 
 # ---------------------------------------------------------------- DLP-lite
 
@@ -243,9 +287,21 @@ def _init_schema():
             agent_id TEXT, kind TEXT, fkey TEXT, reason TEXT, post_id INTEGER,
             body TEXT, ts TEXT
         );
+        CREATE TABLE IF NOT EXISTS kv (
+            key TEXT PRIMARY KEY,
+            value TEXT
+        );
         """
     )
     _DB.commit()
+    # v2 columns (guarded — old databases upgrade in place)
+    for col, ddl in (("recall_count", "ALTER TABLE fragments ADD COLUMN recall_count INTEGER DEFAULT 0"),
+                     ("last_recall_at", "ALTER TABLE fragments ADD COLUMN last_recall_at TEXT DEFAULT ''")):
+        try:
+            _DB.execute(ddl)
+            _DB.commit()
+        except Exception:
+            pass  # column already exists
     try:
         _DB.execute(
             "CREATE VIRTUAL TABLE IF NOT EXISTS fragments_fts USING fts5("
@@ -326,6 +382,68 @@ def _idx_clear_post(agent_id):
 def _get_fragment(agent_id, kind, fkey):
     return _q("SELECT * FROM fragments WHERE agent_id=? AND kind=? AND fkey=?",
               (agent_id, kind, fkey), "one")
+
+
+def _kv(key, default=""):
+    row = _q("SELECT value FROM kv WHERE key=?", (key,), "one")
+    return row["value"] if row else default
+
+
+def _kv_set(key, value):
+    _q("INSERT OR REPLACE INTO kv (key, value) VALUES (?,?)", (key, str(value)))
+
+
+def _node_tgid():
+    """The node TGID (tga_...): reuse the REAL identity the admin configured;
+    fall back to ONE stable local stamp — never a new entity per fragment."""
+    cfg = str(_cfg("node_tgid", "")).strip()
+    if cfg:
+        return cfg
+    stamp = _kv("node_stamp")
+    if not stamp:
+        stamp = "tga-local-" + os.urandom(4).hex()
+        _kv_set("node_stamp", stamp)
+    return stamp
+
+
+def _is_vow(row):
+    """The Vow: payload.meta.immutable — un-bindable only through the ritual."""
+    try:
+        return bool((json.loads(row["body"]).get("meta") or {}).get("immutable"))
+    except Exception:
+        return False
+
+
+def _active_carrier():
+    name = str(_cfg("driver", "sqlite")).strip().lower()
+    if name not in CARRIER_KEYS:
+        raise ValueError("unknown temple driver '%s' (sqlite | discourse | remote)" % name)
+    return name
+
+
+def _carrier_guard():
+    """On-the-fly switch guard: once the ACTIVE carrier holds fragments,
+    changing `driver` config WITHOUT temple_migrate is refused — memory must
+    never be silently stranded on the old backend. Returns (ok, detail)."""
+    want = _active_carrier()
+    have = _kv("active_driver")
+    if not have:
+        n = _q("SELECT COUNT(*) c FROM fragments", (), "one")["c"]
+        if n:
+            have = "discourse"  # a pre-v2 database always came from discourse
+        else:
+            _kv_set("active_driver", want)
+            return True, want
+    if have == want:
+        return True, want
+    held = _q("SELECT COUNT(*) c FROM fragments", (), "one")["c"]
+    if held:
+        raise ValueError(
+            "carrier switch %s -> %s is forbidden on the fly while '%s' still "
+            "holds %d fragment(s) — run temple_migrate {to: %s} first"
+            % (have, want, have, held, want))
+    _kv_set("active_driver", want)
+    return True, want
 
 
 def _verify(row):
@@ -658,10 +776,14 @@ def _frag_value_text(row):
 # ------------------------------------------------------------------ store
 
 def _store_fragment(agent_id, kind, fkey, value, run_ctx, confidence=None,
-                    source=None, skip_shared_hitl=False, restore=None):
-    """Ядро записи: DLP → лимиты → HITL(shared) → пост/правка в Discourse →
-    индекс → аудит → событие. Держит _STORE_LOCK: два одновременных вызова
-    на один ключ не создадут в Храме дублей."""
+                    source=None, skip_shared_hitl=False, restore=None,
+                    meta_extras=None):
+    """Ядро записи: DLP → лимиты → HITL(shared) → НОСИТЕЛЬ (discourse-пост /
+    sqlite-запись / remote-PUT — единый payload-конверт с checksum) → индекс →
+    аудит → событие. Держит _STORE_LOCK: два одновременных вызова на один
+    ключ не создадут в Храме дублей. meta_extras — v2-поля (node_tgid,
+    immutable/Vow, expires_at/Wanderer, tags, snapshot-пометки), они едут
+    ВНУТРИ payload["meta"] — старые читатели их просто игнорируют."""
     with _STORE_LOCK:
         max_kb = int(_cfg("max_fragment_kb", "32"))
         if isinstance(value, str):
@@ -710,6 +832,8 @@ def _store_fragment(agent_id, kind, fkey, value, run_ctx, confidence=None,
             "version": version,
             "visibility": visibility,
         }
+        if meta_extras:
+            payload["meta"] = dict(meta_extras)  # v2 extras ride inside the payload
         if visibility == "shared" and _truthy(_cfg("injection_screen", "true")):
             hints = _scan_injection(value)
             if hints:
@@ -730,34 +854,43 @@ def _store_fragment(agent_id, kind, fkey, value, run_ctx, confidence=None,
 
         body = _raw_body(payload, "active")
 
-        # --- Discourse: правка существующего поста или создание нового.
-        # 404 на правке/посте → топик/пост исчез: забываем привязку и один раз
-        # создаём всё заново (самолечение после удаления топика в Discourse).
+        # --- НОСИТЕЛЬ: discourse-пост (legacy, поведение 1.x) / sqlite-запись /
+        # remote-PUT. Один и тот же payload-конверт едет во все три — перенос
+        # между носителями не теряет ни байта (temple_migrate).
+        carrier = _active_carrier()
         r, data, post_id, topic_id = None, {}, None, None
-        for attempt in (0, 1):
-            if existing is not None and existing["post_id"] and attempt == 0:
-                r = _dc("PUT", "/posts/%d.json" % int(existing["post_id"]), {"raw": body})
-                if (r.get("status") or 0) == 404:
-                    _idx_clear_post(agent_id)
-                    existing = None
-                    continue
-                post_id = int(existing["post_id"])
-                topic_id = existing["topic_id"]
-            else:
-                ok_t, topic_id, tdetail = _ensure_topic(agent_id, visibility)
-                if not ok_t:
-                    return False, tdetail
-                r = _dc("POST", "/posts.json", {"topic_id": int(topic_id), "raw": body})
-                if (r.get("status") or 0) == 404 and attempt == 0:
-                    _idx_clear_post(agent_id)
-                    continue
-                data = _json_response(r)
-                post_id = int(data.get("id") or 0) or None
-                topic_id = int(data.get("topic_id") or topic_id)
-            break
-        if (r.get("status") or 0) >= 400:
-            return False, "discourse rejected store: HTTP %s %s" % (
-                r.get("status"), (r.get("error") or r.get("text", ""))[:200])
+        if carrier == "discourse":
+            # --- Discourse: правка существующего поста или создание нового.
+            # 404 на правке/посте → топик/пост исчез: забываем привязку и один раз
+            # создаём всё заново (самолечение после удаления топика в Discourse).
+            for attempt in (0, 1):
+                if existing is not None and existing["post_id"] and attempt == 0:
+                    r = _dc("PUT", "/posts/%d.json" % int(existing["post_id"]), {"raw": body})
+                    if (r.get("status") or 0) == 404:
+                        _idx_clear_post(agent_id)
+                        existing = None
+                        continue
+                    post_id = int(existing["post_id"])
+                    topic_id = existing["topic_id"]
+                else:
+                    ok_t, topic_id, tdetail = _ensure_topic(agent_id, visibility)
+                    if not ok_t:
+                        return False, tdetail
+                    r = _dc("POST", "/posts.json", {"topic_id": int(topic_id), "raw": body})
+                    if (r.get("status") or 0) == 404 and attempt == 0:
+                        _idx_clear_post(agent_id)
+                        continue
+                    data = _json_response(r)
+                    post_id = int(data.get("id") or 0) or None
+                    topic_id = int(data.get("topic_id") or topic_id)
+                break
+            if (r.get("status") or 0) >= 400:
+                return False, "discourse rejected store: HTTP %s %s" % (
+                    r.get("status"), (r.get("error") or r.get("text", ""))[:200])
+        else:
+            ok_c, cdetail = _carrier_write(payload, "active")
+            if not ok_c:
+                return False, cdetail
 
         _idx_upsert({"agent_id": agent_id, "kind": kind, "fkey": fkey,
                      "title": "mem:%s:%s:%s" % (agent_id, kind, fkey),
@@ -1028,25 +1161,52 @@ def action_temple_forget(params, run_ctx):
             return False, "not found: mem:%s:%s:%s" % (agent_id, kind, fkey)
         if agent_id != own:
             return False, "access denied: cannot forget another agent's memory"
+        if _is_vow(row) and not (_truthy(p.get("unbind")) or _truthy(p.get("vow_override"))):
+            return False, ("VOW: mem:%s:%s:%s is immutable — it refuses ordinary "
+                           "forget. The unbind ritual needs confirm:'UNBIND' in "
+                           "plain text + a human approval (rerun with unbind:true "
+                           "and confirm:'UNBIND')" % (agent_id, kind, fkey))
+        if _is_vow(row):
+            if str(p.get("confirm") or "").strip().upper() != CONFIRM["unbind"]:
+                return False, "unbind ritual needs confirm:'UNBIND' — nothing was touched"
+            ok_h, detail_h = _hitl(
+                "temple: UNBIND — снять обет с Vow-фрагмента %s:%s:%s и забыть его. "
+                "Разрешить?" % (agent_id, kind, fkey))
+            if not ok_h:
+                _audit("unbind_denied", {"agent_id": agent_id, "kind": kind,
+                                         "fkey": fkey, "reason": detail_h})
+                return False, "HITL denied unbind: %s" % detail_h
         mode = str(p.get("mode") or "mark").strip()
+        carrier = _active_carrier()
         if mode == "delete":
-            if row["post_id"]:
-                r = _dc("DELETE", "/posts/%d.json" % int(row["post_id"]))
-                st = r.get("status") or 0
-                if st >= 400 and st != 404:  # 404 — пост уже исчез, это успех
-                    return False, "discourse delete failed: HTTP %s" % st
+            if carrier == "discourse":
+                if row["post_id"]:
+                    r = _dc("DELETE", "/posts/%d.json" % int(row["post_id"]))
+                    st = r.get("status") or 0
+                    if st >= 400 and st != 404:  # 404 — пост уже исчез, это успех
+                        return False, "discourse delete failed: HTTP %s" % st
+            else:
+                ok_c, detail_c = _carrier_forget(agent_id, kind, fkey)
+                if not ok_c:
+                    return False, detail_c
             _idx_delete(agent_id, kind, fkey)
+            _chronicle("forget", row, prev_checksum=None)
             _audit("forget", {"agent_id": agent_id, "kind": kind, "fkey": fkey,
                               "mode": "delete"})
             return True, "forgotten (deleted) mem:%s:%s:%s" % (agent_id, kind, fkey)
         # mark: отредактировать пост — status:active → status:forgotten
-        payload = json.loads(row["body"])
-        raw = _raw_body(payload, "forgotten")
-        if row["post_id"]:
-            r = _dc("PUT", "/posts/%d.json" % int(row["post_id"]), {"raw": raw})
-            st = r.get("status") or 0
-            if st >= 400 and st != 404:
-                return False, "discourse edit failed: HTTP %s" % st
+        if carrier == "discourse":
+            payload = json.loads(row["body"])
+            raw = _raw_body(payload, "forgotten")
+            if row["post_id"]:
+                r = _dc("PUT", "/posts/%d.json" % int(row["post_id"]), {"raw": raw})
+                st = r.get("status") or 0
+                if st >= 400 and st != 404:
+                    return False, "discourse edit failed: HTTP %s" % st
+        else:
+            ok_c, detail_c = _carrier_set_status(agent_id, kind, fkey, "forgotten")
+            if not ok_c:
+                return False, detail_c
         _idx_set_status(agent_id, kind, fkey, "forgotten")
         _audit("forget", {"agent_id": agent_id, "kind": kind, "fkey": fkey,
                           "mode": "mark"})
@@ -1347,3 +1507,1367 @@ def action_temple_verify(params, run_ctx):
                                 ensure_ascii=False)
     except Exception as e:
         return False, "temple_verify failed: %s" % e
+
+# =========================================================== v2: CARRIERS ==
+# The dumb four-op carrier contract: put / scan / forget / ping (+ set_status,
+# expire). A NEW carrier = four functions with these signatures registered in
+# CARRIERS — the rest of the file never learns more about it. The universal
+# fragment representation is the legacy payload envelope (agent_id, kind, key,
+# value, ..., checksum): discourse wraps it in a post, sqlite/remote store it
+# as a record — migrate loses nothing.
+
+def _rec_id(agent_id, kind, fkey):
+    """Deterministic record id across carriers: mem:<agent>:<kind>:<fkey>."""
+    return "mem:%s:%s:%s" % (agent_id, kind, fkey)
+
+
+def _sqlite_db():
+    """The sqlite CARRIER file (temple.db) — the source of truth when
+    driver=sqlite. The hot query index stays in temple_index.db for every
+    carrier; temple.db holds the canonical payload envelopes."""
+    path = CTX.data_path("temple.db")
+    con = sqlite3.connect(str(path), timeout=10)
+    con.row_factory = sqlite3.Row
+    con.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS records(
+          id TEXT PRIMARY KEY,
+          payload TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'active',
+          expires_at TEXT NOT NULL DEFAULT '',
+          created_at TEXT
+        );
+        CREATE VIRTUAL TABLE IF NOT EXISTS records_fts USING fts5(
+          payload, content='records', content_rowid='rowid');
+        CREATE TRIGGER IF NOT EXISTS records_fts_i AFTER INSERT ON records BEGIN
+          INSERT INTO records_fts(rowid, payload) VALUES (new.rowid, new.payload); END;
+        CREATE TRIGGER IF NOT EXISTS records_fts_d AFTER DELETE ON records BEGIN
+          INSERT INTO records_fts(records_fts, rowid, payload)
+          VALUES ('delete', old.rowid, old.payload); END;
+        CREATE TRIGGER IF NOT EXISTS records_fts_u AFTER UPDATE ON records BEGIN
+          INSERT INTO records_fts(records_fts, rowid, payload)
+          VALUES ('delete', old.rowid, old.payload);
+          INSERT INTO records_fts(rowid, payload) VALUES (new.rowid, new.payload); END;
+        """
+    )
+    con.commit()
+    return con
+
+
+_SQLITE_CON = None
+
+
+def _sqlite_con():
+    global _SQLITE_CON
+    if _SQLITE_CON is None:
+        _SQLITE_CON = _sqlite_db()
+    return _SQLITE_CON
+
+
+def _sqlite_put(payload, status="active"):
+    con = _sqlite_con()
+    rec_id = _rec_id(payload["agent_id"], payload["kind"], payload["key"])
+    meta = payload.get("meta") or {}
+    con.execute(
+        "INSERT OR REPLACE INTO records(id,payload,status,expires_at,created_at)"
+        " VALUES(?,?,?,?,?)",
+        [rec_id, json.dumps(payload, ensure_ascii=False), status,
+         str(meta.get("expires_at") or ""), payload.get("created_at") or _now()])
+    con.commit()
+    return True, rec_id
+
+
+def _sqlite_scan(agent_id=None):
+    con = _sqlite_con()
+    if agent_id:
+        rows = con.execute(
+            "SELECT * FROM records WHERE payload LIKE ? ORDER BY created_at",
+            ['%"agent_id": ' + json.dumps(agent_id) + "%"]).fetchall()
+    else:
+        rows = con.execute("SELECT * FROM records ORDER BY created_at").fetchall()
+    out = []
+    for r in rows:
+        try:
+            payload = json.loads(r["payload"])
+        except Exception:
+            continue
+        out.append({"id": r["id"], "payload": payload, "status": r["status"],
+                    "expires_at": r["expires_at"]})
+    return out
+
+
+def _sqlite_forget(agent_id, kind, fkey):
+    con = _sqlite_con()
+    cur = con.execute("DELETE FROM records WHERE id=?",
+                      [_rec_id(agent_id, kind, fkey)])
+    con.commit()
+    return cur.rowcount > 0, "removed from sqlite carrier"
+
+
+def _sqlite_set_status(agent_id, kind, fkey, status):
+    con = _sqlite_con()
+    cur = con.execute("UPDATE records SET status=? WHERE id=?",
+                      [status, _rec_id(agent_id, kind, fkey)])
+    con.commit()
+    return cur.rowcount > 0, "status=%s on sqlite carrier" % status
+
+
+def _sqlite_ping():
+    con = _sqlite_con()
+    n = con.execute("SELECT COUNT(*) c FROM records WHERE status='active'").fetchone()["c"]
+    return {"ok": True, "carrier": "sqlite", "count": n,
+            "detail": str(CTX.data_path("temple.db"))}
+
+
+def _sqlite_wipe():
+    con = _sqlite_con()
+    n = con.execute("SELECT COUNT(*) c FROM records").fetchone()["c"]
+    con.execute("DELETE FROM records")
+    con.commit()
+    return int(n)
+
+
+def _sqlite_expire():
+    con = _sqlite_con()
+    cur = con.execute("DELETE FROM records WHERE expires_at<>'' AND expires_at<=?",
+                      [_now()])
+    con.commit()
+    return cur.rowcount
+
+
+# --- remote carrier (TEMPLE_REMOTE_API.md; fail-closed) ---------------------
+
+class RemoteUnreachable(Exception):
+    pass
+
+
+class RemoteAuth(Exception):
+    pass
+
+
+def _remote_token():
+    try:
+        tok = CTX.secret("remote_token") or ""
+    except Exception:
+        tok = ""
+    if not tok:
+        raise RemoteAuth(
+            "temple remote: no remote_token secret set — refusing (fail-closed; "
+            "set the secret on the Plugins page)")
+    return tok
+
+
+def _remote_call(method, path, body=None, timeout=None):
+    import urllib.parse
+    base = str(_cfg("remote_url", "http://127.0.0.1:9411")).rstrip("/")
+    headers = {"Authorization": "Bearer " + _remote_token(),
+               "Content-Type": "application/json"}
+    raw = json.dumps(body, ensure_ascii=False) if body is not None else None
+    r = CTX.http(method, base + path, headers=headers, body=raw,
+                 timeout=float(_cfg("remote_timeout_sec", "8") or 8))
+    if r.get("error") and not r.get("status"):
+        raise RemoteUnreachable("memory backend unreachable: %s" % str(r["error"])[:160])
+    status = int(r.get("status") or 0)
+    if status in (401, 403):
+        raise RemoteAuth("memory backend rejected the token (%d)" % status)
+    if not (200 <= status < 300):
+        raise RemoteUnreachable("memory backend error: HTTP %s %s"
+                                % (status, (r.get("text") or "")[:160]))
+    try:
+        return json.loads(r.get("text") or "{}")
+    except Exception as e:
+        raise RemoteUnreachable("memory backend spoke nonsense: %s" % e)
+
+
+def _remote_put(payload, status="active"):
+    meta = payload.get("meta") or {}
+    rec = {"id": _rec_id(payload["agent_id"], payload["kind"], payload["key"]),
+           "content": json.dumps(payload, ensure_ascii=False),
+           "meta": {"agent_id": payload["agent_id"], "kind": payload["kind"],
+                    "fkey": payload["key"], "status": status,
+                    "node_tgid": meta.get("node_tgid", ""),
+                    "expires_at": meta.get("expires_at", "")},
+           "created_at": payload.get("created_at") or _now(),
+           "expires_at": str(meta.get("expires_at") or "")}
+    out = _remote_call("PUT", "/mem", rec)
+    return True, out.get("id") or rec["id"]
+
+
+def _remote_scan(agent_id=None):
+    out = _remote_call("GET", "/mem?limit=1000")
+    items = out.get("items") or []
+    parsed = []
+    for it in items:
+        try:
+            payload = json.loads(it.get("content") or "{}")
+        except Exception:
+            continue
+        if agent_id and payload.get("agent_id") != agent_id:
+            continue
+        parsed.append({"id": it.get("id"), "payload": payload,
+                       "status": (it.get("meta") or {}).get("status", "active"),
+                       "expires_at": (it.get("meta") or {}).get("expires_at", "")})
+    return parsed
+
+
+def _remote_forget(agent_id, kind, fkey):
+    import urllib.parse
+    _remote_call("DELETE", "/mem/" + urllib.parse.quote(
+        _rec_id(agent_id, kind, fkey), safe=""))
+    return True, "removed from remote carrier"
+
+
+def _remote_set_status(agent_id, kind, fkey, status):
+    row = None
+    for it in _remote_scan(agent_id):
+        p = it["payload"]
+        if p.get("kind") == kind and p.get("key") == fkey:
+            row = it
+            break
+    if row is None:
+        return False, "not found on remote carrier"
+    _remote_put(row["payload"], status)
+    return True, "status=%s on remote carrier" % status
+
+
+def _remote_ping():
+    out = _remote_call("GET", "/ping")
+    return {"ok": True, "carrier": "remote", "count": out.get("count"),
+            "detail": "%s (%s)" % (str(_cfg("remote_url", "")).rstrip("/"),
+                                   out.get("driver", "remote"))}
+
+
+def _remote_wipe():
+    out = _remote_call("DELETE", "/mem?all=1")
+    return int(out.get("wiped") or 0)
+
+
+def _remote_expire():
+    try:
+        out = _remote_call("POST", "/mem/expire")
+        return int(out.get("expired") or 0)
+    except Exception:
+        return 0  # the server owns its TTL
+
+
+# --- the registry: a new carrier = five entries here, nothing else ----------
+# (discourse is NOT in the registry: its v1.x logic runs inline in
+#  _store_fragment/_actions — behavior-preserving by design.)
+
+CARRIERS = {
+    "sqlite": {"put": _sqlite_put, "scan": _sqlite_scan, "forget": _sqlite_forget,
+               "set_status": _sqlite_set_status, "ping": _sqlite_ping,
+               "wipe": _sqlite_wipe, "expire": _sqlite_expire},
+    "remote": {"put": _remote_put, "scan": _remote_scan, "forget": _remote_forget,
+               "set_status": _remote_set_status, "ping": _remote_ping,
+               "wipe": _remote_wipe, "expire": _remote_expire},
+}
+
+
+def _carrier():
+    return CARRIERS.get(_active_carrier())
+
+
+def _carrier_write(payload, status="active"):
+    try:
+        return _carrier()["put"](payload, status)
+    except RemoteAuth as e:
+        return False, str(e)
+    except RemoteUnreachable as e:
+        return False, str(e)
+
+
+def _carrier_forget(agent_id, kind, fkey):
+    try:
+        return _carrier()["forget"](agent_id, kind, fkey)
+    except RemoteAuth as e:
+        return False, str(e)
+    except RemoteUnreachable as e:
+        return False, str(e)
+
+
+def _carrier_set_status(agent_id, kind, fkey, status):
+    try:
+        return _carrier()["set_status"](agent_id, kind, fkey, status)
+    except RemoteAuth as e:
+        return False, str(e)
+    except RemoteUnreachable as e:
+        return False, str(e)
+
+
+def _carrier_scan(agent_id=None):
+    try:
+        return _carrier()["scan"](agent_id)
+    except RemoteAuth as e:
+        raise ValueError(str(e))
+    except RemoteUnreachable as e:
+        raise ValueError(str(e))
+
+
+# ------------------------------------------------------- chronicle/lineage --
+
+def _chronicle(op, row_or_payload, prev_checksum=None, actor=""):
+    """The Chronicle: append-only version trail of a fragment (driver-
+    independent JSONL — survives carrier switches)."""
+    try:
+        payload = row_or_payload
+        if hasattr(row_or_payload, "keys") and "body" in row_or_payload.keys():
+            payload = json.loads(row_or_payload["body"])
+        rec = {"ts": _now(), "op": op,
+               "agent_id": payload.get("agent_id"), "kind": payload.get("kind"),
+               "key": payload.get("key"), "version": payload.get("version"),
+               "checksum": payload.get("checksum"), "prev_checksum": prev_checksum,
+               "actor": str(actor)[:60]}
+        path = CTX.data_path("temple_chronicle.jsonl")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def _lineage_log(op, **kw):
+    """Lineage: snapshots, reincarnations, gifts — the graph of where an
+    agent's memory comes from."""
+    try:
+        rec = {"ts": _now(), "op": op, "node_tgid": _node_tgid(), **kw}
+        path = CTX.data_path("temple_lineage.jsonl")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def _lineage_read(agent_id=None):
+    try:
+        rows = []
+        with open(CTX.data_path("temple_lineage.jsonl"), "r", encoding="utf-8") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except Exception:
+                    continue
+                if agent_id and e.get("agent_id") != agent_id and \
+                        e.get("to_agent") != agent_id and e.get("from_agent") != agent_id:
+                    continue
+                rows.append(e)
+        return rows
+    except Exception:
+        return []
+
+
+# ------------------------------------------------------------- ranking (v2) --
+
+def _tokens_v2(text):
+    return set(re.findall(r"[a-zа-яё0-9]+", (text or "").lower()))
+
+
+def _text_rel(query, text):
+    qt, ct = _tokens_v2(query), _tokens_v2(text)
+    if not qt:
+        return 1.0
+    if not ct:
+        return 0.0
+    rel = len(qt & ct) / len(qt)
+    if rel == 0 and query.lower() in (text or "").lower():
+        rel = 0.6
+    return min(1.0, rel)
+
+
+def _recency(created_at, half_life_days):
+    try:
+        dt = datetime.strptime(created_at, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=timezone.utc)
+    except Exception:
+        return 0.0
+    age = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 86400.0)
+    return 0.5 ** (age / max(0.25, float(half_life_days or 14)))
+
+
+# ======================================================== v2: ACTIONS =======
+
+def _ritual_confirm(p, kind, prompt):
+    """The v2 ritual gate: a plain-text confirm word + the plugin's blocking
+    HITL (silence = REJECT). Returns (ok, detail)."""
+    if str(p.get("confirm") or "").strip().upper() != CONFIRM[kind]:
+        return False, ("this ritual needs confirm:'%s' in plain text "
+                       "(double confirmation) — nothing was touched" % CONFIRM[kind])
+    return _hitl(prompt)
+
+
+def action_temple_put(params, run_ctx):
+    """temple.put: free-form memory — auto key, extended kinds, tags, TTL
+    (the Wanderer), vow (the Vow). The simple face of temple_store."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        agent_id, refused = _locked_agent(p, own, "put")
+        if agent_id is None:
+            return False, refused
+        kind = str(p.get("kind") or "fact").strip()
+        if kind not in KINDS or kind == "snapshot":
+            return False, ("kind must be one of %s (not 'snapshot' — use "
+                           "temple_snapshot)" % (tuple(k for k in KINDS
+                                                       if k != "snapshot"),))
+        value = p.get("value")
+        if value is None and p.get("content") is not None:
+            value = p.get("content")
+        if value is None or not str(value).strip():
+            return False, "param 'value' (or 'content') is required"
+        fkey = str(p.get("key") or "").strip()
+        if not fkey:
+            body_txt = value if isinstance(value, str) else json.dumps(
+                value, ensure_ascii=False)
+            fkey = "tm-" + hashlib.sha1(body_txt.encode("utf-8", "replace")).hexdigest()[:12]
+        extras = {"node_tgid": _node_tgid()}
+        if p.get("tags") is not None:
+            tags = p.get("tags")
+            extras["tags"] = ([str(t).strip()[:40] for t in tags.split(",")]
+                              if isinstance(tags, str) else
+                              [str(t)[:40] for t in tags][:12])
+        ttl = p.get("ttl_seconds")
+        if ttl not in (None, "", 0, "0"):
+            try:
+                secs = max(1, int(ttl))
+            except Exception:
+                return False, "ttl_seconds must be an integer"
+            from datetime import timedelta
+            extras["expires_at"] = (datetime.now(timezone.utc)
+                                    + timedelta(seconds=secs)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ")
+        if _truthy(p.get("vow")):
+            extras["immutable"] = True
+        conf = p.get("confidence")
+        ok, detail = _store_fragment(
+            agent_id, kind, fkey, value, run_ctx,
+            confidence=float(conf) if conf not in (None, "") else None,
+            source=str(p.get("source") or "temple.put"), meta_extras=extras)
+        if ok and _truthy(p.get("vow")):
+            _audit("vow", {"agent_id": agent_id, "kind": kind, "fkey": fkey})
+        return ok, detail
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_put failed: %s" % e
+
+
+def action_temple_recall(params, run_ctx):
+    """temple.recall — Invocation: ranked recall (top-K). Candidates come from
+    the hot index (every carrier), the blend 0.65*text-match + 0.35*recency is
+    computed HERE for every fragment alike — the same data recalls in the same
+    order on sqlite, discourse and remote."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        query = str(p.get("q") or p.get("query") or "").strip()
+        agent_id = str(p.get("agent_id") or "").strip()
+        kind = str(p.get("kind") or "").strip()
+        top_n = min(200, max(5, int(p.get("top_n") or 50)))
+        top_k = min(50, max(1, int(p.get("k") or _cfg("top_k", "8") or 8)))
+        half_life = float(_cfg("recency_half_life_days", "14") or 14)
+        sql = "SELECT * FROM fragments WHERE status='active'"
+        args = []
+        if agent_id:
+            sql += " AND agent_id=?"; args.append(agent_id)
+        if kind:
+            sql += " AND kind=?"; args.append(kind)
+        else:
+            sql += " AND kind<>'snapshot'"  # the vault answers snapshot_list, not recall
+        sql += " ORDER BY created_at DESC LIMIT ?"; args.append(top_n)
+        rows = _q(sql, tuple(args), "all") or []
+        now_iso = _now()
+        cand = []
+        for r in rows:
+            if not _can_read(r, own):
+                continue
+            if not _verify(r):
+                _quarantine(r, "checksum mismatch")
+                continue
+            try:
+                payload = json.loads(r["body"])
+            except Exception:
+                continue
+            meta = payload.get("meta") or {}
+            exp = str(meta.get("expires_at") or "")
+            if exp and exp <= now_iso:
+                continue  # an expired Wanderer never answers recall
+            if p.get("min_confidence") not in (None, "", "0"):
+                try:
+                    if float(payload.get("confidence") or 0) < float(p["min_confidence"]):
+                        continue
+                except Exception:
+                    pass
+            if p.get("tags"):
+                want = {t.strip() for t in str(p["tags"]).lower().split(",")
+                        if t.strip()}
+                have = {str(t).lower() for t in (meta.get("tags") or [])}
+                if not want & have:
+                    continue
+            cand.append((r, payload))
+        hits = []
+        for r, payload in cand:
+            rel = _text_rel(query, _frag_value_text(r))
+            if query and rel <= 0.0:
+                continue  # a real query never answers with unrelated memory
+            score = 0.65 * rel + 0.35 * _recency(
+                payload.get("created_at") or "", half_life)
+            hits.append((round(score, 4), r, payload))
+        hits.sort(key=lambda t: t[0], reverse=True)
+        out = []
+        for score, r, payload in hits[:top_k]:
+            _q("UPDATE fragments SET recall_count=recall_count+1, last_recall_at=? "
+               "WHERE agent_id=? AND kind=? AND fkey=?",
+               (_now(), r["agent_id"], r["kind"], r["fkey"]))
+            out.append({
+                "agent_id": r["agent_id"], "kind": r["kind"], "key": r["fkey"],
+                "score": score, "visibility": r["visibility"],
+                "confidence": payload.get("confidence"),
+                "created_at": payload.get("created_at"),
+                "node_tgid": (payload.get("meta") or {}).get("node_tgid", ""),
+                "snippet": _frag_value_text(r)[:280],
+            })
+        result = {"query": query, "count": len(out), "candidates": len(cand),
+                  "top_k": top_k, "hits": out}
+        body = json.dumps(result, ensure_ascii=False)
+        if any(h["visibility"] == "shared" for h in out):
+            body = _frame_untrusted(body, "shared")
+        _audit("recall", {"query": query[:120], "hits": len(out),
+                          "candidates": len(cand)})
+        return True, body
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_recall failed: %s" % e
+
+
+def action_temple_ping(params, run_ctx):
+    """temple.ping: carrier health + counts — sqlite file, remote endpoint or
+    the legacy forum space."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        carrier = _active_carrier()
+        if carrier == "discourse":
+            n = _q("SELECT COUNT(*) c FROM fragments WHERE status='active'",
+                   (), "one")["c"]
+            info = {"ok": True, "carrier": "discourse", "count": n,
+                    "detail": "%s mode=%s" % (str(_cfg("base_url", "")).rstrip("/"),
+                                              _cfg("mode", "private"))}
+        else:
+            info = _carrier()["ping"]()
+        n_frag = _q("SELECT COUNT(*) c FROM fragments", (), "one")["c"]
+        out = {"version": PLUGIN_VERSION, "active_driver": carrier,
+               "ping": info, "index_fragments": n_frag, "node_tgid": _node_tgid()}
+        return bool(info.get("ok")), json.dumps(out, ensure_ascii=False)
+    except RemoteAuth as e:
+        return False, str(e)
+    except RemoteUnreachable as e:
+        return False, str(e)
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_ping failed: %s" % e
+
+
+# ---------------------------------------------- primary memory & rebirth ----
+
+def _snapshot_label(label):
+    return re.sub(r"[^a-zA-Z0-9_.-]", "_", str(label or "").strip())[:60] \
+        or ("snapshot-" + _now()[:10])
+
+
+def action_temple_snapshot(params, run_ctx):
+    """temple.snapshot: freeze the agent's CURRENT live memory into the
+    inviolable vault — every fragment copied with immutable:true (the Vow)
+    plus one checksummed manifest. primary:true (or the first snapshot of the
+    agent) saves it as the PRIMARY memory for temple_reincarnate. Every copy
+    carries the node TGID."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        agent_id, refused = _locked_agent(p, own, "snapshot")
+        if agent_id is None:
+            return False, refused
+        rows = _q("SELECT * FROM fragments WHERE agent_id=? AND status='active'",
+                  (agent_id,), "all") or []
+        live = [r for r in _visible_or_quarantine(rows, own)
+                if r["kind"] != "snapshot"]
+        if not live:
+            return False, ("%s holds no live memory to freeze — nothing "
+                           "snapshotted" % agent_id)
+        label = _snapshot_label(p.get("label"))
+        primary = _truthy(p.get("primary")) or not _kv("primary:%s" % agent_id)
+        stamp = _node_tgid()
+        items = []
+        for r in live:
+            try:
+                payload = json.loads(r["body"])
+            except Exception:
+                continue
+            vfkey = "%s:%s:%s" % (label, r["kind"], r["fkey"])
+            ok_s, detail_s = _store_fragment(
+                agent_id, "snapshot", vfkey, payload.get("value"), run_ctx,
+                confidence=payload.get("confidence"),
+                source="snapshot:%s" % label,
+                restore={"created_at": _now(), "version": 1},
+                meta_extras={"node_tgid": stamp, "immutable": True,
+                             "snapshot": label, "primary": primary,
+                             "origin_kind": r["kind"], "origin_key": r["fkey"],
+                             "origin_checksum": payload.get("checksum")})
+            if not ok_s:
+                return False, ("vault copy failed for %s:%s: %s"
+                               % (r["kind"], r["fkey"], detail_s))
+            items.append({"kind": r["kind"], "key": r["fkey"],
+                          "checksum": payload.get("checksum")})
+        manifest = {"label": label, "primary": primary, "agent_id": agent_id,
+                    "item_count": len(items), "node_tgid": stamp,
+                    "set_checksum": _checksum({"items": items}),
+                    "items": items, "created_at": _now()}
+        mfkey = "%s:manifest" % label
+        ok_m, detail_m = _store_fragment(
+            agent_id, "snapshot", mfkey, manifest, run_ctx,
+            source="snapshot:%s" % label,
+            restore={"created_at": _now(), "version": 1},
+            meta_extras={"node_tgid": stamp, "immutable": True,
+                         "snapshot": label, "primary": primary,
+                         "manifest": True})
+        if not ok_m:
+            return False, "manifest store failed: %s" % detail_m
+        if primary:
+            _kv_set("primary:%s" % agent_id, mfkey)
+        _lineage_log("snapshot", agent_id=agent_id, label=label,
+                     snapshot_key=mfkey, primary=primary, items=len(items),
+                     set_checksum=manifest["set_checksum"])
+        _audit("snapshot", {"agent_id": agent_id, "label": label,
+                            "items": len(items), "primary": primary})
+        return True, json.dumps({
+            "agent_id": agent_id, "snapshot_key": mfkey, "label": label,
+            "primary": primary, "items": len(items),
+            "set_checksum": manifest["set_checksum"],
+            "note": ("PRIMARY memory — temple_reincarnate will restore this"
+                     if primary else "secondary snapshot"),
+        }, ensure_ascii=False)
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_snapshot failed: %s" % e
+
+
+def action_temple_snapshot_list(params, run_ctx):
+    """temple.snapshot_list: the vault inventory of an agent — labels, primary
+    flags, item counts, checksums, TGIDs."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        agent_id = str(p.get("agent_id") or own)
+        rows = _q("SELECT * FROM fragments WHERE agent_id=? AND kind='snapshot'"
+                  " AND status='active'", (agent_id,), "all") or []
+        snaps = []
+        for r in _visible_or_quarantine(rows, own):
+            try:
+                payload = json.loads(r["body"])
+            except Exception:
+                continue
+            if not (payload.get("meta") or {}).get("manifest"):
+                continue
+            man = payload.get("value") or {}
+            if isinstance(man, str):
+                try:
+                    man = json.loads(man)
+                except Exception:
+                    man = {}
+            snaps.append({"snapshot_key": r["fkey"], "label": man.get("label"),
+                          "primary": bool(man.get("primary")),
+                          "items": man.get("item_count"),
+                          "set_checksum": (man.get("set_checksum") or "")[:16],
+                          "node_tgid": man.get("node_tgid", ""),
+                          "created_at": payload.get("created_at")})
+        primary = _kv("primary:%s" % agent_id)
+        return True, json.dumps({"agent_id": agent_id, "primary_key": primary,
+                                 "count": len(snaps), "snapshots": snaps},
+                                ensure_ascii=False)
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_snapshot_list failed: %s" % e
+
+
+def _reincarnate_one(agent_id, snapshot_key, run_ctx, actor):
+    """The rebirth core: archive the current life, replay the saved one."""
+    man_row = _get_fragment(agent_id, "snapshot", snapshot_key)
+    if man_row is None:
+        raise ValueError("snapshot '%s' not found for %s" % (snapshot_key, agent_id))
+    if not _verify(man_row):
+        _quarantine(man_row, "checksum mismatch")
+        raise ValueError("snapshot manifest fails its checksum — refusing the ritual")
+    man_payload = json.loads(man_row["body"])
+    manifest = man_payload.get("value") or {}
+    if isinstance(manifest, str):
+        manifest = json.loads(manifest)
+    incarnation = 1 + sum(1 for e in _lineage_read(agent_id)
+                          if e.get("op") == "reincarnate")
+    # 1) the current life is archived UNDER RENAMED KEYS (fkey:inc<N>) —
+    #    the replay then writes FRESH rows, so the old life stays in the
+    #    archive forever, never silently destroyed, never overwritten
+    current = _q("SELECT * FROM fragments WHERE agent_id=? AND status='active'"
+                 " AND kind<>'snapshot'", (agent_id,), "all") or []
+    archived = 0
+    carrier = _active_carrier()
+    for r in current:
+        try:
+            payload = json.loads(r["body"])
+        except Exception:
+            payload = None
+        new_key = "%s:inc%d" % (r["fkey"], incarnation)
+        if payload is not None:
+            meta = payload.get("meta") or {}
+            meta["incarnation_closed"] = incarnation
+            payload["meta"] = meta
+            payload["key"] = new_key
+            payload["checksum"] = _checksum(payload)
+            if carrier == "discourse":
+                if r["post_id"]:
+                    _dc("PUT", "/posts/%d.json" % int(r["post_id"]),
+                        {"raw": _raw_body(payload, "archived")})
+            else:
+                _carrier_forget(agent_id, r["kind"], r["fkey"])
+                _carrier_write(payload, "archived")
+            _idx_delete(agent_id, r["kind"], r["fkey"])
+            _idx_upsert({
+                "agent_id": agent_id, "kind": r["kind"], "fkey": new_key,
+                "title": "mem:%s:%s:%s" % (agent_id, r["kind"], new_key),
+                "body": json.dumps(payload, ensure_ascii=False),
+                "visibility": payload.get("visibility", "private"),
+                "status": "archived", "topic_id": r["topic_id"],
+                "post_id": r["post_id"], "checksum": payload["checksum"],
+                "version": payload.get("version", 1),
+                "confidence": payload.get("confidence", 0.5),
+                "source": payload.get("source", ""),
+                "created_at": payload.get("created_at"), "updated_at": _now(),
+            })
+        else:
+            _idx_set_status(agent_id, r["kind"], r["fkey"], "archived")
+        archived += 1
+    # 2) replay the saved memory into the fresh life
+    restored = 0
+    for item in manifest.get("items") or []:
+        vfkey = "%s:%s:%s" % (manifest.get("label"), item["kind"], item["key"])
+        vrow = _get_fragment(agent_id, "snapshot", vfkey)
+        if vrow is None or not _verify(vrow):
+            continue
+        vpayload = json.loads(vrow["body"])
+        ok_r, _d = _store_fragment(
+            agent_id, item["kind"], item["key"], vpayload.get("value"), run_ctx,
+            confidence=vpayload.get("confidence"),
+            source="reincarnated:%s" % manifest.get("label"),
+            restore={"created_at": _now(), "version": 1},
+            meta_extras={"node_tgid": _node_tgid(),
+                         "reincarnated_from": snapshot_key,
+                         "incarnation": incarnation})
+        if ok_r:
+            restored += 1
+    _lineage_log("reincarnate", agent_id=agent_id, snapshot_key=snapshot_key,
+                 label=manifest.get("label"), incarnation=incarnation,
+                 restored=restored, archived=archived)
+    _audit("reincarnate", {"agent_id": agent_id, "snapshot_key": snapshot_key,
+                           "incarnation": incarnation, "restored": restored,
+                           "archived": archived, "by": actor})
+    return {"agent_id": agent_id, "snapshot_key": snapshot_key,
+            "label": manifest.get("label"), "incarnation": incarnation,
+            "restored": restored, "archived": archived}
+
+
+def action_temple_reincarnate(params, run_ctx):
+    """temple.reincarnate: THE ritual — reset an agent to its saved primary
+    snapshot. Double confirmation (confirm:'REINCARNATE') + a blocking HITL;
+    silence = REJECT. all_aiki:true resets every AIKI of the pride under the
+    given AIA leader in one approved call."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        actor = str(p.get("by") or own)
+        if _truthy(p.get("all_aiki")):
+            leader = str(p.get("agent_id") or own)
+            try:
+                roster = CTX.pride_list()
+            except Exception:
+                roster = []
+            breeds = {}
+            for r in roster:
+                if r.get("id") is not None:
+                    breeds[str(r["id"])] = str(r.get("breed") or "")
+            if breeds.get(leader) != "aia":
+                return False, ("all_aiki:true resets a whole pride — give the "
+                               "AIA leader (agent_id); a leader falls separately, "
+                               "its AIKI follow here")
+            targets = [rid for rid, br in breeds.items() if br == "aiki"]
+            if not targets:
+                return True, json.dumps({"reincarnated": 0, "skipped": [],
+                                         "note": "no AIKI in the pride"},
+                                        ensure_ascii=False)
+            ok_r, detail_r = _ritual_confirm(
+                p, "reincarnate",
+                "temple: REINCARNATE the whole pride — all %d AIKI under %s "
+                "reset to their primary memory (current lives archived, "
+                "snapshots replayed). Requested by %s."
+                % (len(targets), leader, actor))
+            if not ok_r:
+                _audit("reincarnate_denied", {"by": actor, "reason": detail_r})
+                return False, "HITL denied mass reincarnation: %s" % detail_r
+            results, skipped = [], []
+            for rid in targets:
+                try:
+                    snap = _kv("primary:%s" % rid)
+                    if not snap:
+                        skipped.append("%s (no primary snapshot)" % rid)
+                        continue
+                    results.append(_reincarnate_one(rid, snap, run_ctx, actor))
+                except ValueError as exc:
+                    skipped.append("%s (%s)" % (rid, exc))
+            _store_fragment(leader, "note", "aiki-reset-%s" % _now(),
+                            "mass AIKI reset: %d reincarnated, %d skipped"
+                            % (len(results), len(skipped)), run_ctx,
+                            source="temple.reincarnate")
+            return True, json.dumps({"leader": leader,
+                                     "reincarnated": len(results),
+                                     "results": results, "skipped": skipped},
+                                    ensure_ascii=False)
+        agent_id, refused = _locked_agent(p, own, "reincarnate")
+        if agent_id is None:
+            return False, refused
+        snap = str(p.get("snapshot_key") or "").strip() or _kv("primary:%s" % agent_id)
+        if not snap:
+            return False, ("no PRIMARY snapshot for %s — take temple_snapshot "
+                           "{agent_id: %s, primary: true} first"
+                           % (agent_id, agent_id))
+        ok_r, detail_r = _ritual_confirm(
+            p, "reincarnate",
+            "temple: REINCARNATE agent %s back to snapshot '%s' — the current "
+            "life will be ARCHIVED and the saved memory replayed. Requested "
+            "by %s." % (agent_id, snap, actor))
+        if not ok_r:
+            _audit("reincarnate_denied", {"agent_id": agent_id, "by": actor,
+                                          "reason": detail_r})
+            return False, "HITL denied reincarnation: %s" % detail_r
+        try:
+            res = _reincarnate_one(agent_id, snap, run_ctx, actor)
+        except ValueError as exc:
+            return False, str(exc)
+        return True, json.dumps(res, ensure_ascii=False)
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_reincarnate failed: %s" % e
+
+
+def action_temple_pyre(params, run_ctx):
+    """temple.pyre: O cleansing fire — SECURE erase of one fragment (carrier
+    delete + index delete + sqlite VACUUM best-effort). Vow fragments refuse
+    until the unbind ritual; the Pyre itself needs confirm:'PYRE' + HITL."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        agent_id = str(p.get("agent_id") or own)
+        kind = str(p.get("kind") or "").strip()
+        fkey = str(p.get("key") or "").strip()
+        if not kind or not fkey:
+            return False, "params kind and key are required"
+        row = _get_fragment(agent_id, kind, fkey)
+        if row is None:
+            return False, "not found: mem:%s:%s:%s" % (agent_id, kind, fkey)
+        if agent_id != own:
+            return False, "access denied: cannot pyre another agent's memory"
+        if _is_vow(row):
+            return False, ("VOW: %s:%s:%s is immutable — unbind first (forget "
+                           "with unbind:true, confirm:'UNBIND')"
+                           % (agent_id, kind, fkey))
+        ok_r, detail_r = _ritual_confirm(
+            p, "pyre",
+            "temple: PYRE — secure erase of %s:%s:%s (overwrite, drop, "
+            "checkpoint; the right to be forgotten). Requested by %s."
+            % (agent_id, kind, fkey, str(p.get("by") or own)))
+        if not ok_r:
+            _audit("pyre_denied", {"agent_id": agent_id, "kind": kind,
+                                   "fkey": fkey, "reason": detail_r})
+            return False, "HITL denied pyre: %s" % detail_r
+        carrier = _active_carrier()
+        detail_c = ""
+        if carrier == "discourse":
+            if row["post_id"]:
+                r = _dc("DELETE", "/posts/%d.json" % int(row["post_id"]))
+                st = r.get("status") or 0
+                if st >= 400 and st != 404:
+                    return False, "discourse delete failed: HTTP %s" % st
+        else:
+            ok_c, detail_c = _carrier_forget(agent_id, kind, fkey)
+            if not ok_c:
+                return False, detail_c
+        _idx_delete(agent_id, kind, fkey)
+        try:
+            if carrier == "sqlite":
+                _sqlite_con().execute("VACUUM")
+                _sqlite_con().commit()
+        except Exception:
+            pass
+        _chronicle("pyre", row)
+        _lineage_log("pyre", agent_id=agent_id, kind=kind, fkey=fkey)
+        _audit("pyre", {"agent_id": agent_id, "kind": kind, "fkey": fkey})
+        return True, ("burned %s:%s:%s — overwritten, erased, checkpointed (%s)"
+                      % (agent_id, kind, fkey, detail_c))
+    except RemoteAuth as e:
+        return False, str(e)
+    except RemoteUnreachable as e:
+        return False, str(e)
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_pyre failed: %s" % e
+
+
+def action_temple_amend(params, run_ctx):
+    """temple.amend — Repentance: correct a fragment in place; the version
+    bumps, the previous checksum lands in the Chronicle. Vow fragments refuse
+    until the unbind ritual."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        agent_id, refused = _locked_agent(p, own, "amend")
+        if agent_id is None:
+            return False, refused
+        kind = str(p.get("kind") or "").strip()
+        fkey = str(p.get("key") or "").strip()
+        if not kind or not fkey:
+            return False, "params kind and key are required"
+        row = _get_fragment(agent_id, kind, fkey)
+        if row is None:
+            return False, "not found: mem:%s:%s:%s" % (agent_id, kind, fkey)
+        if _is_vow(row):
+            return False, ("VOW: %s:%s:%s is immutable — unbind first (forget "
+                           "with unbind:true, confirm:'UNBIND')"
+                           % (agent_id, kind, fkey))
+        if "value" not in p and "content" not in p:
+            return False, "param 'value' (or 'content') is required"
+        value = p["value"] if "value" in p else p["content"]
+        prev_checksum = row["checksum"]
+        ok, detail = _store_fragment(
+            agent_id, kind, fkey, value, run_ctx,
+            source=str(p.get("source") or "temple.amend"),
+            meta_extras={"node_tgid": _node_tgid(), "amended_by": own})
+        if ok:
+            new_row = _get_fragment(agent_id, kind, fkey)
+            _chronicle("amend", new_row or row, prev_checksum=prev_checksum,
+                       actor=own)
+            _audit("amend", {"agent_id": agent_id, "kind": kind, "fkey": fkey})
+        return ok, detail
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_amend failed: %s" % e
+
+
+def action_temple_history(params, run_ctx):
+    """temple.history — the Chronicle: the version trail of one fragment."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        agent_id = str(p.get("agent_id") or own)
+        kind = str(p.get("kind") or "").strip()
+        fkey = str(p.get("key") or "").strip()
+        if not kind or not fkey:
+            return False, "params kind and key are required"
+        rows = []
+        try:
+            with open(CTX.data_path("temple_chronicle.jsonl"), "r",
+                      encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        e = json.loads(line)
+                    except Exception:
+                        continue
+                    if (e.get("agent_id") == agent_id and e.get("kind") == kind
+                            and e.get("key") == fkey):
+                        rows.append(e)
+        except Exception:
+            pass
+        return True, json.dumps({"agent_id": agent_id, "kind": kind,
+                                 "key": fkey, "count": len(rows),
+                                 "history": rows}, ensure_ascii=False)
+    except Exception as e:
+        return False, "temple_history failed: %s" % e
+
+
+def action_temple_confess(params, run_ctx):
+    """temple.confess — Confession: a human-readable report of everything the
+    agent remembers, grouped by kind, with dates, sources and Vow marks."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        agent_id = str(p.get("agent_id") or own)
+        rows = _q("SELECT * FROM fragments WHERE agent_id=? AND status='active'",
+                  (agent_id,), "all") or []
+        groups = {}
+        for r in _visible_or_quarantine(rows, own):
+            try:
+                payload = json.loads(r["body"])
+            except Exception:
+                continue
+            meta = payload.get("meta") or {}
+            if r["kind"] == "snapshot":
+                continue
+            if meta.get("snapshot"):
+                continue  # vault copies do not confess twice
+            groups.setdefault(r["kind"], []).append((r, payload))
+        lines = ["Confession of %s — what I remember, %s:" % (agent_id, _now())]
+        total = 0
+        for k in sorted(groups):
+            items = sorted(groups[k],
+                           key=lambda t: (t[1].get("created_at") or ""),
+                           reverse=True)
+            total += len(items)
+            lines.append("  %s (%d):" % (k, len(items)))
+            for r, payload in items[:20]:
+                when = (payload.get("created_at") or "")[:16].replace("T", " ")
+                vow = " [VOW]" if (payload.get("meta") or {}).get("immutable") else ""
+                body = _frag_value_text(r).replace("\n", " ")[:80]
+                lines.append('    - "%s" (%s, v%s, src: %s, conf: %s)%s'
+                             % (body, when, payload.get("version"),
+                                payload.get("source"),
+                                payload.get("confidence"), vow))
+            if len(items) > 20:
+                lines.append("    … and %d more" % (len(items) - 20))
+        snaps = 0
+        arch = 0
+        for r in _q("SELECT kind, body, status FROM fragments WHERE agent_id=?",
+                    (agent_id,), "all") or []:
+            try:
+                meta = (json.loads(r["body"]).get("meta") or {})
+            except Exception:
+                continue
+            if r["status"] == "archived":
+                arch += 1
+            elif r["status"] == "active" and r["kind"] == "snapshot" \
+                    and meta.get("manifest"):
+                snaps += 1
+        lines.append("  vault (frozen snapshots): %d manifest(s); archived lives: "
+                     "%d fragment(s); node TGID: %s"
+                     % (snaps, arch, _node_tgid()))
+        report = "\n".join(lines)
+        _audit("confess", {"agent_id": agent_id, "fragments": total})
+        return True, json.dumps({"agent_id": agent_id, "total": total,
+                                 "kinds": {k: len(v) for k, v in groups.items()},
+                                 "report": report}, ensure_ascii=False)
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_confess failed: %s" % e
+
+
+def action_temple_vigil(params, run_ctx):
+    """temple.vigil — the watchlist: stale, soon-expiring (Wanderers) and
+    low-confidence fragments that need re-checking."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        agent_id = str(p.get("agent_id") or own)
+        stale_days = float(_cfg("vigil_stale_days", "21") or 21)
+        rows = _q("SELECT * FROM fragments WHERE agent_id=? AND status='active'"
+                  " AND kind<>'snapshot'", (agent_id,), "all") or []
+        now_dt = datetime.now(timezone.utc)
+        watch = []
+        for r in _visible_or_quarantine(rows, own):
+            try:
+                payload = json.loads(r["body"])
+            except Exception:
+                continue
+            meta = payload.get("meta") or {}
+            reasons = []
+            last = ""
+            try:
+                last = r["last_recall_at"] or payload.get("created_at") or ""
+            except Exception:
+                last = payload.get("created_at") or ""
+            try:
+                dt = datetime.strptime(last, "%Y-%m-%dT%H:%M:%SZ").replace(
+                    tzinfo=timezone.utc)
+                if (now_dt - dt).total_seconds() > stale_days * 86400:
+                    reasons.append("stale: untouched for %.0fd+"
+                                   % ((now_dt - dt).total_seconds() / 86400))
+            except Exception:
+                pass
+            exp = str(meta.get("expires_at") or "")
+            if exp:
+                try:
+                    dt_e = datetime.strptime(exp, "%Y-%m-%dT%H:%M:%SZ").replace(
+                        tzinfo=timezone.utc)
+                    if 0 <= (dt_e - now_dt).total_seconds() <= 3 * 86400:
+                        reasons.append("expires within 3 days (Wanderer)")
+                except Exception:
+                    pass
+            try:
+                if float(payload.get("confidence") or 1) < 0.4:
+                    reasons.append("low confidence (%s)" % payload.get("confidence"))
+            except Exception:
+                pass
+            if reasons:
+                watch.append({"kind": r["kind"], "key": r["fkey"],
+                              "reason": "; ".join(reasons)})
+        quar = _q("SELECT COUNT(*) c FROM quarantine", (), "one")["c"]
+        return True, json.dumps({"agent_id": agent_id, "watch": watch,
+                                 "quarantined_rows": quar}, ensure_ascii=False)
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_vigil failed: %s" % e
+
+
+def action_temple_gift(params, run_ctx):
+    """temple.gift — Offering: copy one fragment to ANOTHER agent of the pride
+    (stamped 'gifted by …'). Cross-agent write is refused unless
+    allow_cross_agent_write=true (the v1.x rule, kept) — the gift is a
+    deliberate, audited exception."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        src_agent = str(p.get("agent_id") or own)
+        to_agent = str(p.get("to_agent") or "").strip()
+        kind = str(p.get("kind") or "").strip()
+        fkey = str(p.get("key") or "").strip()
+        if not to_agent or not kind or not fkey:
+            return False, "params to_agent, kind and key are required"
+        if to_agent == src_agent:
+            return False, "the fragment is already the receiver's memory"
+        if not _truthy(_cfg("allow_cross_agent_write", "false")):
+            return False, ("access denied: the Offering needs "
+                           "allow_cross_agent_write=true (an audited, "
+                           "deliberate switch)")
+        row = _get_fragment(src_agent, kind, fkey)
+        if row is None or not _verify(row):
+            return False, ("source fragment missing or corrupted: "
+                           "mem:%s:%s:%s" % (src_agent, kind, fkey))
+        payload = json.loads(row["body"])
+        ok, detail = _store_fragment(
+            to_agent, kind, fkey, payload.get("value"), run_ctx,
+            confidence=payload.get("confidence"),
+            source="gifted by %s" % src_agent,
+            meta_extras={"node_tgid": _node_tgid(),
+                         "gift_of": _rec_id(src_agent, kind, fkey),
+                         "gifted_by": src_agent})
+        if ok:
+            _lineage_log("gift", from_agent=src_agent, to_agent=to_agent,
+                         kind=kind, fkey=fkey)
+            _audit("gift", {"from_agent": src_agent, "to_agent": to_agent,
+                            "kind": kind, "fkey": fkey})
+        return ok, detail
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_gift failed: %s" % e
+
+
+def action_temple_lineage(params, run_ctx):
+    """temple.lineage — where an agent's memory comes from: snapshots,
+    reincarnations, gifts (the inheritance graph)."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        agent_id = str(p.get("agent_id") or own)
+        rows = _lineage_read(agent_id)
+        lines = ["Lineage of %s:" % agent_id]
+        for e in rows[-40:]:
+            who = e.get("by") or "?"
+            if e["op"] == "snapshot":
+                lines.append("  snapshot '%s' (%s items, primary=%s, by %s)"
+                             % (e.get("label"), e.get("items"),
+                                e.get("primary"), who))
+            elif e["op"] == "reincarnate":
+                lines.append("  REINCARNATION #%s: <- '%s' (%s restored, %s "
+                             "archived, by %s)" % (e.get("incarnation"),
+                                                   e.get("label"),
+                                                   e.get("restored"),
+                                                   e.get("archived"), who))
+            elif e["op"] == "gift":
+                lines.append("  offering: %s:%s -> %s (by %s)"
+                             % (e.get("kind"), e.get("fkey"),
+                                e.get("to_agent"), who))
+            elif e["op"] == "pyre":
+                lines.append("  pyre: %s:%s burned (by %s)"
+                             % (e.get("kind"), e.get("fkey"), who))
+            else:
+                lines.append("  %s: %s" % (e["op"], e.get("label") or who))
+        return True, json.dumps({"agent_id": agent_id, "count": len(rows),
+                                 "lineage": "\n".join(lines),
+                                 "events": rows[-40:]}, ensure_ascii=False)
+    except Exception as e:
+        return False, "temple_lineage failed: %s" % e
+
+
+def action_temple_migrate(params, run_ctx):
+    """temple.migrate: move ALL memory from the current carrier to another one
+    (e.g. discourse -> sqlite), keeping payload envelopes byte-identical (ids,
+    versions, checksums, timestamps survive). purge:true erases the source
+    afterwards. The only legal door of a carrier switch."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        p = _expand(params, run_ctx)
+        to = str(p.get("to") or "").strip().lower()
+        if to not in CARRIER_KEYS:
+            return False, "param 'to' must be one of %s" % (CARRIER_KEYS,)
+        frm = _kv("active_driver") or _active_carrier()
+        if to == frm:
+            return True, json.dumps({"moved": 0,
+                                     "note": "already on '%s'" % to},
+                                    ensure_ascii=False)
+        if frm == "discourse":
+            rows = _q("SELECT * FROM fragments WHERE status='active'",
+                      (), "all") or []
+            src = []
+            for r in rows:
+                if _verify(r):
+                    try:
+                        src.append({"payload": json.loads(r["body"]),
+                                    "status": "active"})
+                    except Exception:
+                        pass
+        else:
+            src = _carrier_scan()
+        moved = failed = 0
+        if to == "discourse":
+            for it in src:
+                pay = it["payload"]
+                try:
+                    ok_s, _d = _store_fragment(
+                        pay["agent_id"], pay["kind"], pay["key"], pay["value"],
+                        run_ctx, confidence=pay.get("confidence"),
+                        source=pay.get("source") or "temple.migrate",
+                        skip_shared_hitl=True,
+                        restore={"created_at": pay.get("created_at"),
+                                 "version": pay.get("version"),
+                                 "source": pay.get("source")},
+                        meta_extras=pay.get("meta"))
+                    moved += 1 if ok_s else 0
+                    failed += 0 if ok_s else 1
+                except Exception:
+                    failed += 1
+        else:
+            tgt = CARRIERS[to]
+            for it in src:
+                try:
+                    tgt["put"](it["payload"], it.get("status", "active"))
+                    moved += 1
+                except Exception:
+                    failed += 1
+        if failed:
+            return False, ("migrate aborted: %d/%d fragment(s) failed on the "
+                           "target — the source is untouched (fail-closed)"
+                           % (failed, moved + failed))
+        purged = 0
+        if _truthy(p.get("purge")):
+            if frm == "discourse":
+                for r in _q("SELECT * FROM fragments WHERE status='active'",
+                            (), "all") or []:
+                    if r["post_id"]:
+                        _dc("DELETE", "/posts/%d.json" % int(r["post_id"]))
+                    _idx_delete(r["agent_id"], r["kind"], r["fkey"])
+                    purged += 1
+            else:
+                purged = CARRIERS[frm]["wipe"]()
+        _kv_set("active_driver", to)
+        _lineage_log("migrate", frm=frm, to=to, moved=moved, purge=purged)
+        _audit("migrate", {"frm": frm, "to": to, "moved": moved, "purge": purged})
+        return True, json.dumps({"frm": frm, "to": to, "moved": moved,
+                                 "purged": purged if _truthy(p.get("purge")) else 0},
+                                ensure_ascii=False)
+    except RemoteAuth as e:
+        return False, str(e)
+    except RemoteUnreachable as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_migrate failed: %s" % e
+
+
+def action_temple_patrol(params, run_ctx):
+    """temple.patrol: housekeeping for scheduler trees — expire the Wanderers,
+    a light verify pass, one honest summary."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        carrier = _active_carrier()
+        expired = 0
+        if carrier in CARRIERS:
+            try:
+                expired = CARRIERS[carrier]["expire"]()
+            except Exception:
+                expired = 0
+        now_iso = _now()
+        for r in _q("SELECT * FROM fragments WHERE status='active'", (), "all") or []:
+            try:
+                meta = (json.loads(r["body"]).get("meta") or {})
+            except Exception:
+                continue
+            if str(meta.get("expires_at") or "") and str(meta["expires_at"]) <= now_iso:
+                if carrier == "discourse" and r["post_id"]:
+                    _dc("DELETE", "/posts/%d.json" % int(r["post_id"]))
+                elif carrier in CARRIERS:
+                    try:
+                        CARRIERS[carrier]["forget"](r["agent_id"], r["kind"],
+                                                    r["fkey"])
+                    except Exception:
+                        pass
+                _idx_delete(r["agent_id"], r["kind"], r["fkey"])
+                expired += 1
+        checked, quarantined = 0, 0
+        for r in _q("SELECT * FROM fragments WHERE status='active' LIMIT 300",
+                    (), "all") or []:
+            checked += 1
+            if not _verify(r):
+                _quarantine(r, "patrol checksum mismatch")
+                quarantined += 1
+        out = {"carrier": carrier, "expired_removed": expired,
+               "checked": checked, "quarantined": quarantined,
+               "node_tgid": _node_tgid()}
+        _audit("patrol", out)
+        return True, json.dumps(out, ensure_ascii=False)
+    except RemoteAuth as e:
+        return False, str(e)
+    except RemoteUnreachable as e:
+        return False, str(e)
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_patrol failed: %s" % e

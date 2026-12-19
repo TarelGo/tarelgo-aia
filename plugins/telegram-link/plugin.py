@@ -441,6 +441,17 @@ def _handle_message(msg: dict) -> None:
         return  # not our chat: drop silently, never even log the content
 
     if uid not in _allowed_users():
+        # fail-closed: verdicts and levers answer only to allowlisted ids;
+        # the refusal is also shouted onto the event bus so the
+        # security-audit journal keeps the attempt with the user id
+        try:
+            CTX.event_emit("custom.telegram.refused",
+                           {"transport": "telegram", "user_id": uid,
+                            "chat_id": chat_id,
+                            "note": "command from non-allowlisted user "
+                                    "refused"})
+        except Exception:  # noqa: BLE001 — audit never breaks intake
+            pass
         if uid not in _warned:
             _warned.add(uid)
             CTX.log("warn", f"command from non-allowlisted user {uid} "

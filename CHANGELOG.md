@@ -4,6 +4,128 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.2] — 2026-12-19
+
+### Added — Temple v2.0.0: the driver wave + primary memory & rebirth
+
+The Temple of memory becomes the Temple of memory AND reincarnation. The
+storage backend is now the user's choice, the agent's primary memory is an
+inviolable, checksummed, TGID-stamped vault, and every life is restartable —
+including the whole AIKI pride in one approved call.
+
+- **ONE dumb four-op carrier contract** (put / scan / forget / ping) with
+  THREE interchangeable backends behind the new `driver` config:
+  **sqlite** (default — private FTS5 file `temple.db`, zero external
+  dependencies), **discourse** (the v1.x legacy carrier — BEHAVIOR
+  PRESERVED: same topics, same payload envelope, same privacy modes, same
+  DLP/HITL/limits; existing users keep it until they migrate) and
+  **remote** (any REST endpoint per `plugins/temple/TEMPLE_REMOTE_API.md`,
+  Bearer token, fail-closed: no token → the carrier refuses to start; a
+  timeout is a loud "memory backend unreachable"; a 401 is never retried
+  silently). A new carrier = four functions with fixed signatures in the
+  CARRIERS registry.
+- **Ranking lives in the plugin**, not the carrier: candidates are scored
+  with ONE shared blend (0.65·text-match + 0.35·recency) and cut to top-K —
+  the same data recalls in the same order on sqlite, discourse and remote
+  (proven by the conformance suite's parity test).
+- **Primary memory & rebirth**: `temple_snapshot` freezes an agent's
+  current memory into the inviolable vault — every fragment copied with
+  `immutable: true` (the Vow) plus one checksummed manifest carrying the
+  set-checksum and the node TGID (`tga_…`); the first snapshot of an agent
+  becomes its PRIMARY automatically. `temple_reincarnate` resets the agent
+  to that saved state — the current life is ARCHIVED under renamed keys
+  (`…:inc1`, never silently destroyed), the saved fragments are replayed
+  with fresh versions and `reincarnated:` provenance, the incarnation
+  counter grows into the lineage. Double confirmation (`confirm:
+  "REINCARNATE"`) + the plugin's blocking HITL; silence = REJECT.
+  `all_aiki: true` resets every AIKI of the pride under an AIA leader in
+  ONE approved call — each to ITS OWN primary snapshot.
+- **The rituals** (all plugin-side, never in the carrier): the **Vow**
+  (immutable fragments refuse forget/pyre/amend until the unbind ritual —
+  confirm `UNBIND` + HITL), the **Pyre** (`temple_pyre` — secure erase:
+  carrier delete + index delete + sqlite VACUUM; confirm `PYRE` + HITL),
+  **Repentance** (`temple_amend` — version bump, previous checksum into
+  the Chronicle), the **Chronicle** (`temple_history` — append-only JSONL,
+  survives carrier switches), **Confession** (`temple_confess` — a
+  human-readable "what do I remember"), **Invocation** (`temple_recall` —
+  ranked top-K with kind/tags/confidence filters), the **Wanderer**
+  (`temple_put {ttl_seconds}` — ephemeral memory, patrol sweeps it),
+  **Vigil** (`temple_vigil` — staleness/expiry watchlist), **Offering**
+  (`temple_gift` — cross-agent copy, still behind
+  `allow_cross_agent_write`), **Lineage** (`temple_lineage`),
+  **Patrol** (`temple_patrol` — scheduler housekeeping).
+- **No new entities**: agents are addressed by their REAL kernel ids;
+  fragments, snapshots, gifts and lineage records carry the node TGID;
+  destructive rituals create REAL kernel approvals.
+- **On-the-fly carrier switching is forbidden** while the current carrier
+  holds memory — `temple_migrate` is the only door (payload envelopes travel
+  byte-identical; `purge:true` wipes the source; a partial failure aborts
+  the whole migration fail-closed).
+- **Standalone-ready by construction**: the carrier contract is documented
+  in `plugins/temple/TEMPLE_REMOTE_API.md` (v1 spec with curl examples and
+  error codes); `examples/temple_remote_ref.py` is a ~100-line stdlib
+  reference server; `temple_client.py` is a dependency-free client for
+  external agents. Splitting Temple out as a standalone memory server is a
+  packaging step, not a sprint.
+- **Conformance**: `plugins/temple/tests/test_temple.py` (31 checks — the
+  legacy surface stays byte-compatible) and
+  `plugins/temple/tests/test_temple_v2.py` (16 checks — carrier
+  conformance for sqlite and remote, the fail-closed ladder, ranking
+  parity, migration + the switch guard, the whole rebirth ritual, the
+  Vow/Pyre/Repentance gates, Wanderer/Vigil/Offering/Lineage/Confession).
+- **New Trail example** `examples/temple-primary-reset.json` — the
+  primary-memory reset ritual as a ready action tree.
+- README of the plugin rewritten for the v2 model (carrier table, the
+  rebirth flow, the rituals map).
+
+### Changed — the fail-closed wave lands in the bundled pack
+
+The security wave merged into [TarelGo/tarelgo-aia-plugins](https://github.com/TarelGo/tarelgo-aia-plugins)
+as `v1.3.1-security1` (PR #1) is now also bundled with the core, so the
+main repository and the plugin pack ship the same code again. Plugins and
+configs only — the kernel is untouched.
+
+- **email-link 1.0.0 → 1.1.0** — the HITL verdict is bound to a one-time
+  code delivered only inside the approval request mail. A forged
+  `From:` replying `approve 12` without the code is a silent refusal
+  that still lands in the security-audit journal; wrong / expired /
+  replayed codes refuse; codes burn after success and are masked in
+  logs; MTA `Authentication-Results` (spf/dmarc/arc = fail) block
+  outright, an absent header is marked but does not block.
+- **webhook-hub 1.0.0 → 1.1.0** — **breaking:** HMAC verification is
+  REQUIRED by default (`verify_hmac: required`,
+  `TARELGO_WEBHOOK_HMAC_REQUIRED=true`). A hook without a secret is
+  refused; a bad or missing signature is refused; every refusal is
+  audited. `optional` is an explicit per-hook decision that re-reports
+  itself loudly at every startup.
+- **compliance-evidence-chain 1.0.0 → 1.1.0** — the hash-chained journal
+  rotates at `TARELGO_AUDIT_MAX_MB` (default 100 MB) into the fs-jailed
+  `archive/`, the chain continues across the rotation through an
+  explicit `audit.rotation` marker; `evidence_size` feeds the weekly
+  patrol. Archives never deleted by default.
+- **security-audit 1.0.0 → 1.1.0** — archive-based rotation (never
+  delete by default) and subscriptions to the wave's refusal events.
+- **tarelgo-logs 1.2.0 → 1.2.1** — displaced rotations archived, not
+  deleted.
+- **net-doctor 1.0.0 → 1.0.1** — new `disk_check` action (and a disk
+  line in `net_report`): warns below 10% / 500 MB free, shouts
+  `custom.disk.low`.
+- **telegram-link 1.1.0 → 1.1.1 / discord-approval 1.1.0 → 1.1.1** —
+  every refused command from a non-allowlisted user also lands in the
+  security-audit journal.
+- **New `deploy/logrotate-tarelgo-aia.conf`** — the OS-level logrotate
+  config for the service log file (archive + compress + `copytruncate`,
+  30 rotations / 60 days, never deleted outright). The kernel's own
+  `audit_log` is a SQLite table (never auto-deleted) and plugin JSONL
+  journals rotate themselves since security1 — this config covers the
+  remaining file, the service log.
+- **SECURITY.md** now states the honest posture: no independent security
+  audits yet (reports welcome), aligned with the OWASP Agentic Top 10
+  (self-assessed), no regulator-grade claims.
+- **PLUGINS.md** catalog rows for the wave plugins refreshed
+  (`webhook-hub`: HMAC required by default; `compliance-evidence-chain`:
+  tamper-evident, not "regulator-grade"; archive rotation mentioned).
+
 ## [1.3.1] — 2026-12-19
 
 ### Fixed — the push-prep wave (found by the full-suite run + live plugin drill)

@@ -4,7 +4,6 @@ Brings the AIA approval queue (`wait_approval`) to a Discord channel and
 lets you resolve it from anywhere. Ships with the `discord_send` tree
 action.
 
-![discord-approval — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/discord-approval.png)
 
 
 - Transport: **plain REST polling** — one `GET /channels/{id}/messages`
@@ -12,7 +11,9 @@ action.
   interactions webhook, nothing to expose on your VPS.
 - Security: token in the Fernet-encrypted secret namespace, sent only in
   the `Authorization` header (never in URLs); only the configured
-  `channel_id` is served; only `allowed_users` can approve/reject; normal
+  `channel_id` is served; only `allowed_users` can approve/reject; a
+command from a non-allowlisted user is refused AND recorded in the
+security-audit journal (`custom.discord.refused`, v1.3.1-security1); normal
   chatter is ignored — the bot reacts only to `!aia ...` commands; every
   verdict is attributed `discord:<user_id>` in the journal.
 - Load: ~1 request per 10 s while idle — negligible for 1–2 runs/day.

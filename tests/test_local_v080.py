@@ -94,8 +94,10 @@ check("discover: all manifests valid", all(r["ok"] for r in discovered),
 
 tgl = PLUGINS_TMP / "telegram-link"
 tspec = spec_parse(tgl / "plugin.yaml")
+# v1.3.1-security1 bumped the plugin to 1.1.1 (refusals audited) — the pin
+# follows the current manifest, the contract it guards is unchanged.
 check("telegram-link manifest: rides API 2.2, keeps the pride permission",
-      tspec["api"] == ">=2.2" and tspec["version"] == "1.1.0"
+      tspec["api"] == ">=2.2" and tspec["version"] == "1.1.1"
       and tspec["permissions"].get("pride"), f"{tspec['api']} {tspec['version']}")
 
 # ------------------------------------------------------------------ squads
