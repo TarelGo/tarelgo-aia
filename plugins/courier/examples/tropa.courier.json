@@ -1,0 +1,45 @@
+{
+  "name": "courier: дайджест и срочные письма",
+  "description": "Тропа: собрать дайджест нового, при urgent-письме — звонок через pride-call после одобрения, спокойный дайджест — в notify.",
+  "tree": {
+    "op": "THEN",
+    "steps": [
+      {
+        "op": "ACT",
+        "act": "mail_digest",
+        "params": {}
+      },
+      {
+        "op": "IF",
+        "condition": "has_new_replies",
+        "then": {
+          "op": "THEN",
+          "steps": [
+            {
+              "op": "ACT",
+              "act": "wait_approval",
+              "params": {
+                "via": "max",
+                "prompt": "В почте urgent-письмо. Позвонить владельцу и продиктовать дайджест?"
+              }
+            },
+            {
+              "op": "ACT",
+              "act": "pc_call",
+              "params": {
+                "to": "+79001234567",
+                "message": "В почте срочное: счёт и инцидент. Детали — в дайджесте в мессенджере.",
+                "hitl": true
+              }
+            }
+          ]
+        },
+        "else": {
+          "op": "ACT",
+          "act": "notify_send",
+          "params": { "text": "from:mail_digest.digest_text" }
+        }
+      }
+    ]
+  }
+}

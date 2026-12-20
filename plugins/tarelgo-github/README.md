@@ -6,9 +6,6 @@ kernel's `/ingest/tarelgo-github` door and hand off into **real kernel
 tasks** — the same guards as any other inbound webhook (bearer key, body
 cap, daily cap), plus the GitHub-native HMAC signature check on top.
 
-![tarelgo-github — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/tarelgo-github.png)
-
-
 Every outbound call identifies the instance to GitHub:
 
 ```

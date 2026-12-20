@@ -4,9 +4,6 @@ The **prompt-plugin**: complex tasks from a fuzzy goal. Plugins do one
 deterministic thing each; a *complex* task is a PLAN over many actions —
 and a plan needs both a thinker and a verifier. This plugin is the pair:
 
-![task-composer — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/task-composer.png)
-
-
 - **the prompt half** — `compose_guide` emits the versioned house
   prompt (the *composer contract*): the tree schema, the operator
   semantics, the HITL-before-side-effects rule, draft-first, no inline

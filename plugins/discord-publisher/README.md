@@ -7,9 +7,6 @@ to, so a leaked webhook costs one channel, not one server). Ops alerts
 and retries stay with the bundled **notify-hub**
 (`docs/SKILL_CONTRACTS.md`).
 
-![discord-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/discord-publisher.png)
-
-
 | | |
 |---|---|
 | Actions | `discord_post` |

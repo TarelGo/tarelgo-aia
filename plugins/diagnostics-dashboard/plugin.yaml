@@ -1,0 +1,54 @@
+name: diagnostics-dashboard
+version: 1.0.0
+api: ">=2.0"
+description: >
+  Official TarelGo Development plugin (free) — the aggregator. Does not
+  duplicate the logic of net-doctor and tarelgo-logs but calls their
+  ready-made actions and merges the result into one dashboard:
+  dash_overview (network + logs + providers), dash_providers (llm_ping
+  for each), dash_errors (latest errors with a filter), dash_health
+  (ok / degraded / down). Both dependencies are disabled by default —
+  the plugin must live with partial availability: an unavailable
+  dependency is warnings + a partial card, never a crash
+  (fail-degraded). Cache on cache_ttl_sec, timeouts,
+  auto_enable_dependencies (false by default) via the pride right,
+  every call goes to the security-audit. Stdlib only, no network of
+  its own. Ships disabled; see README.md inside for setup.
+entry: plugin.py
+priority: 300
+on_failure: fail-closed
+default_on: false
+provides_ui_config: false
+permissions:
+  network: []
+  secrets: []
+  fs: true
+  approvals: true
+  tasks: true
+  pride: true
+  config:
+    - {key: dash_cache_ttl_sec, title: "Dashboard cache TTL, seconds", default: "30", tip: "dash_* answers are cached per action; 0 = no cache (the kernel panels would hammer the dependencies)."}
+    - {key: dash_timeout_sec, title: "Dependency call budget, seconds", default: "10", tip: "A dependency call slower than this is marked degraded in the card (the kernel decides the hard timeout)."}
+    - {key: dash_show_partial, title: "Show partial cards when a dependency is down", default: "true", tip: "true = dash_overview returns what it has + warnings; false = refuses with a clean error when anything is unavailable."}
+    - {key: dash_providers_list, title: "LLM providers for dash_providers", default: "openrouter,openai,anthropic", tip: "Comma-separated names passed to llm_ping one by one."}
+    - {key: dash_errors_query, title: "Query for dash_errors in tarelgo-logs", default: "ERROR", tip: "log_search query; since is computed from dash_errors_minutes."}
+    - {key: dash_errors_minutes, title: "Look this many minutes back for errors", default: "60", tip: "dash_errors filters log_search results by the window."}
+    - {key: dash_auto_enable_dependencies, title: "Try to enable net-doctor and tarelgo-logs at load", default: "false", tip: "Uses the pride control right (ctx.plugin_enable); if the kernel refuses or lacks it — only a warning, never a silent flip. Auto-enable is disabled by default."}
+events:
+  - custom.tarelgo.dash.overview
+  - custom.tarelgo.dash.providers
+  - custom.tarelgo.dash.errors
+  - custom.tarelgo.dash.health
+actions:
+  - name: dash_overview
+    description: full overview — network + logs + provider status + partial/warnings.
+    function: dash_overview
+  - name: dash_providers
+    description: status of the LLM providers (llm_ping for each name in dash_providers_list).
+    function: dash_providers
+  - name: dash_errors
+    description: latest errors from tarelgo-logs (the dash_errors_minutes window, limit).
+    function: dash_errors
+  - name: dash_health
+    description: brief status — ok / degraded / down + the dependency map.
+    function: dash_health

@@ -1,4 +1,4 @@
-"""TarelGo AIA — security-audit v1.1 (Plugin API 2.0, default ON).
+"""TarelGo AIA — security-audit v1.2 (Plugin API 2.0, default ON).
 
 The flight recorder of the security wave (Wave S2). Vulnerability class:
 not an attack itself but the BLINDNESS around attacks — without a journal
@@ -11,8 +11,12 @@ What it does — subscribe and record, decide nothing:
   - Subscribes to the kernel event bus (only events declared in the
     manifest) and appends one JSON line per event into its private data
     dir: data/plugins/security-audit/audit.jsonl.
-  - Line shape: {"ts", "seq", "event", "data"} — the stable v1 bus
-    envelope fields plus a per-process sequence number. `data` is already
+  - Line shape: {"ts", "seq", "event", "data", "sigil"} — the stable v1
+    bus envelope fields plus a per-process sequence number. v1.2 adds the
+    TOP-LEVEL `sigil` column (the NULL1 value): when the event carries a
+    writer identity (data.sigil or the legacy data.agent_sigil — Temple's
+    sigil ecosystem), it is lifted onto the line so NULL1 can be searched,
+    filtered and hash-chained without unwrapping `data`. `data` is already
     capped at ~8 KB by the bus, so one line can never blow the disk.
   - `scope` config: `security` (default) records blocked/failed calls,
     approvals, plugin failures and every custom.* finding of the bundled
@@ -64,6 +68,21 @@ EVENTS_SECURITY = [
     "custom.discord.refused",
     "custom.audit.rotated",
     "custom.disk.low",
+    # temple 3.0.0 — every memory mutation lands in the security journal:
+    # store/forget/export/import, checksum quarantines, the write-behind
+    # sync deliveries and the v3 anti-leak guard trips
+    "custom.temple.store",
+    "custom.temple.forget",
+    "custom.temple.export",
+    "custom.temple.import",
+    "custom.temple.quarantine",
+    "custom.temple.consolidate",
+    "custom.temple.sync",
+    "custom.temple.leak",
+    "custom.temple.sigil",
+    # temple 3.1 — refused writes (foreign NULL1 declaration,
+    # cross-agent lock): the identity layer's denial signal
+    "custom.temple.denied",
 ]
 EVENTS_EXTRA = [   # added in `all` scope
     "llm.call.started", "llm.call.finished",
@@ -90,10 +109,11 @@ class _Journal:
         self._since_check = 0
         self.seq = 0
 
-    def append(self, event: str, data: dict) -> None:
+    def append(self, event: str, data: dict, sigil: str = "") -> None:
         line = json.dumps(
             {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-             "seq": self.seq, "event": event, "data": data},
+             "seq": self.seq, "event": event, "data": data,
+             "sigil": sigil},
             ensure_ascii=False, default=str)
         self.seq += 1
         with self._lock:
@@ -143,13 +163,26 @@ class _Journal:
 _journal: _Journal | None = None
 
 
+def _sigil_of(data: dict) -> str:
+    """Lift the writer's NULL1 onto the journal line (NULL1 convention:
+    the machine field is `sigil`, the value is NULL1-...). Reads the
+    v3.1 key `sigil` and the v3.0 legacy key `agent_sigil`. Returns ''
+    when the event carries no identity."""
+    for key in ("sigil", "agent_sigil"):
+        value = str(data.get(key) or "").strip().upper()
+        if value:
+            return value
+    return ""
+
+
 def _record(envelope: dict) -> None:
     """The one handler subscribed for every event: append, never decide,
     never raise (the bus would just log it, but a recorder crashing on
     every line is useless)."""
     try:
-        _journal.append(str(envelope.get("event", "?")),
-                        envelope.get("data") or {})
+        data = envelope.get("data") or {}
+        _journal.append(str(envelope.get("event", "?")), data,
+                        sigil=_sigil_of(data))
     except Exception:  # noqa: BLE001 — the recorder must stay invisible
         pass
 

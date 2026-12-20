@@ -1,0 +1,31 @@
+{
+  "name": "atlas: ice rinks nearby and the way to them",
+  "description": "Trail: find ice rinks around a point, build a link and a route, the card goes to the human; booking is web-eye's job with its own HITL — atlas only finds.",
+  "tree": {
+    "op": "THEN",
+    "steps": [
+      {
+        "op": "ACT",
+        "act": "places_nearby",
+        "params": { "near": "55.75,37.62", "category": "leisure", "value": "ice_rink", "radius": 1500 }
+      },
+      {
+        "op": "ACT",
+        "act": "maps_route",
+        "params": { "from": "55.75,37.62", "to": "from:places_nearby.results[0].lat,lon", "mode": "walking" }
+      },
+      {
+        "op": "ACT",
+        "act": "maps_link",
+        "params": { "lat": "from:places_nearby.results[0].lat", "lon": "from:places_nearby.results[0].lon", "name": "from:places_nearby.results[0].name", "provider": "yandex" }
+      },
+      {
+        "op": "ACT",
+        "act": "notify_send",
+        "params": {
+          "text": "Nearest ice rink: from:places_nearby.results[0].name — from:maps_route.distance_m m on foot, from:maps_route.duration_s s. Map: from:maps_link.url"
+        }
+      }
+    ]
+  }
+}

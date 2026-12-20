@@ -7,9 +7,6 @@ Telegram in the Pride — ops alerts, retries and digests stay with the
 bundled **notify-hub** (see `docs/SKILL_CONTRACTS.md`, `message.send`
 vs `content.publish`).
 
-![telegram-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/telegram-publisher.png)
-
-
 | | |
 |---|---|
 | Actions | `tg_post` |

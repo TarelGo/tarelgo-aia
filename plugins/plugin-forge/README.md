@@ -3,9 +3,6 @@
 The Smithy of the Pride: drag blocks on a canvas, press **Export**, get a
 ready plugin package for TarelGo AIA (Plugin API `>=2.1`).
 
-![plugin-forge — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/plugin-forge.png)
-
-
 ```
 Trigger ──> Action ──> HITL ──> End        (the canvas)
    │

@@ -4,9 +4,6 @@ Free community plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 Thin kernel, thick plugins: this adapter implements the kernel transport
 contract without touching the kernel.
 
-![max-adapter — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/max-adapter.png)
-
-
 | Contract | Action node | What it does |
 | --- | --- | --- |
 | `message.send` | `max_send` | text (<= 4000) + inline keyboard, html/markdown, reply |

@@ -1,4 +1,4 @@
-"""temple 2.0.0 — offline unit suite (fake kernel + fake Discourse, no AIA).
+"""temple 3.1.0 — offline unit suite (fake kernel + fake Discourse, no AIA).
 
 Covers: manifest validity, store/retrieve/list/search roundtrip (FTS5),
 search mode=all|any and the LIKE fallback, DLP redaction (string + structured,
@@ -36,7 +36,7 @@ RUN_B = {"agent_id": "agentB", "agent_name": "Beta"}
 def test_manifest_valid(tmp_path):
     spec = spec_parse(HERE / "plugin.yaml")
     assert spec["name"] == "temple"
-    assert spec["version"] == "2.0.0"
+    assert spec["version"] == "3.1.0"
     assert spec["api"] == ">=2.0"
     assert spec["entry"] == "main.py"
     assert spec["permissions"]["fs"] is True
@@ -52,7 +52,9 @@ def test_manifest_valid(tmp_path):
         "temple_put", "temple_recall", "temple_ping", "temple_snapshot",
         "temple_snapshot_list", "temple_reincarnate", "temple_pyre",
         "temple_amend", "temple_history", "temple_confess", "temple_vigil",
-        "temple_gift", "temple_lineage", "temple_migrate", "temple_patrol"}
+        "temple_gift", "temple_lineage", "temple_migrate", "temple_patrol",
+        "temple_sigil_issue", "temple_sigil_resolve", "temple_sigil_lookup",
+        "temple_sigil_validate", "temple_sync", "temple_sync_status"}
     cfg_keys = {c["key"] for c in spec["permissions"]["config"]}
     for k in ("auth_mode", "allow_cross_agent_write", "injection_screen",
               "require_hitl_on_replace", "hitl_timeout_sec", "max_import_items",
@@ -525,7 +527,7 @@ def test_stats_and_event_signatures(tmp_path):
     body = json.loads(detail)
     assert body["fragments"]["total"] == 1
     assert body["fragments"]["by_kind"] == {"fact": 1}
-    assert body["backend"] == "sqlite-fts" and body["version"] == "2.0.0"
+    assert body["backend"] == "sqlite-fts" and body["version"] == "3.1.0"
     emitted = {name for name, _ in ctx.events}
     assert emitted <= declared, (emitted, declared)
     assert "custom.temple.store" in emitted

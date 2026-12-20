@@ -7,9 +7,6 @@ parameters that are already there (a tree that runs twice never doubles
 a tag), and stores the tagged link into a run variable so the very next
 node — `generate_text`, any publisher, `notify_send` — can embed it.
 
-![utm-link-builder — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/utm-link-builder.png)
-
-
 Pure computation: no network, no secrets, no fs. The safest plugin in
 the pack; also the reference for the "one folder, one skill" rule
 (see `docs/SKILL_CONTRACTS.md`).

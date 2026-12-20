@@ -1,4 +1,4 @@
-"""TarelGo AIA — dlp-redaction v1.0 (Plugin API 2.0, default ON).
+"""TarelGo AIA — dlp-redaction v1.1 (Plugin API 2.0, default ON).
 
 The data-loss-prevention layer of the security wave (Wave S2).
 Vulnerability class: credentials and personal data flowing THROUGH the
@@ -42,6 +42,23 @@ Modes (`mode` config):
                       in before_llm_call) and BLOCK any payload carrying
                       >= block_threshold findings — that is a dump, not a
                       leak.
+
+PER-SIGIL POLICIES (v1.1 — the sigil ecosystem): Temple 3.1 lets a writer
+DECLARE its NULL1 on temple_store / temple_put (params.sigil, anti-spoofed
+by Temple) — dlp-redaction keys a PER-NULL1 policy on that declaration.
+`sigil_policies` config is a JSON object mapping a NULL1 to an override:
+
+  {"NULL1-K7M2Q-...": {"mode": "strict", "families": "secrets,pii",
+                       "block_threshold": "3"}}
+
+When a tool call carries a valid declaration, its policy replaces the
+global mode for THAT call (a stricter floor applies on top of `mode`
+precedence: strict > protect > observe). A malformed declaration falls
+through to the global policy with a loud "invalid NULL1" warning — Temple
+refuses it anyway. Findings, meta marks and custom.dlp.finding events
+carry the `sigil` field (the NULL1 value) when known — the NULL1
+convention of the pack: the machine field is `sigil`, the human sees
+NULL1.
 
 Deliberate limits (honest scope for v1.0):
   - Regex + Luhn, not entropy analysis: a high-entropy custom token with
@@ -184,6 +201,74 @@ def _mode() -> str:
     return mode if mode in MODES else "observe"
 
 
+# ------------------------------------------ per-sigil policies (v1.1)
+_NULL1_RE = re.compile(
+    r"^NULL1-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}"
+    r"-[0-9A-Z*~$=U]$")
+
+
+def _sigil_policies() -> dict:
+    """The admin's per-NULL1 policy map from config (JSON object). A broken
+    or malicious value falls back to {} — never raises."""
+    raw = _cfg("sigil_policies", "")
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except (TypeError, ValueError):
+        try:
+            CTX.log("warn", "invalid NULL1 sigil_policies config — "
+                            "must be a JSON object; using the global policy")
+        except Exception:
+            pass
+        return {}
+
+
+def _declared_sigil(action: str, params: dict, meta: dict) -> str:
+    """The writer's NULL1 declaration on a temple memory call (Temple
+    3.1 anti-spoofing carries it in params.sigil). Returns the normalized
+    NULL1 value or '' (no declaration / not a memory call)."""
+    if action not in ("temple_store", "temple_put"):
+        return ""
+    raw = str((params or {}).get("sigil") or (meta or {}).get("sigil")
+              or "").strip().upper()
+    return raw
+
+
+def _policy(action: str, params: dict, meta: dict) -> tuple:
+    """Resolve the active policy for one call. Returns
+    (mode, threshold, sigil) — sigil is '' when the call declares no
+    NULL1. A malformed NULL1 declaration is logged loudly ("invalid
+    NULL1: ...") and falls through to the global policy: Temple refuses
+    it anyway, DLP never gates on a broken identifier."""
+    mode, threshold, sigil = _mode(), _threshold(), ""
+    raw = _declared_sigil(action, params, meta)
+    if not raw:
+        return mode, threshold, sigil
+    if not _NULL1_RE.match(raw):
+        try:
+            CTX.log("warn", "invalid NULL1 declaration on %s — check the "
+                            "NULL1-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-C format; "
+                            "the global policy applies" % action)
+        except Exception:
+            pass
+        return mode, threshold, ""
+    sigil = raw
+    policy = _sigil_policies().get(sigil)
+    if not isinstance(policy, dict):
+        return mode, threshold, sigil
+    p_mode = str(policy.get("mode") or "").strip().lower()
+    if p_mode in MODES and MODES.index(p_mode) > MODES.index(mode):
+        mode = p_mode                       # a per-sigil floor only raises
+    try:
+        threshold = max(1, int(float(policy.get("block_threshold")
+                                or threshold)))
+    except (TypeError, ValueError):
+        pass
+    return mode, threshold, sigil
+
+
 def _threshold() -> int:
     try:
         return max(1, int(float(_cfg("block_threshold", "5"))))
@@ -195,14 +280,18 @@ def _total(findings: list) -> int:
     return sum(f["count"] for f in findings)
 
 
-def _report(scope: str, findings: list, meta: dict, action: str) -> None:
+def _report(scope: str, findings: list, meta: dict, action: str,
+            sigil: str = "") -> None:
     """Emit custom.dlp.finding + a log line. The payload carries families
-    and counts, never the matched values."""
+    and counts, never the matched values; v1.1 adds `sigil` (the writer's
+    NULL1 value) when the call declares one."""
     payload = {"scope": scope, "action": action,
                "families": [f["family"] for f in findings],
                "count": _total(findings),
                "run_id": meta.get("run_id"), "agent_id": meta.get("agent_id"),
                "source": meta.get("source")}
+    if sigil:
+        payload["sigil"] = sigil
     try:
         CTX.event_emit("custom.dlp.finding", payload)
     except Exception:  # noqa: BLE001
@@ -213,11 +302,12 @@ def _report(scope: str, findings: list, meta: dict, action: str) -> None:
             [:300])
 
 
-def _mark(meta: dict, findings: list, action: str) -> dict:
-    meta["security"] = {**(meta.get("security") or {}),
-                        "dlp": {"families": [f["family"] for f in findings],
-                                "count": _total(findings),
-                                "action": action}}
+def _mark(meta: dict, findings: list, action: str, sigil: str = "") -> dict:
+    mark = {"families": [f["family"] for f in findings],
+            "count": _total(findings), "action": action}
+    if sigil:
+        mark["sigil"] = sigil          # NULL1-конвенция: поле sigil
+    meta["security"] = {**(meta.get("security") or {}), "dlp": mark}
     return meta
 
 
@@ -301,12 +391,15 @@ def after_llm_call(payload: dict) -> dict:
 def before_tool_call(payload: dict) -> dict:
     """Screen RENDERED params (the publish path). String values are
     walked and masked in protect/strict; observe marks. wait_approval is
-    skipped — already a human gate; an approved rerun passes."""
+    skipped — already a human gate; an approved rerun passes. v1.1: a
+    temple memory call may DECLARE its NULL1 — the per-sigil policy keys
+    on that declaration (mode floor / threshold), findings carry it."""
     action = str(payload.get("action") or "")
     meta = dict(payload.get("meta") or {})
     if action == "wait_approval" or meta.get("_approved"):
         return allow()
-    mode = _mode()
+    mode, threshold, sigil = _policy(action, payload.get("params") or {},
+                                     meta)
     params = payload.get("params") or {}
     try:
         blob = json.dumps(params, ensure_ascii=False, default=str)[:_BLOB_CAP]
@@ -315,19 +408,19 @@ def before_tool_call(payload: dict) -> dict:
     findings = _scan(blob)
     if not findings:
         return allow()
-    _report(f"tool.{action}", findings, meta, "scan")
+    _report(f"tool.{action}", findings, meta, "scan", sigil)
     if mode == "observe":
-        meta = _mark(meta, findings, "flagged")
-        _report(f"tool.{action}", findings, meta, "flagged")
+        meta = _mark(meta, findings, "flagged", sigil)
+        _report(f"tool.{action}", findings, meta, "flagged", sigil)
         return modify({**payload, "meta": meta})
-    if mode == "strict" and _total(findings) >= _threshold():
-        _report(f"tool.{action}", findings, meta, "blocked")
+    if mode == "strict" and _total(findings) >= threshold:
+        _report(f"tool.{action}", findings, meta, "blocked", sigil)
         return block("dlp: action params carry a data dump "
                      f"({_total(findings)} findings)")
     new_params, f = _walk_redact(params)
     if f:
-        _report(f"tool.{action}", f, meta, "redacted")
-    meta = _mark(meta, findings, "redacted")
+        _report(f"tool.{action}", f, meta, "redacted", sigil)
+    meta = _mark(meta, findings, "redacted", sigil)
     return modify({**payload, "params": new_params, "meta": meta})
 
 
@@ -382,8 +475,10 @@ def _walk_redact(value):
 def on_load(ctx):
     global CTX
     CTX = ctx
+    policies = len(_sigil_policies())
     ctx.log("info", f"dlp-redaction active — mode {_mode()}, "
-                    f"families {_cfg('families', 'secrets')} "
+                    f"families {_cfg('families', 'secrets')}, "
+                    f"per-NULL1 policies {policies} "
                     "(observe marks only; protect redacts secrets; "
                     "strict redacts + blocks dumps)")
 

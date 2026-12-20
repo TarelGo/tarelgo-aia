@@ -1,0 +1,71 @@
+name: web-eye
+version: 1.0.0
+api: ">=2.0"
+description: >
+  Official TarelGo Development plugin for TarelGo AIA — the eyes and hands of the pride.
+  Consumer actions (booking, carts, forms, receipts, price checks) rarely have
+  a public API: they live behind a browser. web-eye lets agents SEE a page
+  (screenshot -> OCR/Vision) and TOUCH it (open / click / fill / extract)
+  through a local Playwright bridge sidecar, plus provider adapters for
+  vision/ocr (Google Vision, Yandex Vision, Baidu OCR, bridge Tesseract).
+  Every browser target goes through a domain allowlist (fail-closed: empty
+  allowlist refuses everything), form SUBMITS defer to kernel approvals
+  (HITL, execute-on-approve — silence is a REJECT), filled values never hit
+  the logs or the audit trail (field names and counts only). Ships disabled;
+  see README.md inside for setup.
+entry: main.py
+priority: 450
+on_failure: fail-closed
+default_on: false
+provides_ui_config: false
+permissions:
+  network:
+    - 127.0.0.1
+    - localhost
+    - vision.googleapis.com
+    - vision.api.cloud.yandex.net
+    - aip.baidubce.com
+  secrets:
+    - WEBEYE_BRIDGE_TOKEN
+    - GOOGLE_VISION_KEY
+    - YANDEX_VISION_API_KEY
+    - BAIDU_OCR_API_KEY
+    - BAIDU_OCR_SECRET_KEY
+  fs: true
+  approvals: true
+  config:
+    - {key: we_bridge_url, title: "Playwright bridge base URL", default: "http://127.0.0.1:8795", tip: "The local sidecar from `python main.py serve` (requirements-bridge.txt). Browser ops need it; ocr/describe with a cloud provider don't."}
+    - {key: we_provider, title: "Vision/OCR provider", default: "bridge-tesseract", tip: "bridge-tesseract (via the bridge, no keys) | google-vision | yandex-vision | baidu-ocr. The active provider is one config key away, kernel untouched."}
+    - {key: we_domain_allowlist, title: "Comma-separated domain globs browser ops may touch", default: "", tip: "fnmatch patterns against the URL host (e.g. booking.*, *.aviasales.ru). FAIL-CLOSED: empty = every browser op is refused. OCR/describe are not affected."}
+    - {key: we_hitl_forms, title: "HITL before form SUBMIT", default: "true", tip: "true = we_click/we_fill with submit=true defer to a kernel approval and execute only on 'approve'. Filling fields without submitting never needs the human."}
+    - {key: we_hitl_ttl_hours, title: "TTL hours for deferred submits", default: "24", tip: "Silence before the TTL is a REJECT (kernel fail-safe): the stored op is dropped with a deferred.rejected audit line."}
+    - {key: we_hitl_poll_interval, title: "Deferred-op poll interval, seconds", default: "20", tip: "How often the tarelgo-webeye-hitl thread checks ctx.approval_result for stored ops. Minimum 5 s."}
+    - {key: we_extract_max_chars, title: "Max chars returned by we_extract", default: "20000", tip: "ctx.http caps response bodies at ~20 KB; larger extracts come back clipped with a [TRUNCATED] marker."}
+    - {key: we_timeout_sec, title: "Bridge/provider call timeout, seconds", default: "15", tip: "Passed to ctx.http for every browser op and provider call."}
+events:
+  - custom.tarelgo.webeye.open
+  - custom.tarelgo.webeye.fill
+  - custom.tarelgo.webeye.extract
+  - custom.tarelgo.webeye.vision
+  - custom.tarelgo.webeye.deferred.pending
+  - custom.tarelgo.webeye.deferred.executed
+  - custom.tarelgo.webeye.deferred.rejected
+actions:
+  - name: we_open
+    description: open a page in the bridge browser (allowlist-checked) — returns page_id, title, final URL.
+    function: we_open
+  - name: we_click
+    description: click a selector/text on the open page; submit=true is HITL-able (execute-on-approve).
+    function: we_click
+  - name: we_fill
+    description: fill form fields on the open page (values never logged); optional submit=true, HITL-able.
+    function: we_fill
+  - name: we_extract
+    description: extract text/links/tables/html from the open page, clipped to we_extract_max_chars.
+    function: we_extract
+  - name: we_ocr
+    description: OCR an image (bridge screenshot by page_id, image_url or image_b64) via the active provider.
+    function: we_ocr
+  - name: we_describe
+    description: describe an image via the active provider — labels + OCR text where the provider supports it.
+    function: we_describe

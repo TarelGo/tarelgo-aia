@@ -5,9 +5,6 @@ https://oauth.reddit.com/r/{sub}/submit`). Hosts are fixed
 (`www.reddit.com` for the token door, `oauth.reddit.com` for the API) —
 the adapter cannot be aimed anywhere else.
 
-![reddit-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/reddit-publisher.png)
-
-
 ## Permissions
 
 | Permission | Value | Why |

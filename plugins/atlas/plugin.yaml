@@ -1,0 +1,67 @@
+name: atlas
+version: 1.0.0
+api: ">=2.0"
+description: >
+  Official TarelGo Development plugin for TarelGo AIA — the mapreader of the
+  pride. "Show New Year fairs/ice rinks on the map", "Find a flower bouquet
+  with one-hour delivery", "Compare prices with delivery included" — atlas
+  searches places by category and geolocation, geocodes addresses, builds
+  routes and hands deep links back to the chat. One config key switches the
+  provider: OpenStreetMap (Nominatim + Overpass + OSRM — default, no keys),
+  Google Places, Mapbox, Yandex Maps, 2GIS, Amap (Gaode). Every result is
+  normalized to one shape {name, address, lat, lon, url}; everything is
+  cached (atlas_cache_ttl_min) and rate-limited (atlas_rate_per_min — a
+  runaway Trail must not burn your quota); provider keys stay in secrets.
+  Atlas FINDS — the booking itself is web-eye's job with its own HITL gate.
+  Ships disabled; see README.md inside.
+entry: main.py
+priority: 450
+on_failure: fail-closed
+default_on: false
+provides_ui_config: false
+permissions:
+  network:
+    - nominatim.openstreetmap.org
+    - router.project-osrm.org
+    - overpass-api.de
+    - places.googleapis.com
+    - api.mapbox.com
+    - geocode-maps.yandex.ru
+    - catalog.api.2gis.com
+    - restapi.amap.com
+  secrets:
+    - ATLAS_GOOGLE_KEY
+    - ATLAS_MAPBOX_TOKEN
+    - ATLAS_YANDEX_KEY
+    - ATLAS_2GIS_KEY
+    - ATLAS_AMAP_KEY
+  fs: true
+  approvals: true
+  config:
+    - {key: atlas_provider, title: "Maps provider", default: "osm", tip: "osm (Nominatim+Overpass+OSRM, no keys) | google | mapbox | yandex | 2gis | amap. Global providers by default; Russian and Chinese ones are separate adapters."}
+    - {key: atlas_cache_ttl_min, title: "Cache TTL, minutes", default: "60", tip: "Places/geocodes/routes are cached per (provider, op, params) in data/plugins/atlas/cache.json. 0 = no cache (not recommended)."}
+    - {key: atlas_rate_per_min, title: "Max provider calls per minute", default: "30", tip: "Sliding-window limiter per provider; a runaway Trail must not burn the quota. 0 = unlimited (not recommended)."}
+    - {key: atlas_results_max, title: "Max results per search", default: "8", tip: "1..25. Every result costs response tokens — keep it tight."}
+    - {key: atlas_user_agent, title: "User-Agent for OSM providers", default: "TarelGo-AIA-atlas/1.0 (official TarelGo Development pack)", tip: "Nominatim/Overpass policy requires an identifying User-Agent."}
+    - {key: atlas_default_link_provider, title: "Provider for maps_link when params.provider is empty", default: "osm", tip: "Deep links are built offline for osm/google/yandex/2gis/amap/mapbox."}
+events:
+  - custom.tarelgo.atlas.search
+  - custom.tarelgo.atlas.nearby
+  - custom.tarelgo.atlas.route
+  - custom.tarelgo.atlas.cache
+actions:
+  - name: places_search
+    description: text search of places (query + optional near=lat,lon) — normalized results from the active provider.
+    function: places_search
+  - name: places_nearby
+    description: category search around a point (amenity/shop/leisure + radius) — Overpass on osm, native nearby elsewhere.
+    function: places_nearby
+  - name: maps_geocode
+    description: address -> {lat, lon} (and reverse geocode with params.reverse=true).
+    function: maps_geocode
+  - name: maps_route
+    description: route from -> to (driving/walking/bike) with distance/duration — OSRM/Mapbox/native.
+    function: maps_route
+  - name: maps_link
+    description: deep link to a place (offline, stdlib) — osm/google/yandex/2gis/amap/mapbox; no network, no quota.
+    function: maps_link

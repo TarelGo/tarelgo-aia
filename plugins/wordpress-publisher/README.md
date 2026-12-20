@@ -6,9 +6,6 @@ in one click, write-only): draft-first by default, slugs, excerpts, and
 category/tag resolution **by name** — a tree never has to know that
 "AI News" is id 42.
 
-![wordpress-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/wordpress-publisher.png)
-
-
 | | |
 |---|---|
 | Actions | `wordpress_post` |

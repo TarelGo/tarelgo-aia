@@ -6,9 +6,6 @@ is hashed (SHA-256) and compared with the stored hash. A changed hash is a
 journaled event, a warn in the bell and — when the page declares a trigger
 — a REAL reaction task.
 
-![page-watch — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/page-watch.png)
-
-
 ## Actions
 
 | Action | Params | Result |

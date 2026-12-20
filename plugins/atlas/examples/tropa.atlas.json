@@ -1,0 +1,31 @@
+{
+  "name": "atlas: катки рядом и дорога до них",
+  "description": "Тропа: найти катки вокруг точки, построить ссылку и маршрут, карточка уходит человеку; бронь — это web-eye со своим HITL, atlas только находит.",
+  "tree": {
+    "op": "THEN",
+    "steps": [
+      {
+        "op": "ACT",
+        "act": "places_nearby",
+        "params": { "near": "55.75,37.62", "category": "leisure", "value": "ice_rink", "radius": 1500 }
+      },
+      {
+        "op": "ACT",
+        "act": "maps_route",
+        "params": { "from": "55.75,37.62", "to": "from:places_nearby.results[0].lat,lon", "mode": "walking" }
+      },
+      {
+        "op": "ACT",
+        "act": "maps_link",
+        "params": { "lat": "from:places_nearby.results[0].lat", "lon": "from:places_nearby.results[0].lon", "name": "from:places_nearby.results[0].name", "provider": "yandex" }
+      },
+      {
+        "op": "ACT",
+        "act": "notify_send",
+        "params": {
+          "text": "Ближайший каток: from:places_nearby.results[0].name — from:maps_route.distance_m м пешком, from:maps_route.duration_s с. Карта: from:maps_link.url"
+        }
+      }
+    ]
+  }
+}

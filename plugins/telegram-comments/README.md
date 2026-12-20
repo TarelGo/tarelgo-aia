@@ -4,9 +4,6 @@ Replies in a channel's **linked discussion group** through the Bot API
 (`sendMessage` with `reply_to_message_id`). This is the CONTENT-traffic
 sister of `telegram-publisher` — ops alerts stay with notify-hub.
 
-![telegram-comments — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/telegram-comments.png)
-
-
 How Telegram comments actually work: every channel can have a linked
 discussion group; the channel post is auto-forwarded there, and its
 comments are replies to that forward. To reply, the tree needs the

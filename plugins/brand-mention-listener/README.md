@@ -7,9 +7,6 @@ and friends expose a search as RSS, so `https://news.google.com/rss/
 search?q=%22your+brand%22` is a legitimate, free, official-ish ear on
 the whole web (ToS-friendly: one request per check, documented UA).
 
-![brand-mention-listener — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/brand-mention-listener.png)
-
-
 The listener **reads** — it never posts. The digest leaves the box only
 when a tree node you wrote decides it does (`notify_send`, a publisher,
 a lead step).

@@ -3,9 +3,6 @@
 External participants (`tgw_`) of the TarelGo Federation. **Ships installed
 and disabled** — enable it on the Plugins page.
 
-![ways-pro — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/ways-pro.png)
-
-
 ## What it gives you (Action Tree actions)
 
 | Action | What it does |

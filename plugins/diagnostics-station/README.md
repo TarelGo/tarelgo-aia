@@ -5,9 +5,6 @@ a server-browser (CS): a permanent list, statuses, ping, sorting, categories,
 smart economical pings, history and export. Extends `net-doctor` (llm_ping /
 net_probe) and `tarelgo-logs`; does not break `diagnostics-dashboard`.
 
-![diagnostics-station — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/diagnostics-station.png)
-
-
 Ships **disabled** — enable from **Settings -> Plugins**.
 
 ## The record

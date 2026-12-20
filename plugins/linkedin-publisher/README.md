@@ -4,9 +4,6 @@ Publishes feed posts through the **versioned Posts API** (`POST
 https://api.linkedin.com/rest/posts`) with a member access token.
 Host fixed, version pinned — the adapter cannot be aimed anywhere else.
 
-![linkedin-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/linkedin-publisher.png)
-
-
 ## Permissions
 
 | Permission | Value | Why |

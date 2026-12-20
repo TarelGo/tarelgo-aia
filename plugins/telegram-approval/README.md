@@ -3,9 +3,6 @@
 Brings the AIA approval queue (`wait_approval`) to a Telegram chat and lets
 you resolve it from your phone. Ships with the `telegram_send` tree action.
 
-![telegram-approval — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/telegram-approval.png)
-
-
 - Transport: **long polling** — the plugin calls `api.telegram.org` and
   holds the connection for ~15 s per cycle. No webhook, no public endpoint,
   nothing to expose on your VPS.

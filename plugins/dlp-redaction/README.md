@@ -4,9 +4,6 @@ The free, **default-on** data-loss-prevention plugin of TarelGo AIA
 (Plugin API 2.0, Wave S2). It screens credentials and personal data
 flowing THROUGH the agent — in any direction.
 
-![dlp-redaction — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/dlp-redaction.png)
-
-
 ## The four screening surfaces
 
 | Hook | Surface | What can happen |

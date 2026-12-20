@@ -6,9 +6,6 @@ admin-configured instances and Bluesky's documented public search — and
 reports the NEW posts per hashtag as a digest. No tokens, no scraping:
 everything rides documented endpoints, one request per source per check.
 
-![hashtag-tracker — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/hashtag-tracker.png)
-
-
 The tracker **reads** — it never posts. A tracker with a post button is
 a self-replying swarm waiting to happen.
 

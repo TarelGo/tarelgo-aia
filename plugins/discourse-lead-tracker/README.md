@@ -7,9 +7,6 @@ shape — `{source: "discourse:topic/<id>", contact: "@username", intent:
 "forum_engagement", payload: {...}}` — journaled in the fs jail and
 summarized as a digest.
 
-![discourse-lead-tracker — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/discourse-lead-tracker.png)
-
-
 The tracker **reads only**: no posting, no liking. Lead recording must
 never be able to talk back to the forum — the swarm already has its own
 disciplined plane (v0.8.0).

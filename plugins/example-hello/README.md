@@ -5,9 +5,6 @@ one safe thing: registers the `hello_ping` action, greets the event bell on
 load and says goodbye on unload. Ships **disabled** — enable it from the
 Plugins page to watch the whole loop in action.
 
-![example-hello — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/example-hello.png)
-
-
 - Purpose: a live skeleton for your own plugin. Every concept from
   [PLUGIN_API.md](https://github.com/TarelGo/tarelgo-aia/blob/main/docs/PLUGIN_API.md)
   is here in miniature — the `plugin.yaml` manifest, the `on_load` /

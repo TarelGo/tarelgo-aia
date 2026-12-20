@@ -6,9 +6,6 @@ staff **Admin API key**: the adapter mints a five-minute HS256 JWT
 stdlib only — no new dependencies, nothing long-lived ever touches the
 journal.
 
-![ghost-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/ghost-publisher.png)
-
-
 | | |
 |---|---|
 | Actions | `ghost_post` |

@@ -1,9 +1,75 @@
 # -*- coding: utf-8 -*-
 """
-Temple — the memory & reincarnation plugin (TarelGo AIA, Plugin API 2.0+), v2.0.0.
+Temple — the memory & reincarnation plugin (TarelGo AIA, Plugin API 2.0+), v3.1.0.
 
     Your agents' memory lives where you decide: local SQLite by default,
-    the legacy Discourse carrier, or any endpoint you trust.
+    the Discourse carrier, or any endpoint you trust.
+
+v3.0.0 (THE DISCOURSE SYNTHESIS — максимум API, скорость, анти-утечки):
+  - Discourse is crossed with the Temple to the maximum, STRICTLY over the
+    API (ctx.http only — no scraping): real topic tags on creation (graceful
+    retry without them when tagging is off), category auto-provision via
+    POST /categories.json (auto_provision_category) with a cached health
+    check (GET /c/:id/show.json in temple_ping), a keeper (Хранитель)
+    existence check (GET /u/:username.json), and the sigil-carrying topic
+    title "Храм памяти: <agent> · NULL1-…". The legacy title stays a
+    substring, so old phrase-searches keep finding v3 topics.
+  - NULL1 SIGILS (the identity layer of the ТЗ): ONE globally-unique
+    NULL1-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-C identifier per entity — 25
+    Crockford Base32 symbols + the mod-37, 2^i check character — issued
+    ONCE per agent (breeds map themselves: AIA → PRM, AIKI → HNT,
+    NEURO → ADV, others → sigil_class_default). The kernel keeps working
+    with plain agent_id; Temple resolves agent_id ↔ sigil. Every fragment
+    (payload.meta.sigil), audit record and recall hit carries the sigil.
+    NAMING (the NULL1 convention, fixed for the whole pack): inside the
+    code/API/DB the FIELD is `sigil` (temple_sigil_* actions, the sigils
+    table, payload.meta.sigil); the VALUE is always NULL1-…; everything a
+    HUMAN sees — panel text, errors, reports, docs — says NULL1 ("invalid
+    NULL1", never "sigil invalid"). The sigils table + four actions:
+    temple_sigil_issue / resolve / lookup / validate. No new entities —
+    the sigil is a JACKET over the real agent, never a replacement.
+  - THE SYNC QUEUE (write-behind): a store lands in the hot local index
+    immediately (fast path) and rides to Discourse right away when the
+    forum answers; a transient failure (transport, 429, 5xx — after the
+    built-in retries) enqueues the payload envelope and the action still
+    answers ok ("queued"). temple_sync / Patrol deliver with a bounded
+    budget, exponential backoff (cap 1 h), dead-letter on hard 4xx;
+    temple_sync_status shows the queue honestly. On conflict Discourse
+    WINS: a pulled fragment overwrites the local cache (cache_ttl_sec).
+  - LEAK PREVENTION (предусмотреть утечки): PII redaction joins the DLP
+    wave (emails, phones, Telegram handles, private-range IPs and
+    Luhn-validated card numbers — the redact_pii toggle); the leak-guard
+    is the FINAL net before any egress — the plugin's OWN credentials
+    (discourse_api_key, remote_token) and private-key material can never
+    reach the Храм: a trip refuses the write loudly and lands in the audit
+    + the custom.temple.leak bus event. Secrets stay Fernet-encrypted in
+    the kernel store and are referenced, never copied, into memory.
+  - SPEED + minimal VPS footprint: async_write (default on) never blocks a
+    store on a slow forum; cache_ttl_sec gates topic re-syncs; the sync
+    flush has a budget + cooldown; the hot path stays local FTS5. No
+    threads, no daemons: bounded LIMITs, streaming JSONL journals, one
+    SQLite file — AIA's 150–200 MB RAM budget untouched.
+  - Compatibility: TarelGo Gate / Gate AI (token-gated auth; Gate AI is
+    the OAuth 2.0 SSO for Discourse on Gate's roadmap) are ORTHOGONAL —
+    Temple speaks the server-side Api-Key protocol, Gate guards browser
+    sessions; both can sit on the same forum. A Gate-AI JWT claim can
+    carry the NULL1 sigil later without touching this contract.
+
+v3.1.0 (THE SIGIL ECOSYSTEM — the pack catches up with the Temple):
+  - ANTI-SPOOFING: temple_store / temple_put accept the writer's `sigil`
+    declaration (the per-sigil DLP layer keys on it) and REFUSE a foreign
+    NULL1 — nobody writes memory under somebody else's identity. A refused
+    declaration is audited with the machine error name `null1_mismatch`
+    and emitted to the bus as custom.temple.denied.
+  - The sigil ecosystem: dlp-redaction 1.1 gains per-sigil DLP policies
+    (mode floor / forced PII / threshold per NULL1 — secrets die before
+    the fragment ever leaves for Discourse), security-audit 1.2 records
+    the sigil column on every journal line, and the new sigil-reputation
+    + sigil-directory plugins subscribe to custom.temple.sigil to build
+    the reputation ledger and the entity catalog PASSIVELY (event-driven,
+    no polling, zero extra calls on the hot path). Every custom.temple.*
+    bus event now carries the writer's sigil (the NULL1 value) — the
+    ecosystem keys on it, the hot path stays untouched.
 
 v2.0.0 (THE DRIVER WAVE + PRIMARY MEMORY & REBIRTH):
   - ONE dumb four-op carrier contract (put / scan / forget / ping) with THREE
@@ -70,10 +136,11 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import sqlite3
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 CTX = None
@@ -84,7 +151,7 @@ _FTS_OK = True
 
 KINDS = ("fact", "preference", "episode", "summary",
          "identity", "task", "note", "snapshot")
-PLUGIN_VERSION = "2.0.0"
+PLUGIN_VERSION = "3.1.0"
 
 # the v2 carrier vocabulary (see the CARRIERS registry in the driver section)
 CARRIER_KEYS = ("sqlite", "discourse", "remote")
@@ -108,14 +175,61 @@ _INJECTION_HINT = re.compile(
     r"(?i)(ignore\b.{0,24}?instructions|system prompt|"
     r"you are now|disregard (any|all)|new instructions?:)")
 
+# PII joins the DLP wave in v3 (leak prevention): emails, phones, Telegram
+# handles, private-range IPs and Luhn-validated card numbers are scrubbed
+# BEFORE the fragment reaches any carrier. redact_pii=false turns PII off
+# (secrets redaction never turns off).
+_PII_PATTERNS = [
+    (re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}(?![\w.-])"),
+     "[REDACTED:email-ref]"),
+    (re.compile(r"(?<!\d)\+\d{11,15}(?!\d)"), "[REDACTED:phone-ref]"),
+    (re.compile(r"(?<!\d)(?:\+?7|8)[\s\-()]{0,3}\d{3}[\s\-()]{0,3}\d{3}"
+                r"[\s\-()]{0,2}\d{2}[\s\-()]{0,2}\d{2}(?!\d)"),
+     "[REDACTED:phone-ref]"),
+    (re.compile(r"(?<![\w@])@[A-Za-z0-9_]{4,32}(?![\w@])"),
+     "[REDACTED:tg-handle-ref]"),
+    (re.compile(r"(?<!\d)(?:10\.\d{1,3}|127\.\d{1,3}|192\.168\.\d{1,3}|"
+                r"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}|169\.254\.\d{1,3})\.\d{1,3}(?!\d)"),
+     "[REDACTED:ip-ref]"),
+]
+
+_CARD_RE = re.compile(r"(?<!\d)\d{13,19}(?!\d)")
+
+
+def _luhn_ok(digits):
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2:
+            d *= 2
+            if d > 9:
+                d -= 9
+        total += d
+    return total % 10 == 0
+
+
+def _redact_pii(text):
+    for rx, rep in _PII_PATTERNS:
+        text = rx.sub(rep, text)
+
+    def _card_sub(m):
+        return "[REDACTED:card-ref]" if _luhn_ok(m.group(0)) else m.group(0)
+
+    return _CARD_RE.sub(_card_sub, text)
+
 # события шины (объявлены в manifest events:) — эмиссия после каждого типа
 _EVENT_MAP = {
     "store": "custom.temple.store",
+    "store_denied": "custom.temple.denied",
+    "put_denied": "custom.temple.denied",
     "forget": "custom.temple.forget",
     "export": "custom.temple.export",
     "import": "custom.temple.import",
     "quarantine": "custom.temple.quarantine",
     "consolidate": "custom.temple.consolidate",
+    "sync": "custom.temple.sync",
+    "leak_blocked": "custom.temple.leak",
+    "sigil_issue": "custom.temple.sigil",
 }
 
 
@@ -146,6 +260,8 @@ def _redact_text(text):
         return text
     for rx, rep in _SECRET_PATTERNS:
         text = rx.sub(rep, text)
+    if _truthy(_cfg("redact_pii", "true")):
+        text = _redact_pii(text)
     return text
 
 
@@ -291,6 +407,32 @@ def _init_schema():
             key TEXT PRIMARY KEY,
             value TEXT
         );
+        CREATE TABLE IF NOT EXISTS sigils (
+            sigil       TEXT PRIMARY KEY,      -- 'NULL1-K7M2Q-...-3'
+            serial      TEXT NOT NULL UNIQUE,  -- 25 символов без префикса/check
+            class       TEXT NOT NULL,         -- PRM | HNT | ADV | EXT | SQD | TRL
+            agent_id    TEXT,                  -- локальное имя в ядре
+            issued_at   TEXT NOT NULL,
+            tga         TEXT,                  -- TGA-код узла
+            active      INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_sigil ON sigils(sigil);
+        CREATE INDEX IF NOT EXISTS idx_sigil_agent ON sigils(agent_id);
+        CREATE TABLE IF NOT EXISTS sync_queue (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            op TEXT NOT NULL,
+            agent_id TEXT NOT NULL,
+            kind TEXT,
+            fkey TEXT,
+            payload TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            next_retry_at TEXT NOT NULL DEFAULT '',
+            last_error TEXT DEFAULT '',
+            created_at TEXT,
+            updated_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_syncq ON sync_queue(status, next_retry_at);
         """
     )
     _DB.commit()
@@ -478,6 +620,18 @@ def _quarantine(row, reason):
 
 
 def _audit(action, data):
+    # NULL1-конвенция: в записи аудита и в событии шины поле называется
+    # `sigil`, значение — NULL1-… (машина читает sigil, человек видит
+    # NULL1). Резолвим заранее — sigil должен попасть в payload события
+    # даже когда ключей в data уже восемь.
+    if data.get("agent_id"):
+        try:
+            srow = _q("SELECT sigil FROM sigils WHERE agent_id=? AND active=1",
+                      (str(data["agent_id"]),), "one")
+            if srow:
+                data.setdefault("sigil", srow["sigil"])
+        except Exception:
+            pass
     rec = {"ts": _now(), "plugin": "temple", "action": action, **data}
     try:
         path = CTX.data_path("audit/temple_audit.jsonl")
@@ -494,9 +648,174 @@ def _audit(action, data):
     ev = _EVENT_MAP.get(action)
     if ev:
         try:
-            CTX.event_emit(ev, {k: data.get(k) for k in list(data)[:8]})
+            # sigil едет первым — не теряется в обрезке до 8 ключей
+            keys = ["sigil"] + [k for k in list(data)[:8] if k != "sigil"]
+            CTX.event_emit(ev, {k: data.get(k) for k in keys})
         except Exception:
             pass  # шина — наблюдение, никогда не рулит логикой
+
+
+# ----------------------------------------------------------- NULL1 sigils
+
+_SIGIL_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"      # Crockford Base32
+_SIGIL_CHECK_ALPHABET = _SIGIL_ALPHABET + "*~$=U"          # 37 check symbols
+_SIGIL_VALUE = {c: i for i, c in enumerate(_SIGIL_ALPHABET)}
+_SIGIL_VALUE.update({"I": 1, "L": 1, "O": 0})              # Crockford aliases
+SIGIL_CLASSES = ("PRM", "HNT", "ADV", "EXT", "SQD", "TRL")
+_SIGIL_BREED_MAP = {"aia": "PRM", "aiki": "HNT", "neuro": "ADV"}
+_SIGIL_PREFIX = "NULL1-"
+
+
+def _sigil_check_value(serial):
+    """Crockford mod-37, 2^i check: правый символ × 1, дальше × 2, × 4 …"""
+    total = 0
+    for i, ch in enumerate(reversed(serial)):
+        v = _SIGIL_VALUE.get(ch)
+        if v is None:
+            return None
+        total += v * (2 ** i)
+    return total % 37
+
+
+def _sigil_validate(sigil):
+    """Формат + контрольный символ. Returns (ok, detail, serial|None)."""
+    s = str(sigil or "").strip().upper()
+    if not s.startswith(_SIGIL_PREFIX):
+        return False, ("invalid NULL1: missing %s prefix — проверьте формат "
+                       "NULL1-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-C"
+                       % _SIGIL_PREFIX), None
+    parts = s[len(_SIGIL_PREFIX):].split("-")
+    if (len(parts) != 6 or any(len(p) != 5 for p in parts[:5])
+            or len(parts[5]) != 1):
+        return False, ("invalid NULL1: expected %sXXXXX-XXXXX-XXXXX-XXXXX"
+                       "-XXXXX-C" % _SIGIL_PREFIX), None
+    serial = "".join(parts[:5])
+    for ch in serial:
+        if ch not in _SIGIL_VALUE:
+            return False, ("invalid NULL1: symbol '%s' is not Crockford "
+                           "Base32" % ch), None
+    cv = _sigil_check_value(serial)
+    got = _SIGIL_CHECK_ALPHABET[cv] if cv is not None else "?"
+    if got != parts[5]:
+        return False, ("invalid NULL1: check character mismatch "
+                       "(expected '%s', got '%s')" % (got, parts[5])), None
+    return True, "valid NULL1", serial
+
+
+def _sigil_new_serial():
+    return "".join(secrets.choice(_SIGIL_ALPHABET) for _ in range(25))
+
+
+def _sigil_format(serial, check_value):
+    grouped = "-".join(serial[i:i + 5] for i in range(0, 25, 5))
+    return "%s%s-%s" % (_SIGIL_PREFIX, grouped, _SIGIL_CHECK_ALPHABET[check_value])
+
+
+def _sigil_breed_class(agent_id):
+    """Класс сущности — из РЕАЛЬНОЙ породы агента (ядро уже знает ответ,
+    новые сущности не плодятся): AIA → PRM, AIKI → HNT, NEURO → ADV,
+    остальное — sigil_class_default."""
+    breed = ""
+    try:
+        for r in (CTX.pride_list() or []):
+            if str(r.get("id")) == str(agent_id):
+                breed = str(r.get("breed") or "").lower()
+                break
+    except Exception:
+        pass
+    cls = _SIGIL_BREED_MAP.get(breed) or str(
+        _cfg("sigil_class_default", "EXT")).strip().upper()
+    return cls if cls in SIGIL_CLASSES else "EXT"
+
+
+def _sigil_issue(agent_id, class_code=None):
+    """Выдать NULL1 один раз на сущность (идемпотентно). Returns
+    (sigil|None, created, class|error_detail)."""
+    row = _q("SELECT sigil, class FROM sigils WHERE agent_id=? AND active=1",
+             (str(agent_id),), "one")
+    if row:
+        return row["sigil"], False, row["class"]
+    cls = str(class_code or "").strip().upper() or _sigil_breed_class(agent_id)
+    if cls not in SIGIL_CLASSES:
+        return None, False, "class must be one of %s" % (SIGIL_CLASSES,)
+    for _attempt in range(4):
+        serial = _sigil_new_serial()
+        sigil = _sigil_format(serial, _sigil_check_value(serial))
+        try:
+            _q("INSERT INTO sigils (sigil, serial, class, agent_id, issued_at,"
+               " tga, active) VALUES (?,?,?,?,?,?,1)",
+               (sigil, serial, cls, str(agent_id), _now(), _node_tgid()))
+            _audit("sigil_issue", {"agent_id": str(agent_id), "sigil": sigil,
+                                   "class": cls})
+            return sigil, True, cls
+        except sqlite3.IntegrityError:
+            continue  # коллизия serial — практически невозможна, но честно
+    return None, False, "NULL1 collision after 4 attempts"
+
+
+def _sigil_for(agent_id):
+    """Resolve-or-issue для записи фрагмента: '' когда sigils выключены."""
+    if not _truthy(_cfg("sigils", "true")):
+        return ""
+    try:
+        sigil, _created, _cls = _sigil_issue(agent_id)
+        return sigil or ""
+    except Exception:
+        return ""
+
+
+def _sigil_lookup(sigil):
+    row = _q("SELECT * FROM sigils WHERE sigil=? AND active=1",
+             (str(sigil or "").strip().upper(),), "one")
+    return dict(row) if row else None
+
+
+def _sigil_mismatch(agent_id, declared):
+    """v3.1 anti-spoofing: a fragment may DECLARE its sigil (the per-sigil
+    DLP layer keys on that declaration), but the declaration must MATCH
+    the writer's own NULL1 — claiming somebody else's identity is refused.
+    Returns an error string or '' (no declaration / sigils off)."""
+    want = str(declared or "").strip().upper()
+    if not want:
+        return ""
+    own = _sigil_for(agent_id)
+    if own and want != own:
+        return ("NULL1 mismatch: %s is not this agent's NULL1 (%s) — "
+                "declared identity refused" % (want, own))
+    return ""
+
+
+# ------------------------------------------------------------ leak guard
+
+def _leak_needles():
+    """Собственные креды плагина — то, что НИКОГДА не едет в Храм."""
+    needles = []
+    for name in ("discourse_api_key", "remote_token"):
+        try:
+            v = CTX.secret(name) or ""
+        except Exception:
+            v = ""
+        if len(str(v)) >= 8:
+            needles.append((name, str(v)))
+    return needles
+
+
+def _leak_guard(payload):
+    """Финальная сеть перед исходящим egress (v3): собственные креды и
+    приватные ключи не попадают в Храм ни в каком виде. Возвращает
+    (ok, reason); срабатывание громкое: audit + custom.temple.leak."""
+    if not _truthy(_cfg("leak_guard", "true")):
+        return True, ""
+    try:
+        blob = json.dumps(payload, ensure_ascii=False)
+    except Exception:
+        return True, ""
+    if "-----BEGIN" in blob and "PRIVATE KEY" in blob:
+        return False, "private-key material detected in fragment"
+    for name, needle in _leak_needles():
+        if needle in blob:
+            return False, "own credential '%s' detected in fragment" % name
+    return True, ""
 
 
 # --------------------------------------------------------------- discourse
@@ -554,37 +873,102 @@ def _dc(method, path, payload=None, timeout=15):
     return last
 
 
+def _sigil_title(agent_id, sigil):
+    return "Храм памяти: %s · %s" % (agent_id, sigil)
+
+
+def _topic_tags(agent_id, sigil, cls):
+    """Реальные теги Discourse на тему-сущность агента (каждый ≤ 20 символов).
+    tagging может быть выключен на форуме — тогда тема создаётся тихим
+    повтором без тегов (graceful degradation)."""
+    slug = re.sub(r"[^a-z0-9_-]", "-", str(agent_id).lower()).strip("-")[:14]
+    tags = ["temple", ("agent-%s" % slug)[:20]]
+    if cls:
+        tags.append(("class-%s" % str(cls).lower())[:20])
+    serial = (sigil or "")[len(_SIGIL_PREFIX):].replace("-", "")
+    if len(serial) == 25:
+        tags.append(("null1-%s" % serial[:14].lower())[:20])
+    return tags
+
+
+def _resolve_category_id():
+    """Категория Храма для shared/agent_category (v3): явный category_id
+    (как в v1.x/v2), либо автосоздание через POST /categories.json при
+    auto_provision_category=true (кэш в kv). Возвращает (id|None, detail,
+    http_status)."""
+    mode = str(_cfg("mode", "private"))
+    cat = ""
+    if mode == "shared":
+        cat = str(_cfg("shared_category_id") or "").strip()
+    if not cat:
+        cat = str(_cfg("category_id") or "").strip()
+    if cat:
+        try:
+            return int(cat), "configured", 200
+        except Exception:
+            return None, "category_id must be an integer", 400
+    if _truthy(_cfg("auto_provision_category", "false")):
+        name = str(_cfg("temple_category_name", "Temple")).strip() or "Temple"
+        cached = _kv("provisioned_category")
+        if cached:
+            return int(cached), "provisioned (cached)", 200
+        r = _dc("POST", "/categories.json",
+                {"name": name, "color": "9E4F9E", "text_color": "FFFFFF"})
+        data = _json_response(r)
+        cobj = data.get("category")
+        cid = (cobj or {}).get("id") if isinstance(cobj, dict) else data.get("id")
+        st = int(r.get("status") or 0)
+        if st < 400 and cid:
+            _kv_set("provisioned_category", int(cid))
+            return int(cid), "provisioned via API", st
+        return None, ("cannot provision category '%s': HTTP %s" % (name, st)), st
+    return None, "no category_id configured", 400
+
+
 def _ensure_topic(agent_id, visibility):
-    """Один тред на агента. Возвращает (ok, topic_id|None, detail) — без raise."""
+    """Один тред на агента — сущность Храма (v3): заголовок несёт NULL1-сигил,
+    при создании ставятся реальные теги Discourse (если tagging выключен —
+    тихий повтор без них), private — PM Хранителю. Возвращает
+    (ok, topic_id|None, detail, http_status) — без raise."""
     row = _q("SELECT topic_id FROM topics WHERE agent_id=?", (agent_id,), "one")
     if row:
-        return True, int(row["topic_id"]), "cached"
+        return True, int(row["topic_id"]), "cached", 200
     mode = str(_cfg("mode", "private"))
-    title = "Храм памяти: %s" % agent_id
+    sigil = _sigil_for(agent_id)
+    cls = ""
+    if sigil:
+        lrow = _sigil_lookup(sigil)
+        cls = (lrow or {}).get("class", "")
+    title = _sigil_title(agent_id, sigil) if sigil else "Храм памяти: %s" % agent_id
     intro = ("Слепок души агента %s. Создано плагином temple v%s.\n\n"
-             "Tags: agent:%s, visibility:%s" % (agent_id, PLUGIN_VERSION,
-                                                agent_id, visibility))
+             "Sigil: %s\nTags: agent:%s, visibility:%s"
+             % (agent_id, PLUGIN_VERSION, sigil or "—", agent_id, visibility))
     payload = {"title": title, "raw": intro}
+    if sigil:
+        payload["tags"] = _topic_tags(agent_id, sigil, cls)
     if mode == "private":
         payload["archetype"] = "private_message"
         payload["target_usernames"] = str(_cfg("keeper_username", "temple_keeper"))
     else:
-        cat = _cfg("shared_category_id") if (mode == "shared") else _cfg("category_id")
-        cat = cat or _cfg("category_id")
-        try:
-            payload["category_id"] = int(cat)
-        except Exception:
-            pass
+        cid, _cdetail, _cst = _resolve_category_id()
+        if cid is not None:
+            payload["category_id"] = cid
+        # cid None → как в v1.x/v2: пост без категории; форум сам ответит,
+        # если категория обязательна
     r = _dc("POST", "/posts.json", payload)
+    if (r.get("status") or 0) >= 400 and payload.get("tags"):
+        # tagging выключен/ограничен на форуме — тихий повтор без тегов
+        payload = {k: v for k, v in payload.items() if k != "tags"}
+        r = _dc("POST", "/posts.json", payload)
     data = _json_response(r)
     tid = data.get("topic_id")
-    if (r.get("status") or 0) >= 400 or not tid:
+    st = int(r.get("status") or 0)
+    if st >= 400 or not tid:
         return False, None, ("cannot create temple topic: HTTP %s %s"
-                             % (r.get("status"),
-                                (r.get("error") or data) if not tid else data))
+                             % (st, (r.get("error") or data) if not tid else data)), st
     _q("INSERT OR REPLACE INTO topics (agent_id, topic_id, mode, updated_at)"
        " VALUES (?,?,?,?)", (agent_id, int(tid), mode, _now()))
-    return True, int(tid), "created"
+    return True, int(tid), "created", st
 
 
 def _raw_body(payload, status):
@@ -665,20 +1049,35 @@ def _sync_topic(tid, expect_agent=None, limit=200):
 
 def _find_topic_by_title(agent_id):
     """Реинкарнация: привязка topics потеряна (новый инстанс, пустой fs-jail)
-    — находим тред агента в Discourse по ТОЧНОМУ заголовку «Храм памяти: <id>»
-    и восстанавливаем привязку. Возвращает topic_id или None."""
+    — находим тред агента в Discourse по фразе «Храм памяти: <id>» (v3-темы
+    несут суффикс « · NULL1-…», фраза остаётся подстрокой и в реальном
+    phrase-поиске Discourse), восстанавливаем привязку и ДОНАЗНАЧАЕМ сигил
+    из заголовка, если у агента его ещё нет (не плодим сущности)."""
     want = "Храм памяти: %s" % agent_id
     r = _dc("GET", "/search.json?q=" + quote('"%s"' % want, safe=""))
     data = _json_response(r)
     if (r.get("status") or 0) >= 400:
         return None
     for t in (data.get("topics") or []):
-        if (t.get("title") or "").strip() == want and t.get("id"):
-            tid = int(t["id"])
-            _q("INSERT OR REPLACE INTO topics (agent_id, topic_id, mode, updated_at)"
-               " VALUES (?,?,?,?)",
-               (agent_id, tid, str(_cfg("mode", "private")), _now()))
-            return tid
+        title = (t.get("title") or "").strip()
+        if not t.get("id"):
+            continue
+        if title != want and not title.startswith(want + " · "):
+            continue
+        tid = int(t["id"])
+        _q("INSERT OR REPLACE INTO topics (agent_id, topic_id, mode, updated_at)"
+           " VALUES (?,?,?,?)",
+           (agent_id, tid, str(_cfg("mode", "private")), _now()))
+        m = re.search(r"NULL1-[0-9A-Z*~$=U\-]{30,40}", title.upper())
+        if m:
+            ok_v, _d, serial = _sigil_validate(m.group(0))
+            if ok_v and not _q("SELECT 1 FROM sigils WHERE agent_id=? AND active=1",
+                               (agent_id,), "one"):
+                _q("INSERT OR IGNORE INTO sigils (sigil, serial, class, agent_id,"
+                   " issued_at, tga, active) VALUES (?,?,?,?,?,?,1)",
+                   (m.group(0).upper(), serial, _sigil_breed_class(agent_id),
+                    str(agent_id), _now(), _node_tgid()))
+        return tid
     return None
 
 
@@ -695,6 +1094,79 @@ def _rebuild(agent_id):
                        "restored": restored, "bad_checksum": bad})
     return True, ("rebuilt %d fragments from topic %d (%d bad checksum skipped)"
                   % (restored, tid, bad))
+
+
+def _discourse_put(payload, status="active"):
+    """v3: единый путь записи в Discourse — правка существующего поста или
+    создание нового (используется и store, и sync-очередью). 404 на правке/
+    посте → привязка забыта и всё создаётся заново (самолечение после
+    удаления топика в Discourse). Возвращает (ok, detail, post_id,
+    topic_id, http_status) — без raise."""
+    agent_id = payload["agent_id"]
+    existing = _get_fragment(agent_id, payload["kind"], payload["key"])
+    body = _raw_body(payload, status)
+    r = None
+    data = {}
+    post_id = topic_id = None
+    for attempt in (0, 1):
+        if existing is not None and existing["post_id"] and attempt == 0:
+            r = _dc("PUT", "/posts/%d.json" % int(existing["post_id"]), {"raw": body})
+            if (r.get("status") or 0) == 404:
+                _idx_clear_post(agent_id)
+                existing = None
+                continue
+            post_id = int(existing["post_id"])
+            topic_id = existing["topic_id"]
+        else:
+            ok_t, topic_id, tdetail, t_st = _ensure_topic(
+                agent_id, payload.get("visibility", "private"))
+            if not ok_t:
+                return False, tdetail, None, None, (t_st or 400)
+            r = _dc("POST", "/posts.json", {"topic_id": int(topic_id), "raw": body})
+            if (r.get("status") or 0) == 404 and attempt == 0:
+                _idx_clear_post(agent_id)
+                continue
+            data = _json_response(r)
+            post_id = int(data.get("id") or 0) or None
+            topic_id = int(data.get("topic_id") or topic_id)
+        break
+    st = int((r.get("status") or 0)) if r else 0
+    if st >= 400:
+        return False, ("discourse rejected store: HTTP %s %s"
+                       % (st, (r.get("error") or r.get("text", ""))[:200]),
+                       post_id, topic_id, st)
+    return True, "ok", post_id, topic_id, st
+
+
+def _dc_health():
+    """Клапан здоровья Discourse (v3, best-effort, всё через API): Хранитель
+    (GET /u/:username.json) и категория (GET /c/:id/show.json). Никогда не
+    raise, всегда advisory — только информирует temple_ping."""
+    out = {}
+    keeper = str(_cfg("keeper_username", "temple_keeper")).strip()
+    if keeper:
+        r = _dc("GET", "/u/%s.json" % quote(keeper, safe=""), timeout=8)
+        st = int(r.get("status") or 0)
+        out["keeper_%s" % keeper] = ("ok" if st and st < 400
+                                     else ("unreachable" if st == 0
+                                           else "missing (HTTP %s)" % st))
+    cat = ""
+    if str(_cfg("mode", "private")) == "shared":
+        cat = str(_cfg("shared_category_id") or "").strip()
+    cat = cat or str(_cfg("category_id") or "").strip()
+    prov = _kv("provisioned_category")
+    if cat:
+        try:
+            r = _dc("GET", "/c/%d/show.json" % int(cat), timeout=8)
+            st = int(r.get("status") or 0)
+            out["category_%s" % cat] = ("ok" if st and st < 400
+                                        else ("unreachable" if st == 0
+                                              else "not verified (HTTP %s)" % st))
+        except Exception:
+            out["category_%s" % cat] = "not verified"
+    elif prov:
+        out["category_provisioned"] = int(prov)
+    return out
 
 
 # -------------------------------------------------------------------- HITL
@@ -778,12 +1250,15 @@ def _frag_value_text(row):
 def _store_fragment(agent_id, kind, fkey, value, run_ctx, confidence=None,
                     source=None, skip_shared_hitl=False, restore=None,
                     meta_extras=None):
-    """Ядро записи: DLP → лимиты → HITL(shared) → НОСИТЕЛЬ (discourse-пост /
-    sqlite-запись / remote-PUT — единый payload-конверт с checksum) → индекс →
-    аудит → событие. Держит _STORE_LOCK: два одновременных вызова на один
-    ключ не создадут в Храме дублей. meta_extras — v2-поля (node_tgid,
-    immutable/Vow, expires_at/Wanderer, tags, snapshot-пометки), они едут
-    ВНУТРИ payload["meta"] — старые читатели их просто игнорируют."""
+    """Ядро записи (v3): DLP+PII → лимиты → сигил → checksum → leak-guard →
+    HITL(shared) → НОСИТЕЛЬ (discourse-пост / sqlite-запись / remote-PUT —
+    единый payload-конверт; discourse недоступен → write-behind очередь) →
+    индекс → аудит → событие. Держит _STORE_LOCK: два одновременных вызова
+    на один ключ не создадут в Храме дублей. meta_extras — v2-поля
+    (node_tgid, immutable/Vow, expires_at/Wanderer, tags, snapshot-пометки),
+    они едут ВНУТРИ payload["meta"] вместе с v3 sigil (значение NULL1-…;
+    в v3.0 поле называлось agent_sigil — при чтении маппится в sigil) —
+    старые читатели их просто игнорируют."""
     with _STORE_LOCK:
         max_kb = int(_cfg("max_fragment_kb", "32"))
         if isinstance(value, str):
@@ -834,6 +1309,13 @@ def _store_fragment(agent_id, kind, fkey, value, run_ctx, confidence=None,
         }
         if meta_extras:
             payload["meta"] = dict(meta_extras)  # v2 extras ride inside the payload
+        sigil = _sigil_for(agent_id)
+        if sigil:
+            meta_v3 = payload.setdefault("meta", {})
+            if "agent_sigil" in meta_v3 and "sigil" not in meta_v3:
+                # NULL1-конвенция: v3.0-данные маппим в новое имя поля
+                meta_v3["sigil"] = meta_v3["agent_sigil"]
+            meta_v3.setdefault("sigil", sigil)
         if visibility == "shared" and _truthy(_cfg("injection_screen", "true")):
             hints = _scan_injection(value)
             if hints:
@@ -841,6 +1323,15 @@ def _store_fragment(agent_id, kind, fkey, value, run_ctx, confidence=None,
                 _audit("injection_hint", {"agent_id": agent_id, "kind": kind,
                                           "fkey": fkey, "hints": hints[:3]})
         payload["checksum"] = _checksum(payload)
+
+        ok_g, reason_g = _leak_guard(payload)
+        if not ok_g:
+            # v3 anti-leak net: собственные креды/ключи не едут в Храм ни в
+            # каком виде — отказ громкий, до записи куда-либо
+            _audit("leak_blocked", {"agent_id": agent_id, "kind": kind,
+                                    "fkey": fkey, "reason": reason_g})
+            return False, ("leak guard: %s — write refused (secrets live in the "
+                           "Fernet store, never in the Храм)" % reason_g)
 
         if visibility == "shared" and not skip_shared_hitl \
                 and _truthy(_cfg("require_hitl_on_shared", "true")):
@@ -854,39 +1345,26 @@ def _store_fragment(agent_id, kind, fkey, value, run_ctx, confidence=None,
 
         body = _raw_body(payload, "active")
 
-        # --- НОСИТЕЛЬ: discourse-пост (legacy, поведение 1.x) / sqlite-запись /
-        # remote-PUT. Один и тот же payload-конверт едет во все три — перенос
-        # между носителями не теряет ни байта (temple_migrate).
+        # --- НОСИТЕЛЬ: discourse-пост / sqlite-запись / remote-PUT. Один и тот
+        # же payload-конверт едет во все три — перенос между носителями не
+        # теряет ни байта (temple_migrate).
         carrier = _active_carrier()
-        r, data, post_id, topic_id = None, {}, None, None
+        post_id = topic_id = None
+        queued = False
         if carrier == "discourse":
-            # --- Discourse: правка существующего поста или создание нового.
-            # 404 на правке/посте → топик/пост исчез: забываем привязку и один раз
-            # создаём всё заново (самолечение после удаления топика в Discourse).
-            for attempt in (0, 1):
-                if existing is not None and existing["post_id"] and attempt == 0:
-                    r = _dc("PUT", "/posts/%d.json" % int(existing["post_id"]), {"raw": body})
-                    if (r.get("status") or 0) == 404:
-                        _idx_clear_post(agent_id)
-                        existing = None
-                        continue
-                    post_id = int(existing["post_id"])
-                    topic_id = existing["topic_id"]
+            ok_p, detail_p, post_id, topic_id, st_p = _discourse_put(payload)
+            if not ok_p:
+                if _truthy(_cfg("async_write", "true")) and (
+                        st_p == 0 or st_p == 429 or st_p >= 500):
+                    # write-behind (v3): память уже готова к Храму, форум временно
+                    # недоступен — кладём конверт в очередь; temple_sync / Patrol
+                    # доставят с backoff. Действие отвечает ok — запись НЕ потеряна.
+                    _sync_enqueue("put", agent_id, kind, fkey,
+                                  json.dumps(payload, ensure_ascii=False))
+                    post_id = topic_id = None
+                    queued = True
                 else:
-                    ok_t, topic_id, tdetail = _ensure_topic(agent_id, visibility)
-                    if not ok_t:
-                        return False, tdetail
-                    r = _dc("POST", "/posts.json", {"topic_id": int(topic_id), "raw": body})
-                    if (r.get("status") or 0) == 404 and attempt == 0:
-                        _idx_clear_post(agent_id)
-                        continue
-                    data = _json_response(r)
-                    post_id = int(data.get("id") or 0) or None
-                    topic_id = int(data.get("topic_id") or topic_id)
-                break
-            if (r.get("status") or 0) >= 400:
-                return False, "discourse rejected store: HTTP %s %s" % (
-                    r.get("status"), (r.get("error") or r.get("text", ""))[:200])
+                    return False, detail_p
         else:
             ok_c, cdetail = _carrier_write(payload, "active")
             if not ok_c:
@@ -902,7 +1380,11 @@ def _store_fragment(agent_id, kind, fkey, value, run_ctx, confidence=None,
                      "created_at": created_at, "updated_at": now})
         _audit("store", {"agent_id": agent_id, "kind": kind, "fkey": fkey,
                          "version": version, "visibility": visibility,
-                         "post_id": post_id})
+                         "post_id": post_id, "queued": queued})
+        if queued:
+            return True, ("stored mem:%s:%s:%s (v%d, %s; queued for Discourse sync)"
+                          % (agent_id, kind, fkey, version, visibility))
+        _maybe_flush()
         return True, "stored mem:%s:%s:%s (v%d, %s)" % (agent_id, kind, fkey,
                                                         version, visibility)
 
@@ -928,9 +1410,11 @@ def on_load(ctx):
         except Exception:
             pass
     _init_schema()
-    ctx.log("info", "temple v%s loaded: mode=%s fts5=%s auth=%s"
+    ctx.log("info", "temple v%s loaded: mode=%s fts5=%s auth=%s driver=%s "
+                    "sigils=%s async_write=%s"
             % (PLUGIN_VERSION, _cfg("mode", "private"), _FTS_OK,
-               _cfg("auth_mode", "admin")))
+               _cfg("auth_mode", "admin"), _cfg("driver", "sqlite"),
+               _cfg("sigils", "true"), _cfg("async_write", "true")))
 
 
 # ----------------------------------------------------------------- actions
@@ -947,6 +1431,12 @@ def action_temple_store(params, run_ctx):
             _audit("store_denied", {"agent_id": p.get("agent_id"), "by": own,
                                     "reason": refused})
             return False, refused
+        bad_sigil = _sigil_mismatch(agent_id, p.get("sigil"))
+        if bad_sigil:
+            _audit("store_denied", {"agent_id": agent_id, "by": own,
+                                    "reason": bad_sigil,
+                                    "error": "null1_mismatch"})
+            return False, bad_sigil
         kind = str(p.get("kind") or "").strip()
         fkey = str(p.get("key") or "").strip()
         if kind not in KINDS:
@@ -1460,14 +1950,23 @@ def action_temple_stats(params, run_ctx):
             db_bytes = os.path.getsize(CTX.data_path("temple_index.db"))
         except Exception:
             db_bytes = 0
+        sync_counts = {}
+        for r in _q("SELECT status, COUNT(*) c FROM sync_queue GROUP BY status",
+                    (), "all") or []:
+            sync_counts[r["status"]] = r["c"]
+        sigil_row = _q("SELECT sigil, class FROM sigils WHERE agent_id=? AND active=1",
+                       (agent_id,), "one")
         return True, json.dumps({
             "agent_id": agent_id, "version": PLUGIN_VERSION,
             "mode": _cfg("mode", "private"), "auth_mode": _cfg("auth_mode", "admin"),
             "backend": ("sqlite-fts" if _FTS_OK else "sqlite-like"),
+            "driver": _active_carrier(),
             "fragments": {"total": total, "by_kind": by_kind, "by_status": by_status},
             "quarantine_rows": quar,
             "topic": dict(topic) if topic else None,
             "db_bytes": db_bytes, "audit_bytes": audit_bytes,
+            "sigil": dict(sigil_row) if sigil_row else None,
+            "sync_queue": {k: sync_counts.get(k, 0) for k in ("pending", "dead")},
         }, ensure_ascii=False)
     except Exception as e:
         return False, "temple_stats failed: %s" % e
@@ -1804,6 +2303,118 @@ def _carrier_scan(agent_id=None):
         raise ValueError(str(e))
 
 
+# ================================================== v3: THE SYNC QUEUE =====
+# Write-behind для discourse-носителя: store мгновенно попадает в локальный
+# индекс (быстрый путь), transient-сбой носителя (транспорт, 429, 5xx — после
+# встроенных ретраев) кладёт payload-конверт в очередь и действие отвечает
+# ok. temple_sync / temple_patrol доставляют ограниченным бюджетом с
+# экспоненциальным backoff (cap 1 ч); устойчивый 4xx — dead-letter.
+# Никаких потоков и демонов — минимальный footprint на ВПС.
+
+_SYNC_TRANSIENT = (0, 408, 425, 429)
+
+
+def _sync_enqueue(op, agent_id, kind, fkey, payload_json=""):
+    _q("INSERT INTO sync_queue (op, agent_id, kind, fkey, payload, status,"
+       " attempts, next_retry_at, created_at, updated_at)"
+       " VALUES (?,?,?,?,?,'pending',0,'',?,?)",
+       (op, str(agent_id), kind, fkey, payload_json, _now(), _now()))
+
+
+def _sync_flush(budget=None):
+    """Доставить pending-операции в Храм (Discourse). Бюджет ограничивает
+    объём прохода (VPS-friendly); backoff = 30 с × 2^attempts, cap 1 ч;
+    checksum конверта проверяется перед доставкой. Никогда не raise.
+    Returns dict {delivered, failed, dead, remaining}."""
+    out = {"delivered": 0, "failed": 0, "dead": 0, "remaining": 0}
+    try:
+        if _active_carrier() != "discourse":
+            out["note"] = "active carrier is not discourse — queue stays parked"
+            out["remaining"] = _q("SELECT COUNT(*) c FROM sync_queue"
+                                  " WHERE status='pending'", (), "one")["c"]
+            return out
+        budget = max(1, min(200, int(budget or _cfg("sync_flush_budget", "10")
+                                    or 10)))
+        rows = _q("SELECT * FROM sync_queue WHERE status='pending' AND"
+                  " (next_retry_at='' OR next_retry_at<=?) ORDER BY id LIMIT ?",
+                  (_now(), budget), "all") or []
+        for r in rows:
+            ok_d, detail_d, st = False, "", -1
+            try:
+                payload = json.loads(r["payload"] or "{}")
+            except Exception:
+                payload = None
+            if payload is None:
+                detail_d = "corrupt payload"
+            elif not payload.get("checksum"):
+                detail_d = "payload without checksum — refused"
+            elif _checksum(payload) != payload.get("checksum"):
+                detail_d = "checksum mismatch — payload corrupted in queue"
+            else:
+                ok_p, detail_p, post_id, topic_id, st = _discourse_put(payload)
+                ok_d, detail_d = ok_p, detail_p
+                if ok_d and post_id:
+                    _q("UPDATE fragments SET post_id=?, topic_id=?, updated_at=?"
+                       " WHERE agent_id=? AND kind=? AND fkey=?",
+                       (int(post_id), int(topic_id or 0) or None, _now(),
+                        payload["agent_id"], payload["kind"], payload["key"]))
+            if ok_d:
+                _q("DELETE FROM sync_queue WHERE id=?", (r["id"],))
+                out["delivered"] += 1
+            elif st < 0:
+                # контент-уровень: конверт бит навсегда — dead-letter, а не
+                # бесконечный ретрай (честная очередь)
+                _q("UPDATE sync_queue SET status='dead', last_error=?, updated_at=?"
+                   " WHERE id=?", (str(detail_d)[:200], _now(), r["id"]))
+                out["dead"] += 1
+            elif st in _SYNC_TRANSIENT or st >= 500:
+                attempts = int(r["attempts"] or 0) + 1
+                delay = min(30 * (2 ** attempts), 3600)
+                next_at = (datetime.now(timezone.utc)
+                           + timedelta(seconds=delay)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                _q("UPDATE sync_queue SET attempts=?, next_retry_at=?, last_error=?,"
+                   " updated_at=? WHERE id=?",
+                   (attempts, next_at, str(detail_d)[:200], _now(), r["id"]))
+                out["failed"] += 1
+                time.sleep(0.15)  # бережём форум между доставками пачки
+            else:
+                _q("UPDATE sync_queue SET status='dead', last_error=?, updated_at=?"
+                   " WHERE id=?", (str(detail_d)[:200], _now(), r["id"]))
+                out["dead"] += 1
+        out["remaining"] = _q("SELECT COUNT(*) c FROM sync_queue"
+                              " WHERE status='pending'", (), "one")["c"]
+        if out["delivered"] or out["dead"]:
+            _audit("sync", {"direction": "flush", **out})
+    except Exception as e:
+        out["error"] = str(e)
+    return out
+
+
+def _maybe_flush():
+    """Opportunistic доставка между действиями: не чаще sync_cooldown_sec,
+    бюджет по умолчанию — никакого шума и никакой лишней нагрузки на ВПС.
+    Никогда не raise и не блокирует надолго."""
+    try:
+        n = _q("SELECT COUNT(*) c FROM sync_queue WHERE status='pending'",
+               (), "one")["c"]
+        if not n:
+            return
+        cd = float(_cfg("sync_cooldown_sec", "30") or 30)
+        last = _kv("last_sync_flush")
+        if last:
+            try:
+                dt = datetime.strptime(last, "%Y-%m-%dT%H:%M:%SZ").replace(
+                    tzinfo=timezone.utc)
+                if (datetime.now(timezone.utc) - dt).total_seconds() < cd:
+                    return
+            except Exception:
+                pass
+        _kv_set("last_sync_flush", _now())
+        _sync_flush()
+    except Exception:
+        pass
+
+
 # ------------------------------------------------------- chronicle/lineage --
 
 def _chronicle(op, row_or_payload, prev_checksum=None, actor=""):
@@ -1906,6 +2517,12 @@ def action_temple_put(params, run_ctx):
         agent_id, refused = _locked_agent(p, own, "put")
         if agent_id is None:
             return False, refused
+        bad_sigil = _sigil_mismatch(agent_id, p.get("sigil"))
+        if bad_sigil:
+            _audit("put_denied", {"agent_id": agent_id, "by": own,
+                                  "reason": bad_sigil,
+                                  "error": "null1_mismatch"})
+            return False, bad_sigil
         kind = str(p.get("kind") or "fact").strip()
         if kind not in KINDS or kind == "snapshot":
             return False, ("kind must be one of %s (not 'snapshot' — use "
@@ -1933,7 +2550,6 @@ def action_temple_put(params, run_ctx):
                 secs = max(1, int(ttl))
             except Exception:
                 return False, "ttl_seconds must be an integer"
-            from datetime import timedelta
             extras["expires_at"] = (datetime.now(timezone.utc)
                                     + timedelta(seconds=secs)).strftime(
                 "%Y-%m-%dT%H:%M:%SZ")
@@ -1953,11 +2569,41 @@ def action_temple_put(params, run_ctx):
         return False, "temple_put failed: %s" % e
 
 
+def _recall_rebuild_fallback(agent_id):
+    """v3 (ТЗ §5): recall — SQLite мгновенно; локальный промах по агенту,
+    у которого в индексе НЕТ фрагментов (переезд/чистый инстанс) → Discourse
+    (поиск темы по заголовку) → кэш обратно в SQLite с TTL cache_ttl_sec.
+    Только для discourse-носителя, с TTL-стражем — бюджетного и тихого."""
+    try:
+        if not agent_id or _active_carrier() != "discourse":
+            return
+        n = _q("SELECT COUNT(*) c FROM fragments WHERE agent_id=?",
+               (agent_id,), "one")["c"]
+        if n:
+            return  # быстрый путь: у агента есть локальный кэш
+        stamp = _kv("topic_sync:%s" % agent_id)
+        if stamp:
+            try:
+                ttl = float(_cfg("cache_ttl_sec", "300") or 300)
+                dt = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(
+                    tzinfo=timezone.utc)
+                if (datetime.now(timezone.utc) - dt).total_seconds() < ttl:
+                    return
+            except Exception:
+                pass
+        ok_r, _d = _rebuild(agent_id)
+        if ok_r:
+            _kv_set("topic_sync:%s" % agent_id, _now())
+    except Exception:
+        pass  # fallback никогда не рулит логикой — recall отвечает тем, что есть
+
+
 def action_temple_recall(params, run_ctx):
     """temple.recall — Invocation: ranked recall (top-K). Candidates come from
-    the hot index (every carrier), the blend 0.65*text-match + 0.35*recency is
-    computed HERE for every fragment alike — the same data recalls in the same
-    order on sqlite, discourse and remote."""
+    the hot index (every carrier; discourse gets a TTL-gated rebuild fallback
+    when the local cache is empty), the blend 0.65*text-match + 0.35*recency
+    is computed HERE for every fragment alike — the same data recalls in the
+    same order on sqlite, discourse and remote."""
     try:
         if not _ready():
             return False, "temple is not loaded (on_load did not run)"
@@ -1966,6 +2612,7 @@ def action_temple_recall(params, run_ctx):
         own = _own_agent(run_ctx)
         query = str(p.get("q") or p.get("query") or "").strip()
         agent_id = str(p.get("agent_id") or "").strip()
+        _recall_rebuild_fallback(agent_id)
         kind = str(p.get("kind") or "").strip()
         top_n = min(200, max(5, int(p.get("top_n") or 50)))
         top_k = min(50, max(1, int(p.get("k") or _cfg("top_k", "8") or 8)))
@@ -2029,6 +2676,8 @@ def action_temple_recall(params, run_ctx):
                 "confidence": payload.get("confidence"),
                 "created_at": payload.get("created_at"),
                 "node_tgid": (payload.get("meta") or {}).get("node_tgid", ""),
+                "sigil": ((payload.get("meta") or {}).get("sigil")
+                          or (payload.get("meta") or {}).get("agent_sigil", "")),
                 "snippet": _frag_value_text(r)[:280],
             })
         result = {"query": query, "count": len(out), "candidates": len(cand),
@@ -2063,7 +2712,12 @@ def action_temple_ping(params, run_ctx):
             info = _carrier()["ping"]()
         n_frag = _q("SELECT COUNT(*) c FROM fragments", (), "one")["c"]
         out = {"version": PLUGIN_VERSION, "active_driver": carrier,
-               "ping": info, "index_fragments": n_frag, "node_tgid": _node_tgid()}
+               "ping": info, "index_fragments": n_frag, "node_tgid": _node_tgid(),
+               "sigils": _truthy(_cfg("sigils", "true")),
+               "sync_pending": _q("SELECT COUNT(*) c FROM sync_queue"
+                                  " WHERE status='pending'", (), "one")["c"]}
+        if carrier == "discourse":
+            out["api_health"] = _dc_health()
         return bool(info.get("ok")), json.dumps(out, ensure_ascii=False)
     except RemoteAuth as e:
         return False, str(e)
@@ -2205,8 +2859,14 @@ def action_temple_snapshot_list(params, run_ctx):
 
 
 def _reincarnate_one(agent_id, snapshot_key, run_ctx, actor):
-    """The rebirth core: archive the current life, replay the saved one."""
+    """The rebirth core: archive the current life, replay the saved one.
+    v3: на чистом инстансе снимок берётся из Храма (Discourse) — индекс
+    ресинкается по заголовку темы, потом ритуал идёт как обычно."""
     man_row = _get_fragment(agent_id, "snapshot", snapshot_key)
+    if man_row is None and _active_carrier() == "discourse":
+        # чистый инстанс: Храм — источник истины
+        _rebuild(agent_id)
+        man_row = _get_fragment(agent_id, "snapshot", snapshot_key)
     if man_row is None:
         raise ValueError("snapshot '%s' not found for %s" % (snapshot_key, agent_id))
     if not _verify(man_row):
@@ -2351,6 +3011,28 @@ def action_temple_reincarnate(params, run_ctx):
         if agent_id is None:
             return False, refused
         snap = str(p.get("snapshot_key") or "").strip() or _kv("primary:%s" % agent_id)
+        if not snap and _active_carrier() == "discourse":
+            # чистый инстанс: указатель primary живёт в локальном kv —
+            # ресинк из Храма вернёт манифесты, primary найдём среди них
+            _rebuild(agent_id)
+            snap = str(_kv("primary:%s" % agent_id) or "").strip()
+        if not snap:
+            for r in _q("SELECT fkey, body FROM fragments WHERE agent_id=?"
+                        " AND kind='snapshot' AND status='active'",
+                        (agent_id,), "all") or []:
+                try:
+                    pl = json.loads(r["body"])
+                except Exception:
+                    continue
+                man = pl.get("value") or {}
+                if isinstance(man, str):
+                    try:
+                        man = json.loads(man)
+                    except Exception:
+                        man = {}
+                if (pl.get("meta") or {}).get("manifest") and man.get("primary"):
+                    snap = r["fkey"]
+                    break
         if not snap:
             return False, ("no PRIMARY snapshot for %s — take temple_snapshot "
                            "{agent_id: %s, primary: true} first"
@@ -2543,7 +3225,12 @@ def action_temple_confess(params, run_ctx):
             if meta.get("snapshot"):
                 continue  # vault copies do not confess twice
             groups.setdefault(r["kind"], []).append((r, payload))
-        lines = ["Confession of %s — what I remember, %s:" % (agent_id, _now())]
+        lines = ["Confession of %s%s — what I remember, %s:" % (
+            agent_id,
+            " [%s]" % sigil_row["sigil"] if (sigil_row := _q(
+                "SELECT sigil FROM sigils WHERE agent_id=? AND active=1",
+                (agent_id,), "one")) else "",
+            _now())]
         total = 0
         for k in sorted(groups):
             items = sorted(groups[k],
@@ -2858,9 +3545,11 @@ def action_temple_patrol(params, run_ctx):
             if not _verify(r):
                 _quarantine(r, "patrol checksum mismatch")
                 quarantined += 1
+        sync_res = _sync_flush()
+        _maybe_flush()
         out = {"carrier": carrier, "expired_removed": expired,
                "checked": checked, "quarantined": quarantined,
-               "node_tgid": _node_tgid()}
+               "sync": sync_res, "node_tgid": _node_tgid()}
         _audit("patrol", out)
         return True, json.dumps(out, ensure_ascii=False)
     except RemoteAuth as e:
@@ -2871,3 +3560,204 @@ def action_temple_patrol(params, run_ctx):
         return False, str(e)
     except Exception as e:
         return False, "temple_patrol failed: %s" % e
+
+
+# ==================================================== v3: SIGIL ACTIONS ====
+
+def action_temple_sigil_issue(params, run_ctx):
+    """temple.sigil_issue: выдать NULL1-сигил сущности — один раз, навсегда.
+    Класс берётся из реальной породы агента (AIA→PRM, AIKI→HNT, NEURO→ADV),
+    либо задаётся явно: PRM|HNT|ADV|EXT|SQD|TRL. Идемпотентно: повторный
+    вызов возвращает тот же сигил. Ядро продолжает работать с agent_id."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        agent_id = str(p.get("agent_id") or own).strip()
+        if not agent_id or len(agent_id) > 120:
+            return False, "agent_id is required (<=120 chars)"
+        sigil, created, cls_or_err = _sigil_issue(agent_id, p.get("class"))
+        if not sigil:
+            return False, str(cls_or_err)
+        return True, json.dumps({
+            "agent_id": agent_id, "sigil": sigil, "class": cls_or_err,
+            "created": created, "node_tgid": _node_tgid(),
+            "note": ("issued once — the entity keeps this sigil forever"
+                     if created else "already issued — one sigil per entity"),
+        }, ensure_ascii=False)
+    except Exception as e:
+        return False, "temple_sigil_issue failed: %s" % e
+
+
+def action_temple_sigil_resolve(params, run_ctx):
+    """temple.sigil_resolve: agent_id → NULL1 (идемпотентно: без сигила —
+    выдаёт, с сигилом — возвращает существующий)."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        p = _expand(params, run_ctx)
+        own = _own_agent(run_ctx)
+        agent_id = str(p.get("agent_id") or own).strip()
+        if not agent_id:
+            return False, "agent_id is required"
+        row = _q("SELECT sigil, class, issued_at, tga FROM sigils WHERE"
+                 " agent_id=? AND active=1", (agent_id,), "one")
+        if row:
+            return True, json.dumps({
+                "agent_id": agent_id, "sigil": row["sigil"],
+                "class": row["class"], "issued_at": row["issued_at"],
+                "node_tgid": row["tga"]}, ensure_ascii=False)
+        sigil, _created, cls_or_err = _sigil_issue(agent_id)
+        if not sigil:
+            return False, str(cls_or_err)
+        return True, json.dumps({"agent_id": agent_id, "sigil": sigil,
+                                 "class": cls_or_err}, ensure_ascii=False)
+    except Exception as e:
+        return False, "temple_sigil_resolve failed: %s" % e
+
+
+def action_temple_sigil_lookup(params, run_ctx):
+    """temple.sigil_lookup: NULL1 → agent_id, класс, узел (TGA)."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        p = _expand(params, run_ctx)
+        sigil = str(p.get("sigil") or "").strip()
+        ok_v, detail_v, _serial = _sigil_validate(sigil)
+        if not ok_v:
+            return False, detail_v
+        rec = _sigil_lookup(sigil)
+        if not rec:
+            return False, ("unknown NULL1: %s — не выдан этому узлу "
+                           "(temple_sigil_lookup видит только локальную "
+                           "таблицу sigils)" % sigil)
+        return True, json.dumps({"sigil": rec["sigil"],
+                                 "agent_id": rec["agent_id"],
+                                 "class": rec["class"],
+                                 "issued_at": rec["issued_at"],
+                                 "node_tgid": rec["tga"],
+                                 "active": bool(rec["active"])},
+                                ensure_ascii=False)
+    except Exception as e:
+        return False, "temple_sigil_lookup failed: %s" % e
+
+
+def action_temple_sigil_validate(params, run_ctx):
+    """temple.sigil_validate: формат + контрольный символ (offline,
+    без БД — Crockford Base32, 25 символов + mod-37 check)."""
+    try:
+        p = _expand(params, run_ctx)
+        sigil = str(p.get("sigil") or "").strip()
+        ok_v, detail_v, serial = _sigil_validate(sigil)
+        return bool(ok_v), json.dumps({"sigil": sigil, "valid": ok_v,
+                                       "detail": detail_v,
+                                       "serial": serial or ""},
+                                      ensure_ascii=False)
+    except Exception as e:
+        return False, "temple_sigil_validate failed: %s" % e
+
+
+# ==================================================== v3: SYNC ACTIONS =====
+
+def action_temple_sync(params, run_ctx):
+    """temple.sync: принудительная синхронизация SQLite ↔ Discourse.
+    push — доставить очередь write-behind; pull — ресинк топиков из Храма
+    в индекс (Discourse — источник истины; свежий кэш в пределах
+    cache_ttl_sec пропускается, force=true игнорирует TTL).
+    direction: push | pull | both (default)."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        _carrier_guard()
+        p = _expand(params, run_ctx)
+        direction = str(p.get("direction") or "both").strip().lower()
+        if direction not in ("push", "pull", "both"):
+            return False, "direction must be push | pull | both"
+        force = _truthy(p.get("force"))
+        budget = int(p.get("budget") or 0) or int(
+            _cfg("sync_flush_budget", "10") or 10)
+        push_res = None
+        if direction in ("push", "both"):
+            push_res = _sync_flush(budget)
+        pull_res = None
+        if direction in ("pull", "both"):
+            ttl = float(_cfg("cache_ttl_sec", "300") or 300)
+            own = _own_agent(run_ctx)
+            scope = str(p.get("agent_id") or "").strip() or own
+            agents = []
+            row = _q("SELECT agent_id FROM topics WHERE agent_id=?",
+                     (scope,), "one")
+            if row:
+                agents.append(row["agent_id"])
+            else:
+                agents = [r["agent_id"] for r in
+                          _q("SELECT DISTINCT agent_id FROM topics LIMIT 5",
+                             (), "all") or []]
+            rebuilt, skipped = [], []
+            for aid in agents:
+                stamp = _kv("topic_sync:%s" % aid)
+                fresh = False
+                if stamp and not force:
+                    try:
+                        dt = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ") \
+                            .replace(tzinfo=timezone.utc)
+                        fresh = ((datetime.now(timezone.utc) - dt)
+                                 .total_seconds() < ttl)
+                    except Exception:
+                        fresh = False
+                if fresh:
+                    skipped.append({"agent_id": aid,
+                                    "reason": "cache fresh (TTL %.0fs)" % ttl})
+                    continue
+                ok_r, detail_r = _rebuild(aid)
+                if ok_r:
+                    _kv_set("topic_sync:%s" % aid, _now())
+                    rebuilt.append({"agent_id": aid, "detail": detail_r})
+                else:
+                    skipped.append({"agent_id": aid, "reason": detail_r})
+            pull_res = {"rebuilt": rebuilt, "skipped": skipped}
+        out = {"direction": direction, "push": push_res, "pull": pull_res,
+               "node_tgid": _node_tgid()}
+        _audit("sync", {"direction": direction,
+                        "delivered": (push_res or {}).get("delivered", 0),
+                        "failed": (push_res or {}).get("failed", 0),
+                        "dead": (push_res or {}).get("dead", 0),
+                        "rebuilt": len((pull_res or {}).get("rebuilt", []))})
+        return True, json.dumps(out, ensure_ascii=False)
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_sync failed: %s" % e
+
+
+def action_temple_sync_status(params, run_ctx):
+    """temple.sync_status: честное состояние очереди write-behind —
+    pending/dead, ближайший ретрай, последняя доставка, сэмпл ошибок."""
+    try:
+        if not _ready():
+            return False, "temple is not loaded (on_load did not run)"
+        counts = {}
+        for r in _q("SELECT status, COUNT(*) c FROM sync_queue GROUP BY status",
+                    (), "all") or []:
+            counts[r["status"]] = r["c"]
+        oldest = _q("SELECT id, op, agent_id, kind, fkey, attempts,"
+                    " next_retry_at, last_error, created_at FROM sync_queue"
+                    " WHERE status='pending' ORDER BY id LIMIT 1", (), "one")
+        dead = _q("SELECT id, agent_id, kind, fkey, last_error FROM sync_queue"
+                  " WHERE status='dead' ORDER BY id LIMIT 10", (), "all") or []
+        out = {
+            "queue": {k: counts.get(k, 0) for k in ("pending", "dead")},
+            "oldest_pending": dict(oldest) if oldest else None,
+            "dead_sample": [dict(d) for d in dead],
+            "last_flush": _kv("last_sync_flush") or "",
+            "async_write": _truthy(_cfg("async_write", "true")),
+            "cache_ttl_sec": int(_cfg("cache_ttl_sec", "300") or 300),
+            "carrier": _active_carrier(),
+            "node_tgid": _node_tgid(),
+        }
+        return True, json.dumps(out, ensure_ascii=False)
+    except ValueError as e:
+        return False, str(e)
+    except Exception as e:
+        return False, "temple_sync_status failed: %s" % e

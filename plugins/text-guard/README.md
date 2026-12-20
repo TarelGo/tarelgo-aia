@@ -5,9 +5,6 @@ screens a text before it is published or proposed. Zero network calls, zero
 third-party dependencies — pure regex work inside the kernel's plugin
 worker, bounded by the usual hard timeout.
 
-![text-guard — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/text-guard.png)
-
-
 Use it as the step right before any publish/HITL node, so a looping or
 hallucinating agent can never push garbage to your forum:
 

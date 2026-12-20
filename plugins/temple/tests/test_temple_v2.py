@@ -1,4 +1,4 @@
-"""temple 2.0.0 — the driver wave + primary memory & rebirth (offline suite).
+"""temple 2.0.0 (kept) — the driver wave + primary memory & rebirth (offline suite).
 
 Everything from the v2 upgrade, still offline (fake kernel + fake forum +
 scripted remote): the carrier model (sqlite default / discourse legacy /

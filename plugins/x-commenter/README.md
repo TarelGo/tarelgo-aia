@@ -5,9 +5,6 @@ https://api.x.com/2/tweets` with a `reply.in_reply_to_tweet_id` field)
 using the same OAuth 2.0 user-context credentials as `x-publisher`.
 The API host is fixed to `api.x.com`.
 
-![x-commenter — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/x-commenter.png)
-
-
 ## Permissions
 
 | Permission | Value | Why |

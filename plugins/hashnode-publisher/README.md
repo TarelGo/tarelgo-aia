@@ -5,9 +5,6 @@ API (`publishPost` mutation, Personal Access Token): markdown passes
 through untouched, tags by slug, canonical URLs for SEO, draft-first by
 default.
 
-![hashnode-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/hashnode-publisher.png)
-
-
 | | |
 |---|---|
 | Actions | `hashnode_post` |

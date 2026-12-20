@@ -6,9 +6,6 @@ with an OAuth 2.0 **user-context** access token. The API host is fixed to
 prompt-injected tree can at worst post to YOUR account, never leak the
 tokens to an attacker.
 
-![x-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/x-publisher.png)
-
-
 ## Permissions
 
 | Permission | Value | Why |

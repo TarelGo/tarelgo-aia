@@ -6,9 +6,6 @@
 — and its tools become plain AIA actions inside your Action Trees — under
 the pride's own discipline (watchdog, timeouts, HITL, `store`/templates).
 
-![mcp-bridge — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/mcp-bridge.png)
-
-
 MCP is the open standard ("USB port for AI tools") proposed by Anthropic and
 adopted across the industry: an MCP server exposes *tools* over JSON-RPC, an
 MCP client discovers and calls them. Hundreds of community servers already

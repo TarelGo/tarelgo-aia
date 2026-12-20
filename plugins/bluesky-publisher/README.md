@@ -6,9 +6,6 @@ calls (`createSession`, `repo.createRecord`), reply threading resolved
 with one `getRecord` lookup, language tags, session cached in memory
 only.
 
-![bluesky-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/bluesky-publisher.png)
-
-
 | | |
 |---|---|
 | Actions | `bluesky_post` |

@@ -6,9 +6,6 @@ needs. The outbound half (posts and replies) already lives in the kernel's
 propose-mode and 429 respect — and this plugin never duplicates a publish
 path.
 
-![discourse-bridge — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/discourse-bridge.png)
-
-
 ## Inbound: Discourse webhooks (Plugin API 1.4 ingest)
 
 Point your Discourse webhook (Admin → API → Webhooks) at the ingest URL

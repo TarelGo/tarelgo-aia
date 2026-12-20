@@ -5,9 +5,6 @@ integration token: the author id is fetched once and cached, markdown
 and HTML are both native body formats, tags capped at the platform's
 real limit of 5, draft-first by default.
 
-![medium-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/medium-publisher.png)
-
-
 | | |
 |---|---|
 | Actions | `medium_post` |

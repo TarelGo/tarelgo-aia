@@ -1,5 +1,5 @@
 name: dlp-redaction
-version: 1.0.0
+version: 1.1.0
 api: ">=2.0"
 description: >
   The free, default-on data-loss-prevention plugin of TarelGo AIA
@@ -9,7 +9,14 @@ description: >
   cards). Screens LLM input (untrusted chunks), LLM output, rendered tool
   parameters and tool results. Modes: observe (mark only, default),
   protect (redact secrets), strict (redact secrets+PII, block dumps above
-  the threshold). Zero network, zero new dependencies, zero ports.
+  the threshold). v1.1 (the sigil ecosystem): Temple 3.1 lets a memory
+  writer DECLARE its NULL1 (temple_store / temple_put params.sigil,
+  anti-spoofed by Temple) — dlp-redaction keys a PER-NULL1 policy on that
+  declaration (sigil_policies config: a stricter mode floor / threshold
+  for a given NULL1); a malformed declaration falls through with a loud
+  "invalid NULL1" warning, and every finding/meta/event carries the
+  `sigil` field (the NULL1 value) when known. Zero network, zero new
+  dependencies, zero ports.
 entry: plugin.py
 priority: 120
 hooks:
@@ -33,3 +40,5 @@ permissions:
        tip: "secrets — unambiguous credential patterns; add pii to also detect emails and Luhn-verified bank cards"}
     - {key: block_threshold, title: "Block threshold (strict)", default: "5",
        tip: "in strict mode a payload with this many findings in total is blocked instead of redacted — a dump, not a leak"}
+    - {key: sigil_policies, title: "Per-NULL1 policies (JSON)", default: "",
+       tip: "JSON object: {\"NULL1-...\": {\"mode\": \"strict\", \"block_threshold\": \"3\"}} — a per-sigil floor keyed on the writer's NULL1 declaration in temple_store/temple_put (only raises the mode above the global one). Invalid JSON or an invalid NULL1 falls back to the global policy loudly."}

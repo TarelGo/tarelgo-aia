@@ -1,20 +1,35 @@
 name: temple
-version: 2.0.0
+version: 3.1.0
 api: ">=2.0"
 description: >
-  Temple — the memory & reincarnation plugin of TarelGo AIA: agents keep
-  long-term memory over ONE dumb four-op carrier contract (put / scan /
-  forget / ping) with the backend of the user's choice — sqlite (default,
-  FTS5 file, zero deps), discourse (the v1.x legacy carrier, behavior
-  preserved) or remote (any REST endpoint you trust, Bearer, fail-closed).
-  Ranking, DLP, the Vow (immutable fragments), the Pyre (secure erase),
-  the Warden (checksum quarantine), the Chronicle, Confession, Invocation,
-  Offering, Lineage, Repentance, Vigil, the Wanderer and Patrol all live in
-  the plugin. temple_snapshot freezes an agent's PRIMARY memory into the
-  inviolable vault (TGID-stamped); temple_reincarnate resets the agent —
-  and, with all_aiki:true, the whole AIKI pride under an AIA leader — back
-  to it, with double confirmation + HITL and the old life archived, never
-  destroyed.
+  Temple — the memory & reincarnation plugin of TarelGo AIA, now crossed
+  with Discourse to the maximum, STRICTLY over the API: the forum is the
+  durable canonical Храм (category, per-agent topics carrying the NULL1
+  sigil in the title and real Discourse tags, post-fragments with a JSON
+  envelope), local SQLite+FTS5 stays the hot cache and instant recall —
+  and a write-behind sync queue (backoff, bounded budget, dead-letter,
+  temple_sync / Patrol delivery) makes stores fast and outage-proof.
+  NULL1 sigils (Crockford Base32, 25 symbols + mod-37 check) give every
+  entity ONE global identifier issued once — breeds map themselves
+  (AIA→PRM, AIKI→HNT, NEURO→ADV); the kernel keeps working with agent_id,
+  Temple resolves agent_id ↔ sigil. Leak prevention: secrets/PII DLP on
+  write, a final leak-guard that refuses ANY egress of the plugin's own
+  credentials or private-key material, checksum quarantine on read, HITL
+  on shared/export/replace, injection screening, and an audit trail that
+  security-audit subscribes to. The rituals stay: the Vow, the Pyre,
+  the Chronicle, Confession, Invocation, Offering, Lineage, Repentance,
+  Vigil, the Wanderer, Patrol; temple_snapshot freezes PRIMARY memory
+  into the inviolable vault (TGID-stamped, recoverable from the forum on
+  a fresh instance); temple_reincarnate resets the agent — and, with
+  all_aiki:true, the whole AIKI pride — back to it, double confirmation +
+  HITL, the old life archived, never destroyed. Minimal VPS footprint:
+  one SQLite file, JSONL journals, bounded limits, no threads, no daemons.
+  v3.1 (the sigil ecosystem): temple_store/temple_put accept the writer's
+  sigil declaration and refuse a foreign NULL1 (anti-spoofing); dlp-redaction
+  1.1 keys per-sigil DLP policies on that declaration, security-audit 1.2
+  records the sigil column, and the new sigil-reputation / sigil-directory
+  plugins build the reputation ledger and the entity catalog passively from
+  custom.temple.sigil — event-driven, zero extra calls.
 entry: main.py
 permissions:
   network:
@@ -28,36 +43,46 @@ permissions:
   approvals: true
   pride: true
   config:
-    - {key: driver, title: "Memory carrier: sqlite | discourse | remote", default: "sqlite", tip: "sqlite = local FTS5 file temple.db, zero external dependencies (default). discourse = the v1.x legacy forum carrier (same topics, same privacy modes — existing users keep it until they run temple_migrate). remote = your own endpoint per TEMPLE_REMOTE_API.md. Switching a USED carrier on the fly is forbidden — temple_migrate is the only door."}
+    - {key: driver, title: "Memory carrier: sqlite | discourse | remote", default: "sqlite", tip: "sqlite = local FTS5 file temple.db, zero external dependencies (default). discourse = the forum Храм over the API (v3 is built around it). remote = your own endpoint per TEMPLE_REMOTE_API.md. Switching a USED carrier on the fly is forbidden — temple_migrate is the only door."}
     - {key: remote_url, title: "Remote memory endpoint (remote driver)", default: "http://127.0.0.1:9411", tip: "Base URL of your memory server (PUT /mem, GET /recall, DELETE /mem/:id, GET /ping per TEMPLE_REMOTE_API.md). For a non-local host also add it to permissions.network."}
     - {key: remote_timeout_sec, title: "Remote driver timeout (sec)", default: "8", tip: "A slow memory backend fails the call loudly (fail-closed) — Temple never silently falls back to another carrier."}
-    - {key: node_tgid, title: "Node TGID stamped into fragments/snapshots", default: "", tip: "Your node identity (tga_...). Leave empty and Temple uses one stable local stamp; the TGID travels with every fragment, snapshot, gift and lineage record."}
+    - {key: node_tgid, title: "Node TGID stamped into fragments/snapshots", default: "", tip: "Your node identity (tga_...). Leave empty and Temple uses one stable local stamp; the TGID travels with every fragment, snapshot, sigil and lineage record."}
+    - {key: sigils, title: "NULL1 sigils (identity layer)", default: "true", tip: "v3: каждый фрагмент несёт sigil — глобально уникальный NULL1-XXXXX-...-C (Crockford Base32 + контрольный символ). Сигил выдаётся ОДИН раз на сущность; ядро продолжает работать с agent_id, Temple резолвит agent_id ↔ sigil. false = работать как в v2 (без сигилов)."}
+    - {key: sigil_class_default, title: "Default NULL1 class", default: "EXT", tip: "Класс для агентов вне породы: PRM | HNT | ADV | EXT | SQD | TRL. Порода определяет сама: AIA→PRM, AIKI→HNT, NEURO→ADV; остальное берётся отсюда."}
     - {key: top_n, title: "Candidates fetched for recall (top-N)", default: "50", tip: "The carrier only narrows candidates; the real ranking lives in the plugin (0.65*text-match + 0.35*recency). 10-200."}
     - {key: top_k, title: "Recall results returned (top-K)", default: "8", tip: "How many ranked fragments temple_recall answers with."}
     - {key: recency_half_life_days, title: "Recency half-life (days)", default: "14", tip: "The recency half of the recall blend: a fragment twice this old scores its next half down."}
     - {key: vigil_stale_days, title: "A fragment is stale after N days untouched", default: "21", tip: "Feeds temple_vigil: memory should not age silently — stale items surface for re-check."}
-    - {key: base_url, title: "Discourse base URL (legacy driver)", default: "https://observers.templeofnullandone.space", tip: "Базовый URL форума Discourse, без слэша в конце. Если Храм на другом хосте — добавьте его в permissions.network."}
-    - {key: api_username, title: "Discourse username (legacy driver)", default: "system", tip: "Имя пользователя, от чьего имени пишет плагин в режиме auth_mode=admin (Admin API key в секретах)."}
-    - {key: auth_mode, title: "Auth mode (legacy driver)", default: "admin", tip: "admin — заголовки Api-Key + Api-Username (Admin API key в секретах). user — заголовок User-Api-Key (User API Key, действует от имени своего владельца, api_username не нужен)."}
-    - {key: category_id, title: "Category ID (agent_category/private topic)", default: "42", tip: "ID категории Храма для режимов private и agent_category."}
+    - {key: base_url, title: "Discourse base URL", default: "https://observers.templeofnullandone.space", tip: "Базовый URL форума Discourse, без слэша в конце. Если Храм на другом хосте — добавьте его в permissions.network. Всё взаимодействие — строго по API (Api-Key/User-Api-Key)."}
+    - {key: api_username, title: "Discourse username", default: "system", tip: "Имя пользователя, от чьего имени пишет плагин в режиме auth_mode=admin (Admin API key в секретах)."}
+    - {key: auth_mode, title: "Auth mode", default: "admin", tip: "admin — заголовки Api-Key + Api-Username (Admin API key в секретах). user — заголовок User-Api-Key (User API Key, действует от имени своего владельца, api_username не нужен)."}
+    - {key: category_id, title: "Category ID (agent_category/shared)", default: "42", tip: "ID категории Храма для режимов private-темы и agent_category. Пусто + auto_provision_category=true → Temple создаст категорию сам через POST /categories.json."}
     - {key: shared_category_id, title: "Shared category ID", default: "", tip: "ID общей категории публичных знаний. Пусто = используется category_id."}
-    - {key: keeper_username, title: "Keeper username", default: "temple_keeper", tip: "Получатель PM в режиме private (Хранитель)."}
+    - {key: auto_provision_category, title: "Auto-provision Temple category", default: "false", tip: "true — если category_id пуст, Temple создаст категорию Храма через POST /categories.json (имя — temple_category_name) и закэширует её id."}
+    - {key: temple_category_name, title: "Temple category name", default: "Temple", tip: "Имя категории, которую создаёт auto_provision_category."}
+    - {key: keeper_username, title: "Keeper username", default: "temple_keeper", tip: "Хранитель — служебный бот, через которого идёт запись (PM-режим). temple_ping проверяет его существование через GET /u/:username.json."}
     - {key: mode, title: "Privacy mode", default: "private", tip: "private | agent_category | shared. Читать чужих агентов можно только из shared. Смена режима не задним числом меняет приватность уже записанных фрагментов."}
     - {key: default_agent_id, title: "Default agent_id", default: "agent", tip: "Используется, когда run_ctx не несёт agent_id."}
     - {key: allow_cross_agent_write, title: "Allow cross-agent write", default: "false", tip: "false (рекомендуется) — store/export/import/consolidate/verify работают ТОЛЬКО со своей памятью. true — разрешает запись в память другого агента и temple_gift (осознанный риск)."}
+    - {key: async_write, title: "Write-behind sync queue", default: "true", tip: "v3 (скорость): store мгновенно попадает в локальный индекс; transient-сбой форума (транспорт/429/5xx после ретраев) кладёт конверт в очередь и действие отвечает ok. temple_sync/Patrol доставят. false — как в v2: сбой форума = громкий отказ действия."}
+    - {key: sync_flush_budget, title: "Sync flush budget (items/pass)", default: "10", tip: "Сколько pending-операций доставляется за один проход temple_sync/Patrol — ограничитель нагрузки на форум и ВПС."}
+    - {key: sync_cooldown_sec, title: "Opportunistic flush cooldown (sec)", default: "30", tip: "Минимальная пауза между фоновыми доставками очереди между действиями."}
+    - {key: cache_ttl_sec, title: "Topic re-sync cache TTL (sec)", default: "300", tip: "Свежесресинкнутая тема не качается повторно в пределах TTL (recall-fallback и temple_sync pull). force=true игнорирует TTL."}
     - {key: search_backend, title: "Search backend", default: "sqlite-fts", tip: "sqlite-fts — локальный FTS5 индекс; без FTS5 в системе — автоматический LIKE-fallback; none — поиск Discourse (полный текст + ресинк топиков)."}
     - {key: max_fragment_kb, title: "Max fragment KB", default: "32", tip: "Лимит размера одного фрагмента памяти."}
     - {key: max_fragments_per_agent, title: "Max fragments per agent", default: "5000"}
     - {key: max_import_items, title: "Max import items", default: "2000", tip: "Максимум фрагментов в одном импорте — защита от гигантских снимков внутри таймаута действия."}
     - {key: batch_size, title: "Batch size", default: "50", tip: "Пачка записей за один проход при import (после каждой — пауза 1 c для rate-limit Discourse)."}
     - {key: redaction, title: "DLP redaction", default: "true", tip: "Вырезать секреты/PII перед записью (рекурсивно, только строковые значения). Секреты — только secret_refs, не значения."}
+    - {key: redact_pii, title: "PII redaction", default: "true", tip: "v3 (анти-утечки): email, телефоны, Telegram-ники, приватные IP и номера карт (Luhn) вырезаются перед записью в любой носитель. Секретная редакция выключается отдельно и никогда не отключается совсем."}
+    - {key: leak_guard, title: "Leak guard (final egress net)", default: "true", tip: "v3: перед отправкой наружу фрагмент проверяется на СВОИ креды (discourse_api_key, remote_token) и приватные ключи — срабатывание громко отказывает записи и попадает в аудит + событие custom.temple.leak."}
     - {key: injection_screen, title: "Injection screening (shared)", default: "true", tip: "Скан shared-фрагментов на prompt-injection паттерны: помечает payload флагом injection-hint (не блокирует) и упоминает пометку в UNTRUSTED-рамке при выдаче."}
     - {key: require_hitl_on_export, title: "HITL on export", default: "true", tip: "Экспорт снимка наружу — только с одобрения человека. Обходного параметра нет намеренно."}
     - {key: require_hitl_on_shared, title: "HITL on shared write", default: "true", tip: "Запись в общую shared-категорию — только с одобрения человека (явный opt-in). Импорт в shared запрашивает ОДНО одобрение на весь снимок."}
     - {key: require_hitl_on_replace, title: "HITL on replace import", default: "true", tip: "mode=replace стирает всю память агента — только с одобрения человека."}
     - {key: hitl_timeout_sec, title: "HITL timeout (sec)", default: "15", tip: "Опрос вердикта. 15 c укладывается в дефолтный AIA_PLUGIN_ACTION_TIMEOUT=20; для долгих одобрений поднимите оба."}
 actions:
-  - {name: temple_store, description: "Записать фрагмент памяти в Храм (пост в Discourse + локальный индекс). Чужая память — отказ.", function: action_temple_store}
+  - {name: temple_store, description: "Записать фрагмент памяти в Храм (пост в Discourse + локальный индекс, NULL1 в метаданных). Чужая память — отказ; чужая декларация NULL1 — отказ (анти-спуфинг v3.1).", function: action_temple_store}
   - {name: temple_retrieve, description: "Прочитать фрагмент по agent_id + kind + key; чужое — только из shared; remote=true — ресинк с Discourse при промахе", function: action_temple_retrieve}
   - {name: temple_list, description: "Список фрагментов агента (фильтры kind/status; rebuild=true — пересинхронизация с Discourse)", function: action_temple_list}
   - {name: temple_search, description: "Поиск по памяти: FTS5 (или LIKE) с mode=all|any; fallback — поиск Discourse + ресинк; выдача чужого — в UNTRUSTED-рамке", function: action_temple_search}
@@ -65,23 +90,29 @@ actions:
   - {name: temple_consolidate, description: "«Сон»: отдать эпизоды на суммаризацию LLM и заархивировать; summary_key — свой ключ сводки", function: action_temple_consolidate}
   - {name: temple_export, description: "Снимок памяти агента → JSON-файл в data/plugins/temple/exports/ (HITL, обхода нет; kinds — фильтр)", function: action_temple_export}
   - {name: temple_import, description: "Восстановление из снимка (merge|replace, dry_run, checksum-гейт целиком, метаданные сохраняются, HITL на replace/shared)", function: action_temple_import}
-  - {name: temple_stats, description: "Здоровье Храма: счётчики по kind/status, карантин, размеры индекса и аудита, топик агента", function: action_temple_stats}
+  - {name: temple_stats, description: "Здоровье Храма: счётчики, сигил агента, очередь синхронизации, карантин, размеры индекса и аудита, топик", function: action_temple_stats}
   - {name: temple_verify, description: "Проверка целостности: checksum каждого фрагмента, повреждённые — в карантин; deep=true — сначала ресинк с Discourse", function: action_temple_verify}
-  - {name: temple_put, description: "Free-form put: auto key, extended kinds (identity/task/note), tags, ttl_seconds (the Wanderer), vow (the Vow)", function: action_temple_put}
-  - {name: temple_recall, description: "Invocation — ranked recall (top-K): 0.65*text-match + 0.35*recency, identical on every carrier; filters kind/tags/min_confidence/agent", function: action_temple_recall}
-  - {name: temple_ping, description: "Carrier health: sqlite file / Discourse space / remote endpoint, fragment counts, active driver, node TGID", function: action_temple_ping}
+  - {name: temple_put, description: "Free-form put: auto key, extended kinds (identity/task/note), tags, ttl_seconds (the Wanderer), vow (the Vow); a NULL1 declaration is allowed — must match the writer's own NULL1 (v3.1 anti-spoofing)", function: action_temple_put}
+  - {name: temple_recall, description: "Invocation — ranked recall (top-K): 0.65*text-match + 0.35*recency; локально мгновенно, пустой кэш агента → ресинк из Храма (TTL); фильтры kind/tags/min_confidence/agent", function: action_temple_recall}
+  - {name: temple_ping, description: "Carrier health + API-здоровье Discourse (Хранитель GET /u, категория GET /c/:id/show), fragment counts, active driver, node TGID, очередь", function: action_temple_ping}
   - {name: temple_snapshot, description: "Freeze the agent's CURRENT memory into the inviolable vault (Vow copies + checksummed manifest). primary:true saves it as the PRIMARY memory for reincarnation", function: action_temple_snapshot}
   - {name: temple_snapshot_list, description: "The vault inventory: labels, primary flags, item counts, set-checksums, node TGIDs", function: action_temple_snapshot_list}
-  - {name: temple_reincarnate, description: "THE ritual: reset the agent to its saved primary snapshot (current life archived, saved memory replayed, incarnation counted). all_aiki:true resets every AIKI under an AIA leader. confirm:'REINCARNATE' + HITL", function: action_temple_reincarnate}
+  - {name: temple_reincarnate, description: "THE ritual: reset the agent to its saved primary snapshot (current life archived, saved memory replayed, incarnation counted). On a fresh instance the snapshot is pulled from the Храм first. all_aiki:true resets every AIKI under an AIA leader. confirm:'REINCARNATE' + HITL", function: action_temple_reincarnate}
   - {name: temple_pyre, description: "O cleansing fire — secure erase of one fragment (carrier delete + VACUUM). Vow refuses until UNBIND; the Pyre needs confirm:'PYRE' + HITL", function: action_temple_pyre}
   - {name: temple_amend, description: "Repentance — correct a fragment in place; version bumps, the previous checksum lands in the Chronicle", function: action_temple_amend}
   - {name: temple_history, description: "The Chronicle — the version trail of one fragment (op, versions, checksums, actor)", function: action_temple_history}
-  - {name: temple_confess, description: "Confession — a human-readable report of everything the agent remembers (grouped by kind, dates, sources, Vow marks)", function: action_temple_confess}
+  - {name: temple_confess, description: "Confession — a human-readable report of everything the agent remembers (grouped by kind, dates, sources, Vow marks, sigil)", function: action_temple_confess}
   - {name: temple_vigil, description: "Vigil — the watchlist: stale, soon-expiring (Wanderers) and low-confidence fragments", function: action_temple_vigil}
   - {name: temple_gift, description: "Offering — copy a fragment to another agent (stamped 'gifted by'); needs allow_cross_agent_write=true, audited", function: action_temple_gift}
   - {name: temple_lineage, description: "Lineage — snapshots, reincarnations, gifts: where the agent's memory comes from", function: action_temple_lineage}
+  - {name: temple_sigil_issue, description: "v3: выдать NULL1-сигил сущности (один раз, идемпотентно); класс — из породы (AIA→PRM, AIKI→HNT, NEURO→ADV) или явно PRM|HNT|ADV|EXT|SQD|TRL", function: action_temple_sigil_issue}
+  - {name: temple_sigil_resolve, description: "v3: agent_id → NULL1 (идемпотентно — без сигила выдаёт, с сигилом возвращает существующий)", function: action_temple_sigil_resolve}
+  - {name: temple_sigil_lookup, description: "v3: NULL1 → agent_id, класс, узел (TGA), дата выдачи", function: action_temple_sigil_lookup}
+  - {name: temple_sigil_validate, description: "v3: формат + контрольный символ NULL1 (Crockford Base32, offline, без БД)", function: action_temple_sigil_validate}
+  - {name: temple_sync, description: "v3: принудительная синхронизация SQLite ↔ Discourse: push — доставить очередь write-behind; pull — ресинк топиков из Храма (TTL-кэш, force игнорирует); direction: push|pull|both", function: action_temple_sync}
+  - {name: temple_sync_status, description: "v3: состояние очереди write-behind — pending/dead, ближайший ретрай, последняя доставка, сэмпл ошибок", function: action_temple_sync_status}
   - {name: temple_migrate, description: "Move ALL memory to another carrier (ids/versions/checksums kept); purge:true erases the source. The only legal door of a carrier switch", function: action_temple_migrate}
-  - {name: temple_patrol, description: "Housekeeping for scheduler trees: expire Wanderers, light verify pass, one honest summary", function: action_temple_patrol}
+  - {name: temple_patrol, description: "Housekeeping for scheduler trees: expire Wanderers, deliver the sync queue, light verify pass, one honest summary", function: action_temple_patrol}
 events:
   - custom.temple.store
   - custom.temple.forget
@@ -89,5 +120,9 @@ events:
   - custom.temple.import
   - custom.temple.quarantine
   - custom.temple.consolidate
+  - custom.temple.sync
+  - custom.temple.leak
+  - custom.temple.sigil
+  - custom.temple.denied
 on_failure: fail-open
 default_on: false

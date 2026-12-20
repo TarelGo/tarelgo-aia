@@ -1,0 +1,8 @@
+# Dependencies ONLY for the local Playwright bridge sidecar (`python main.py serve`).
+# The plugin itself runs on the AIA kernel with zero extra dependencies
+# (all network traffic goes through ctx.http).
+fastapi>=0.110
+uvicorn>=0.29
+playwright>=1.44
+pytesseract>=0.3.10
+Pillow>=10.0

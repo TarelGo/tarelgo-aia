@@ -5,9 +5,6 @@ AIA **1.2.0 Federation Core**. Ships **disabled**: enable it from
 **Settings -> Plugins** once the federation network is on
 (`TARELGO_FEDERATION_MODE=core`).
 
-![tarelgo-hub — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/tarelgo-hub.png)
-
-
 ## What it does
 
 The federation logic (identity, join handshake, discovery, envelopes,

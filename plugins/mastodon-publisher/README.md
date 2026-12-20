@@ -5,9 +5,6 @@ instance through the public REST API: visibility levels, language tags,
 content warnings, reply threading, and an `Idempotency-Key` so a
 retried tree can never flood the timeline with duplicates.
 
-![mastodon-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/mastodon-publisher.png)
-
-
 | | |
 |---|---|
 | Actions | `mastodon_post` |

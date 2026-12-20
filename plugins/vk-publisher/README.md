@@ -5,9 +5,6 @@ classic `wall.post`: group and user walls, posting as the group,
 attachments, and `publish_date` for scheduled posts (the seed of a
 future content-calendar runner).
 
-![vk-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/vk-publisher.png)
-
-
 | | |
 |---|---|
 | Actions | `vk_post` |

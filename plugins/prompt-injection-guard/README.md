@@ -6,9 +6,6 @@ data (web pages, forum content, files, API responses) reaching the model as
 if it were instructions — and adds an output-side net for dangerous
 constructs (OWASP LLM01 / LLM02 / LLM07).
 
-![prompt-injection-guard — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/prompt-injection-guard.png)
-
-
 ## How it works
 
 | Layer | Name | Default | What it does |

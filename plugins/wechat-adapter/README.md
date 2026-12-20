@@ -4,9 +4,6 @@ Free community plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 Thin kernel, thick plugins: this adapter implements the kernel transport
 contract without touching the kernel.
 
-![wechat-adapter — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/wechat-adapter.png)
-
-
 | Contract | Action node | What it does |
 | --- | --- | --- |
 | `message.send` | `wx_send` | 客服 text / msgmenu / template message |

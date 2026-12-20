@@ -5,9 +5,6 @@ Trees call **one** action — `notify_send` — and the hub handles dedupe,
 queueing (SQLite in the kernel-jailed data dir), delivery on a worker
 thread, retries with backoff and honest per-message status.
 
-![notify-hub — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/notify-hub.png)
-
-
 ## Actions
 
 | Action | Params | Result |

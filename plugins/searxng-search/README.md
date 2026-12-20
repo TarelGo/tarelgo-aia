@@ -5,9 +5,6 @@ SearXNG is a self-hosted metasearch engine — no API keys, no per-vendor
 quotas, no third party between the pride and the open web. One action turns
 any task into a researcher: *search -> draft -> propose -> publish*.
 
-![searxng-search — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/searxng-search.png)
-
-
 ```json
 {"op": "THEN", "items": [
   {"act": "discourse_read_topic", "params": {"topic_id": "42"}},

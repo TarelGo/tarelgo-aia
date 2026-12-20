@@ -1,0 +1,35 @@
+name: sigil-directory
+version: 1.0.0
+api: ">=2.0"
+description: >
+  NULL1 Directory — the white pages of the TarelGo AIA sigil ecosystem.
+  Temple 3.1 issues ONE NULL1-XXXXX-...-C identifier per entity; this plugin
+  builds the entity catalog PASSIVELY from the event bus (custom.temple.sigil
+  / store / import / denied) — zero polling, zero extra API calls, no network
+  at all. Answers "who is NULL1-K7M2Q-...?" (agent_id, class PRM/HNT/ADV/
+  EXT/SQD/TRL, first/last seen, stores, denials), lists entities by class or
+  search, exports the catalog as JSON. It OBSERVES and never decides: NULL1s
+  are issued only by temple (temple_sigil_issue stays the single source of
+  uniqueness); a refused declaration raises the denials counter. One SQLite
+  file, bounded by max_entries, fail-open observer. Ships disabled; see
+  README.md inside.
+entry: plugin.py
+priority: 650
+on_failure: fail-open
+default_on: false
+provides_ui_config: false
+permissions:
+  fs: true
+  config:
+    - {key: max_entries, title: "Catalog cap (entries)", default: "5000", tip: "Максимум записей каталога (10-100000). Переполнение вытесняет сначала тихие записи без сигналов, потом самые старые по last_seen. Уникальность NULL1 живёт в Temple — вытеснение строки каталога ничего не забывает."}
+actions:
+  - {name: sigil_dir_list, description: "Каталог NULL1-сущностей: фильтры class (PRM|HNT|ADV|EXT|SQD|TRL) и q (по agent_id/NULL1), сортировка по последней активности", function: action_sigil_dir_list}
+  - {name: sigil_dir_show, description: "Одна запись каталога: по NULL1 или agent_id — класс, счётчики store/denial, first/last seen", function: action_sigil_dir_show}
+  - {name: sigil_dir_stats, description: "Здоровье каталога: всего NULL1, по классам, суммы store/denial/import, cap", function: action_sigil_dir_stats}
+  - {name: sigil_dir_forget, description: "Скрыть запись каталога (confirm='FORGET'); NULL1 остаётся у Temple, скрывается только строка наблюдателя", function: action_sigil_dir_forget}
+  - {name: sigil_dir_export, description: "Снимок каталога в JSON (ключ sigil, значение NULL1-...) в exports/", function: action_sigil_dir_export}
+events:
+  - custom.temple.sigil
+  - custom.temple.store
+  - custom.temple.import
+  - custom.temple.denied

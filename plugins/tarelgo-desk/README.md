@@ -2,9 +2,6 @@
 
 **TarelGo Development** · plugin v1.0.0 · Plugin API `>=1.3` · MIT
 
-![tarelgo-desk — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/tarelgo-desk.png)
-
-
 > **AIA thinks. NEURO reasons. AIKI acts. You decide.**
 
 The thick plugin an external coding agent (Z.ai — or any OAuth 2.1 + PKCE

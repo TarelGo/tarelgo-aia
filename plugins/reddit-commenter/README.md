@@ -6,9 +6,6 @@ cannot be aimed anywhere else. Same script-app credentials as
 `reddit-publisher`: one app, one dedicated account, both plugins work
 from the same four secrets (each module keeps its own in-memory token).
 
-![reddit-commenter — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/reddit-commenter.png)
-
-
 ## Permissions
 
 | Permission | Value | Why |

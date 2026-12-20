@@ -4,9 +4,6 @@ The free, **default-on** resource governor of TarelGo AIA (Plugin API 2.0,
 Wave S2). Closes OWASP LLM10 — Unbounded Consumption: the kernel's
 depth/action fuses bound the TREE, this plugin bounds the SPEND.
 
-![resource-limiter — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/resource-limiter.png)
-
-
 ## Accounting
 
 - Per-run counters keyed `source:run_id`: LLM calls, tool calls, tokens.

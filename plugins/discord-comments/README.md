@@ -4,9 +4,6 @@ Replies to Discord messages through the **Bot API** (`POST
 https://discord.com/api/v10/channels/{id}/messages` with a
 `message_reference`). The API host is fixed to `discord.com`.
 
-![discord-comments — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/discord-comments.png)
-
-
 Why a bot token when `discord-publisher` rides a webhook? A webhook is
 an anonymous megaphone into ONE channel; a reply carries an **identity**
 (the bot shows up as a member, threading and reactions work, moderators

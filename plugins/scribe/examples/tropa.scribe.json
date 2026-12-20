@@ -1,0 +1,35 @@
+{
+  "name": "scribe: заявление в PDF и правки через diff",
+  "description": "Тропа: заполнить шаблон заявления, отрендерить PDF на мосту, показать человеку diff правок, после одобрения отдать артефакт в notify.",
+  "tree": {
+    "op": "THEN",
+    "steps": [
+      {
+        "op": "ACT",
+        "act": "doc_fill_template",
+        "params": {
+          "template": "В прокуратуру\nЗаявление о самозапрете\n\nЯ, {{fio}}, паспорт {{pasport}}, прошу установить запрет на договор займа.\nДата: {{date}}",
+          "vars": { "fio": "из:секреты.владелец.fio", "pasport": "из:секреты.владелец.pasport", "date": "сегодня" }
+        }
+      },
+      {
+        "op": "ACT",
+        "act": "doc_generate_pdf",
+        "params": { "html": "from:doc_fill_template.text", "name": "samozapret" }
+      },
+      {
+        "op": "ACT",
+        "act": "wait_approval",
+        "params": {
+          "via": "max",
+          "prompt": "Заявление собрано и отрендерено в PDF. Отдать в notify-hub для отправки владельцу?"
+        }
+      },
+      {
+        "op": "ACT",
+        "act": "doc_export",
+        "params": { "name": "from:doc_generate_pdf.name", "channel": "notify" }
+      }
+    ]
+  }
+}

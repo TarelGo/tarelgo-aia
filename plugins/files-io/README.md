@@ -6,9 +6,6 @@ plugin's private data dir, which the kernel jails to
 simple CSV/JSON handoffs — without a database plugin and without any
 network access.
 
-![files-io — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/files-io.png)
-
-
 ```json
 {"op": "THEN", "items": [
   {"act": "files_read", "params": {"path": "prompts/reviewer.md", "var_name": "prompt"}},

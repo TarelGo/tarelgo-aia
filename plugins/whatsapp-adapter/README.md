@@ -4,9 +4,6 @@ Free community plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 Thin kernel, thick plugins: this adapter implements the kernel transport
 contract without touching the kernel.
 
-![whatsapp-adapter — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/whatsapp-adapter.png)
-
-
 | Contract | Action node | What it does |
 | --- | --- | --- |
 | `message.send` | `wa_send` | text / image / document / video / audio / sticker / buttons / list / template |

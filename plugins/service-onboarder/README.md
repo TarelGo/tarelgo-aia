@@ -3,9 +3,6 @@
 The onboarding desk for external services — the honest answer to
 "automate the registration on GitHub / Telegram / Notion / ...":
 
-![service-onboarder — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/service-onboarder.png)
-
-
 - **Registration stays human.** Every provider guards signup with
   captcha, e-mail/2FA confirmation and terms that forbid automation —
   and none of them offers an official "create account" API. This pack

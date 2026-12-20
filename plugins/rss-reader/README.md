@@ -5,9 +5,6 @@ items journaled into the fs jail and — when a feed declares a trigger —
 turned into REAL reaction tasks. Release notes of a competitor, a security
 feed, your own blog's comment feed: each new item can wake an agent.
 
-![rss-reader — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/rss-reader.png)
-
-
 ## Actions
 
 | Action | Params | Result |
