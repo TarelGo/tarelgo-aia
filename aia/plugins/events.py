@@ -27,6 +27,8 @@ Kernel-emitted catalogue (v0.6.0):
   memory.write / memory.read / rag.index.write / rag.query   (reserved:
       no kernel emitters yet — the constants exist so manifests can declare
       subscriptions ahead of the subsystems that will emit them)
+  federation.stale / federation.unavailable / federation.revoked
+      (kernel 1.3.3: the hub client's graceful-degradation transitions)
 
 Plugins may additionally emit namespaced events of their own via
 ctx.event_emit, under the "custom." prefix (e.g. "custom.security.injection").
@@ -48,6 +50,9 @@ KERNEL_EVENTS = {
     "agent.message.received", "agent.message.sent",
     "memory.write", "memory.read",
     "rag.index.write", "rag.query",
+    # Kernel 1.3.3 (federation graceful degradation): the hub client's
+    # health transitions and revocation signals — auditable by the pack.
+    "federation.stale", "federation.unavailable", "federation.revoked",
 }
 
 _lock = threading.RLock()

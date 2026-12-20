@@ -1,5 +1,5 @@
 name: null1-core
-version: 1.0.0
+version: 1.1.0
 api: ">=2.0"
 description: >
   NULL1 Core — the entity-centric flight deck of the pack's logs: the
@@ -24,6 +24,16 @@ description: >
   it) and writes its own audit capsule. Per-source health: if the
   recorder goes away the deck reports DEGRADED and keeps serving. Plan by
   default: apply needs apply=true AND dry_run=false explicitly.
+  BUDGETS (v1.1): every llm/tool/hitl movement is aggregated PER SIGIL
+  into a bounded usage table (tokens, cost, llm/tool/hitl counters).
+  Limits resolve per NULL1: a per-sigil override (null1_limit_set), else
+  the class default (CORE/PLUGIN/OTHER), else 0 = off. Enforcement soft =
+  one alert per period (custom.null1.limit_exceeded); hard = the kernel
+  kv snapshot null1:budget carries the deny list and resource-limiter
+  BLOCKS the next llm/tool call with denied_by_null1_budget (fail-closed,
+  no plugin-to-plugin imports). Periods roll with the calendar; a cleared
+  deny emits custom.null1.budget_reset. Cost follows config
+  provider_prices (USD per 1M tokens; unset providers cost 0).
   Fail-open observer, ships disabled; see README.md inside.
 entry: plugin.py
 priority: 640
@@ -53,6 +63,12 @@ permissions:
        tip: "1 (по умолчанию) = null1_gc показывает план и ничего не трогает. Для реальной чистки — apply=true И dry_run=false явно: два флага, без случайностей."}
     - {key: gc_schedule, title: "Когда Патруль должен звать null1_gc (cron, справочно)", default: "0 3 * * *",
        tip: "Рекомендуемое ежедневное время (03:00). У плагина нет потоков и cron — направьте дерево Патруля на null1_gc раз в день; поле фиксирует замысел."}
+    - {key: enforcement, title: "Бюджеты NULL1: off | soft | hard", default: "soft",
+       tip: "soft — алерт один раз за период (custom.null1.limit_exceeded + журнал); hard — resource-limiter БЛОКИРУЕТ следующий llm/tool вызов сущности с denied_by_null1_budget (fail-closed, в самом ядре); off — только учёт."}
+    - {key: limit_defaults, title: "Дефолтные лимиты по классам (JSON)", default: '{}',
+       tip: '{"CORE": {"tokens_per_day": 0, "cost_per_month": 0, "tool_calls_per_min": 0}, ...} — 0 = лимит выключен. Пакет не блокирует ничего, пока вы не записали потолок. Оверрайды по NULL1 — действием null1_limit_set.'}
+    - {key: provider_prices, title: "Цены провайдеров (USD за 1M токенов, JSON)", default: '{}',
+       tip: '{"gemini": 0.30, "openrouter": 1.05} — стоимость используется для cost_per_month. Незаполненный провайдер стоит 0 (честный ноль, а не догадка).'}
 actions:
   - {name: null1_logs, description: "Логи конкретной сущности по её NULL1 (или agent_id): фильтры level/kind/период/q/корреляция, пагинация limit/offset, дерево «сущность → день → события» и лента записей; без sigil — обзор всех сущностей деки", function: action_null1_logs}
   - {name: null1_logs_tail, description: "Последние N записей сущности — компактная лента для быстрого взгляда", function: action_null1_logs_tail}
@@ -60,6 +76,12 @@ actions:
   - {name: null1_logs_export, description: "Выгрузка логов сущности в jsonl|md (капсулы уже без секретов — чисто по построению) в fs-jailed exports/", function: action_null1_logs_export}
   - {name: null1_gc, description: "Чистка деки: TTL по классам, квоты per-NULL1 (старые debug/info первыми), защищённые kind'ы — только архив. dry_run по умолчанию; apply=true + dry_run=false явно; каждая чистка → logs_pruned", function: action_null1_gc}
   - {name: null1_gc_status, description: "Здоровье деки: сколько места, что просрочено, нарушители квот, архив, последняя чистка, жив ли источник (tarelgo-logs)", function: action_null1_gc_status}
+  - {name: null1_limit_set, description: "Задать лимит сущности (sigil) или класса (class=CORE|PLUGIN|OTHER): tokens_per_day, cost_per_month (USD), tool_calls_per_min; 0 = выключен; действует сразу", function: action_null1_limit_set}
+  - {name: null1_limit_get, description: "Действующие лимиты (override → класс → дефолт) и потребление сущности; без sigil — вся таблица: дефолты по классам, оверрайды, цены", function: action_null1_limit_get}
+  - {name: null1_limit_check, description: "«Прошёл бы вызов сейчас?» — потребление vs лимиты, headroom, would_deny, вердикт (ok / alerted (soft) / BLOCKED (hard))", function: action_null1_limit_check}
+  - {name: null1_usage, description: "Расход сущности или классов за период (day|week|month): tokens, cost_usd, llm/tool/hitl счётчики", function: action_null1_usage}
+  - {name: null1_report, description: "Сводный отчёт по бюджетам: кто сколько потратил, у кого лимиты нарушены, кто заблокирован прямо сейчас (hard)", function: action_null1_report}
+  - {name: null1_top, description: "Топ потребителей за период по метрике tokens|cost|tool|hitl|llm", function: action_null1_top}
 events:
   - llm.call.started
   - llm.call.finished
@@ -89,3 +111,12 @@ events:
   - custom.dlp.finding
   - custom.limiter.exceeded
   - custom.logs.pruned
+  - custom.sandbox.spawned
+  - custom.sandbox.exceeded
+  - custom.sandbox.killed
+  - custom.sandbox.refused
+  - custom.null1.limit_exceeded
+  - custom.null1.budget_reset
+  - federation.stale
+  - federation.unavailable
+  - federation.revoked

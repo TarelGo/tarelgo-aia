@@ -1,4 +1,4 @@
-"""TarelGo AIA — security-audit v1.2 (Plugin API 2.0, default ON).
+"""TarelGo AIA — security-audit v1.3 (Plugin API 2.0, default ON).
 
 The flight recorder of the security wave (Wave S2). Vulnerability class:
 not an attack itself but the BLINDNESS around attacks — without a journal
@@ -87,6 +87,15 @@ EVENTS_SECURITY = [
     # log_gc / null1-core null1_gc) lands here: the audit trail of what
     # was pruned, by which source, how much
     "custom.logs.pruned",
+    # the sandbox wave (kernel 1.3.3): every sandbox spawn, kill, limit
+    # breach and fail-closed refusal of a sandbox:true plugin
+    "custom.sandbox.spawned", "custom.sandbox.exceeded",
+    "custom.sandbox.killed", "custom.sandbox.refused",
+    # the per-NULL1 budget wave: null1-core soft alerts and period resets
+    "custom.null1.limit_exceeded", "custom.null1.budget_reset",
+    # the federation graceful-degradation wave: hub health transitions
+    # and revocation signals (fresh -> stale -> unavailable, revoked)
+    "federation.stale", "federation.unavailable", "federation.revoked",
 ]
 EVENTS_EXTRA = [   # added in `all` scope
     "llm.call.started", "llm.call.finished",

@@ -22,6 +22,7 @@ from concurrent.futures import TimeoutError as FuturesTimeoutError
 from .. import config, crypto, db
 from ..engine import actions as actions_mod
 from . import events as events_mod
+from . import sandbox as sandbox_mod
 from . import spec as spec_mod
 from .context import PluginContext
 
@@ -31,13 +32,16 @@ EXEC = ThreadPoolExecutor(max_workers=4, thread_name_prefix="aia-plugin")
 
 
 class LoadedPlugin:
-    __slots__ = ("name", "spec", "module", "ctx")
+    __slots__ = ("name", "spec", "module", "ctx", "sandbox")
 
-    def __init__(self, name, spec, module, ctx):
+    def __init__(self, name, spec, module, ctx, sandbox=None):
         self.name = name
         self.spec = spec
         self.module = module
         self.ctx = ctx
+        # sandbox: None = in-process (the classic mode); a sandbox_mod
+        # handle = this plugin runs in its own subprocess (kernel 1.3.3).
+        self.sandbox = sandbox
 
 
 class PluginManager:
@@ -86,7 +90,27 @@ class PluginManager:
             self._set_row(spec["name"], status=None, error="", spec=spec)
 
     def _call_hook(self, plugin: LoadedPlugin, hook: str, *args) -> str:
-        """Run one hook with a timeout. Returns '' on success, else reason."""
+        """Run one hook with a timeout. Returns '' on success, else reason.
+        A sandboxed plugin answers over IPC: the same wall-clock budget
+        applies, and a hung child is KILLED, never waited on."""
+        if plugin.sandbox is not None:
+            try:
+                ipc_args = [{"__ctx__": True} if isinstance(a, PluginContext)
+                            else a for a in args]
+                plugin.sandbox.call("hook",
+                                    {"name": hook, "args": ipc_args},
+                                    timeout=config.PLUGIN_HOOK_TIMEOUT_S)
+                return ""
+            except sandbox_mod.SandboxTimeout as exc:
+                reason = f"hook {hook} timed out — sandbox killed: {exc}"
+            except sandbox_mod.SandboxExceeded as exc:
+                reason = f"hook {hook} exceeded the CPU budget — sandbox killed: {exc}"
+            except sandbox_mod.SandboxDead as exc:
+                reason = f"hook {hook} lost the sandbox: {exc}"
+            except sandbox_mod.SandboxError as exc:
+                reason = f"hook {hook} failed in sandbox: {exc}"
+            self._mark_degraded(plugin.name, reason)
+            return reason
         fn = getattr(plugin.module, hook, None)
         if not callable(fn):
             return ""  # all hooks are optional
@@ -169,6 +193,7 @@ class PluginManager:
                 "summary": p["description"],
                 "actions": [a["name"] for a in p["actions"]],
                 "default_on": bool(p.get("default_on", False)),
+                "sandbox": bool(p.get("sandbox", False)),
             })
         return out
 
@@ -194,6 +219,14 @@ class PluginManager:
                 return False, f"invalid manifest: {exc}"
 
             path = config.PLUGINS_DIR / name / p["entry"]
+
+            # Kernel 1.3.3: the sandbox branch. A plugin with `sandbox: true`
+            # runs in its own subprocess — a hung/killed/OOM child degrades
+            # the PLUGIN, the kernel lives; the fail-closed refusal path
+            # never falls back to a silent in-process run.
+            if p.get("sandbox"):
+                return self._load_sandboxed(name, p)
+
             try:
                 modname = f"aia_plugin_{name.replace('-', '_')}"
                 plugin_spec = importlib.util.spec_from_file_location(modname, path)
@@ -246,6 +279,105 @@ class PluginManager:
                      f"({len(p['actions'])} action(s), perms: {json.dumps(p['permissions'])})")
             return True, "loaded"
 
+    # --------------------------------------------------- sandbox branch (1.3.3)
+    def _load_sandboxed(self, name: str, p: dict) -> tuple[bool, str]:
+        """Load a `sandbox: true` plugin in its own subprocess. Every
+        failure here is fail-closed: the plugin is refused/degraded, the
+        kernel never falls back to a silent in-process run."""
+        data_dir = str(config.DATA_DIR / "plugins" / name)
+        registered: list[str] = []
+        handle = None
+        try:
+            handle, bridge = sandbox_mod.spawn(
+                name, p, data_dir,
+                log_sink=lambda level, msg: db.event(
+                    level if level in ("info", "warn", "error") else "info",
+                    "plugin", f"[{name}] {msg}"))
+        except sandbox_mod.SandboxError as exc:
+            self._set_row(name, status="error", error=str(exc)[:400])
+            events_mod.emit("plugin.failed", {"plugin": name,
+                                              "reason": str(exc)[:200]})
+            return False, str(exc)
+        try:
+            for a in p["actions"]:
+                try:
+                    actions_mod.register_plugin_action(
+                        name, a["name"], self._wrap_sandbox_action(name, handle, a["name"]))
+                except ValueError as exc:
+                    self._rollback(name, registered)
+                    handle.kill(f"action registration failed: {exc}")
+                    self._set_row(name, status="error", error=str(exc))
+                    return False, str(exc)
+                registered.append(a["name"])
+            module = sandbox_mod.SandboxModuleProxy(handle, p["hooks"])
+            plugin = LoadedPlugin(name, p, module, bridge.ctx, sandbox=handle)
+            self._loaded[name] = plugin
+            from . import hooks as hooks_mod
+            hooks_mod.forget_degraded(name)
+            # on_load already ran inside the child during the load round trip.
+            self._set_row(name, status="loaded", error="", spec=p)
+            events_mod.emit("plugin.loaded",
+                            {"plugin": name, "version": p["version"],
+                             "hooks": p["hooks"], "priority": p["priority"],
+                             "on_failure": p["on_failure"], "sandbox": True})
+            db.event("info", "plugin",
+                     f"plugin '{name}' v{p['version']} loaded SANDBOXED "
+                     f"(subprocess, {len(p['actions'])} action(s), "
+                     f"mem {config.PLUGIN_SANDBOX_MEMORY_MB}MB, "
+                     f"cpu {config.PLUGIN_SANDBOX_CPU_SEC}s/call)")
+            return True, "loaded (sandboxed)"
+        except Exception as exc:  # noqa: BLE001 — fail-closed cleanup
+            self._rollback(name, registered)
+            if handle is not None:
+                handle.kill(f"load failed: {exc}")
+            self._loaded.pop(name, None)
+            self._set_row(name, status="error",
+                          error=f"sandbox load failed: {exc}"[:400])
+            return False, f"sandbox load failed: {exc}"
+
+    def _wrap_sandbox_action(self, owner: str, handle, action_name: str):
+        """The sandbox action contract: one IPC round trip per call, bounded
+        wall-clock + CPU budget; a breach kills the child and degrades the
+        plugin — never the kernel."""
+        def wrapper(params: dict, run_ctx: dict):
+            if owner not in self._loaded:
+                return False, f"plugin '{owner}' is not loaded"
+            try:
+                result = handle.call(
+                    "action",
+                    {"function": self._sandbox_function(owner, action_name),
+                     "name": action_name, "params": params or {},
+                     "run_ctx": run_ctx or {}},
+                    timeout=config.PLUGIN_ACTION_TIMEOUT_S)
+                return bool(result.get("ok")), result.get("detail")
+            except sandbox_mod.SandboxTimeout as exc:
+                self._mark_degraded(owner, f"action timed out — killed: {exc}")
+                return False, f"plugin '{owner}' action timed out (sandbox killed)"
+            except sandbox_mod.SandboxExceeded as exc:
+                self._mark_degraded(owner, f"action CPU exceeded — killed: {exc}")
+                return False, f"plugin '{owner}' action exceeded the CPU budget"
+            except sandbox_mod.SandboxDead as exc:
+                self._mark_degraded(owner, f"action lost the sandbox: {exc}")
+                return False, f"plugin '{owner}' sandbox died"
+            except sandbox_mod.SandboxError as exc:
+                self._mark_degraded(owner, f"action failed: {exc}")
+                return False, f"plugin '{owner}' action failed: {exc}"
+        wrapper.__name__ = f"plugin_{owner}_action"
+        return wrapper
+
+    def _sandbox_function(self, owner: str, action_name: str) -> str:
+        """The child-side function name of a declared action (the manifest
+        contract: function: action_<name> unless overridden)."""
+        try:
+            row = db.one("SELECT actions FROM plugins WHERE name=?", [owner])
+            actions_json = dict(row)["actions"] if row else "[]"
+            for a in json.loads(actions_json or "[]"):
+                if a.get("name") == action_name:
+                    return a.get("function") or f"action_{action_name}"
+        except (ValueError, TypeError):
+            pass
+        return f"action_{action_name}"
+
     def _rollback(self, owner: str, registered: list[str]) -> None:
         for a in registered:
             actions_mod.unregister_plugin_action(owner, a)
@@ -260,6 +392,8 @@ class PluginManager:
                 err = self._call_hook(plugin, "on_unload", plugin.ctx)
                 if err and not silent:
                     db.event("warn", "plugin", f"plugin '{name}' unloaded with: {err}")
+                if plugin.sandbox is not None:
+                    plugin.sandbox.terminate()
             if not silent:
                 self._set_row(name, status="discovered", error="")
                 db.event("info", "plugin", f"plugin '{name}' unloaded")

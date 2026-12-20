@@ -88,7 +88,8 @@ def _security_view(name: str) -> dict:
         p = spec_mod.parse(config.PLUGINS_DIR / name / "plugin.yaml")
         return {"hooks": p["hooks"], "priority": p["priority"],
                 "on_failure": p["on_failure"], "default_on": p["default_on"],
-                "events": p["events"], "provides_ui_config": p["provides_ui_config"]}
+                "events": p["events"], "provides_ui_config": p["provides_ui_config"],
+                "sandbox": p.get("sandbox", False)}
     except Exception:  # noqa: BLE001 — the page must render even for broken manifests
         return {}
 

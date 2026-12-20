@@ -64,6 +64,18 @@ def _feed(ctx: dict) -> dict:
     ctx["fed"] = state
     ctx["fed_mode"] = federation.mode()
     ctx["transport"] = federation.transport()
+    # Kernel 1.3.3: the EFFECTIVE transport (relay falls back to direct
+    # with a warning; mesh refuses loudly) + the hub health indicator.
+    try:
+        ctx["transport_effective"] = federation.check_transport()
+    except NotImplementedError:
+        ctx["transport_effective"] = "mesh"
+    try:
+        from .. import hub_client
+        ctx["hub_health"] = hub_client.health_state()
+    except Exception as exc:  # noqa: BLE001 — the page must always render
+        ctx["hub_health"] = {"state": "unavailable", "last_verified": "",
+                             "error": str(exc)[:120]}
     ctx["ledger_ok"] = federation.ledger_verify()
     ctx["hub_role"] = "server" if federation.is_hub_server() else "client"
     ctx["hub_url"] = federation.hub_url()

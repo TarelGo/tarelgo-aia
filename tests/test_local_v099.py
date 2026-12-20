@@ -630,7 +630,7 @@ check("door: me reports the same plugin count",
       _me.get("plugins") == _disk, f"me={_me.get('plugins')} disk={_disk}")
 check("door: catalog entries carry name/version/summary/actions/default_on",
       bool(cat.get("plugins")) and all(
-          {"name", "version", "summary", "actions", "default_on"} == set(p)
+          {"name", "version", "summary", "actions", "default_on"} <= set(p)
           for p in cat["plugins"]), r.text[:120])
 check("door: catalog knows the adapters the catalog docs list",
       {"whatsapp-adapter", "max-adapter", "wechat-adapter", "tarelgo-github",

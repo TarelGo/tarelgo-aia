@@ -46,8 +46,22 @@ and is never counted.
 `custom.limiter.exceeded` — `{limit, value, cap, action_taken, run_id,
 agent_id, source}`; consumed by `security-audit`.
 
+## Per-NULL1 hard budgets (v1.1)
+
+null1-core 1.1 aggregates usage per sigil and maintains the atomic
+snapshot file `data/plugins/null1-core/budget_snapshot.json`. This plugin
+reads it in `before_llm_call` / `before_tool_call` and BLOCKS the next
+call of an entity whose hard budget is exhausted — reason
+`denied_by_null1_budget` — fail-closed regardless of the `mode` below and
+the continuation grace: the admin's budget bites at the kernel. The
+human gate (`wait_approval`) stays reachable even under a hard deny.
+Every denial is audited (`custom.limiter.exceeded`, limit
+`null1_<name>`); the soft alerts and the deny bookkeeping belong to
+null1-core — this plugin is the enforcement arm only.
+
 ## Honest limits
 
-- Cost is approximated by tokens — no per-model USD price table yet.
+- Per-run cost is approximated by tokens; per-entity cost lives in
+  null1-core (provider prices, `cost_per_month`).
 - A kernel restart loses per-run counters (runs are short-lived); the
-  daily budget persists.
+  daily budget and the null1 snapshot persist.

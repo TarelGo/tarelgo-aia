@@ -98,6 +98,34 @@ button: **panel → Federation → Join federation**.
 > join; a leave/revocation propagates through the hub within the
 > 60-second heartbeat window — a freshly revoked member can stay
 > verifiable to peers for up to that window.
+>
+> **The revocation window in numbers (kernel 1.3.3):** a revoked member
+> is rejected by the hub AT MOST after `TARELGO_REVOCATION_CACHE_TTL`
+> (default 300 s) of verify-cache age + one heartbeat period (60 s), and
+> peers re-check through the hub within `TARELGO_VERIFY_RATE_LIMIT`
+> (60/min). Worst case for a peer to SEE the revocation: ~2× heartbeat
+> (2 × 60 s = 120 s) + one verify-cache TTL (≤ 300 s) ≈ **up to ~7 min**,
+> typically under 2. The client learns its OWN revocation on the first
+> rejected heartbeat (403/revoked) and emits `federation.revoked`.
+
+## Graceful degradation: fresh / stale / unavailable (kernel 1.3.3)
+
+The hub being down is a normal VPS event, not an incident — the node
+degrades honestly instead of hanging or lying:
+
+| State | Meaning | What the node does |
+|---|---|---|
+| `fresh` | the hub answered within `TARELGO_FED_CACHE_TTL` (default 600 s) | everything as usual |
+| `stale` | the hub is unreachable; the last discovery/certificate cache is served | work continues on the cache, every response carries `_stale: true` + `_last_verified` ("last verified HH:MM"); `federation.stale` fires ONCE on the transition |
+| `unavailable` | no verified hub material at all (never joined / no cache) | `federation.unavailable` fires; callers get a loud error, not a hang |
+
+- The indicator lives on **panel → Federation** ("Federation: fresh /
+  stale / unavailable · last verified HH:MM") and as the
+  `hub_health` Action Tree node (tarelgo-hub 1.2.1).
+- When the hub answers again the state returns to `fresh` (journaled).
+- `TARELGO_HUB_TRANSPORT=relay` is no longer a silent dead flag: it
+  falls back to `direct` with ONE warning per process. `mesh` keeps its
+  loud 1.x refusal (HTTP 501).
 
 ## The protocol (what the wire looks like)
 
@@ -171,6 +199,9 @@ rate limits, 501 mesh, leave, panel guard — then verifies both sides' SQLite
 state and the ledger chain.
 
 ## Environment variables (1.2.0 set)
+
+Kernel 1.3.3 adds: `TARELGO_FED_CACHE_TTL` (the client cache freshness
+window, default 600 s — older than this = stale).
 
 | Var | Default | Meaning |
 |---|---|---|

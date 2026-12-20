@@ -1,15 +1,19 @@
 name: resource-limiter
-version: 1.0.0
+version: 1.1.0
 api: ">=2.0"
 description: >
   The free, default-on resource governor of TarelGo AIA (OWASP LLM10,
   Unbounded Consumption). Per-run budgets: LLM calls, tool calls and
   tokens (estimated before each call, reconciled with the real usage
   from llm.call.finished), plus an optional global daily token budget
-  that survives restarts. On overflow in flag mode a tool call HALTs and
-  waits for a human verdict ("approve to continue", bounded by
-  max_continuations); block mode refuses outright. Zero network, zero new
-  dependencies, zero ports.
+  that survives restarts. v1.1 adds the per-NULL1 HARD budgets: null1-core
+  aggregates usage per sigil into the kernel kv snapshot `null1:budget`,
+  and this plugin BLOCKS the next llm/tool call of an exhausted entity
+  with `denied_by_null1_budget` — fail-closed regardless of the mode
+  below (a budget bites at the kernel, not after it). On per-run overflow
+  in flag mode a tool call HALTs and waits for a human verdict ("approve
+  to continue", bounded by max_continuations); block mode refuses
+  outright. Zero network, zero new dependencies, zero ports.
 entry: plugin.py
 priority: 110
 hooks:

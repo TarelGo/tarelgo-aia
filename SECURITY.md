@@ -57,7 +57,7 @@ audit listed here, open a discussion or write to `security@tarelgo.com`.
 | Prompt injection from the open web | external content is marked untrusted in the kernel (v0.6.0 provenance); `prompt-injection-guard`, `text-guard`, `tool-call-policy-enforcer`, `session-isolation-guard`, `dlp-redaction`, `behavioral-anomaly-detector` ship default-ON and fail-closed |
 | A looping tree burns the box / the API credits | per-action watchdog, per-agent `daily_limit`, per-binding `runs_per_day`, per-connect `quota_daily`, per-action `max_per_day` / `max_per_topic`, publish idempotency ledger, pride conversation cooldown, auto-quarantine after `AIA_FAIL_STREAK` failures |
 | The pride acts without a human | `wait_approval` HITL pause; silence NEVER approves (expired approvals resolve as REJECTED); kill switch (panel button or `/stop` in chat); propose-mode for every publish action |
-| Plugin goes rogue | capabilities are declared per manifest (network hosts, secrets, fs jail), hooks/actions run on worker pools with hard timeouts, a crash degrades the plugin — never the kernel; enable/disable is admin-only and audited |
+| Plugin goes rogue | capabilities are declared per manifest (network hosts, secrets, fs jail), hooks/actions run on worker pools with hard timeouts, a crash degrades the plugin — never the kernel; enable/disable is admin-only and audited; **optional `sandbox: true`** isolates a plugin in its own subprocess (see below) |
 | Secrets leak | Fernet encryption at rest (master key 0600), secrets masked in the panel and scrubbed from errors, never exported to YAML, never logged |
 | Webhook flood | the `/ingest` door: bearer-key per plugin (constant-time compare), 64 KB body cap, per-plugin daily counter — a storm answers 429, not chaos |
 
@@ -87,6 +87,43 @@ On the OS side (one-time, outside AIA):
 4. `unattended-upgrades` for security patches.
 5. Permissions: `.env` 600, `data/` 700, `master.key` 600, all owned by the
    service user (`deploy-my.sh` re-asserts these on every deploy).
+
+## Plugin sandbox — optional mode (kernel 1.3.3)
+
+**The sandbox is an OPTIONAL loading mode; the classic in-process run is
+and stays the default.** A manifest with `sandbox: true` (and ONLY such a
+manifest) runs the plugin in its own Python subprocess:
+
+- **Isolation**: JSON-RPC over stdin/stdout; hard memory ceiling
+  (`RLIMIT_AS`, `AIA_PLUGIN_SANDBOX_MEMORY_MB`, default 256 MB) applied
+  BEFORE the plugin loads; per-call CPU budget
+  (`AIA_PLUGIN_SANDBOX_CPU_SEC`, default 15 s) enforced kernel-side via
+  rusage; wall-clock kill on every call (the same budgets as in-process
+  hooks/actions). A hung, OOM'd or segfaulted plugin is killed and marked
+  `degraded` — the kernel never falls with it.
+- **Secrets**: the child environment carries NO kernel env vars and
+  loads NO .env (the host is launched by file path, never
+  `python -m aia...`, so the package init can't pull dotenv in). Secret
+  values travel only as per-key IPC responses validated against the
+  manifest's declared list — key material never appears in
+  `/proc/<pid>/environ` or `ps`.
+- **Jail** (child-side audit hook, installed before the plugin loads):
+  `open()` is allowed only inside the plugin's data dir, its own plugin
+  folder and the Python runtime — reading the kernel's `.env`, another
+  plugin's data or `/etc/passwd` is a loud `PermissionDenied`;
+  `socket.connect` is refused (network goes through `ctx.http` and its
+  declared-host check); fork/exec/system/subprocess and ctypes dlopen
+  are refused.
+- **Fail-closed fallback**: if the sandbox is unavailable
+  (`AIA_PLUGIN_SANDBOX=0`), a `sandbox: true` plugin REFUSES to load
+  (status `error`) — it never falls back to a silent in-process run.
+  Every refusal, spawn, kill and limit breach lands in the event bell
+  AND in security-audit (`custom.sandbox.*`).
+- **Honest scope**: the sandbox bounds ACCIDENTS (infinite loops, OOM,
+  segfaults) and gives real secret/network/fs hygiene. It is not a
+  prison against deliberately hostile code that reads kernel files by
+  raw syscall — the ecosystem rule stands: install only plugins you have
+  read or trust. Tests: `tests/test_sandbox_v133.py` (41 checks).
 
 ## Deploy discipline
 

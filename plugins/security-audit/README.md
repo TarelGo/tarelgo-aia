@@ -51,3 +51,17 @@ Subscribes to the kernel event bus and appends one JSON line per event to
 
 Zero network, zero new dependencies, zero ports, fail-closed by manifest
 (though it holds no decision hooks — it is pure observation).
+
+## v1.3 — the sandbox / budgets / federation waves (kernel 1.3.3)
+
+Three new event families land in the journal:
+
+- `custom.sandbox.spawned` / `.exceeded` / `.killed` / `.refused` — the
+  plugin subprocess sandbox: every spawn (pid, budgets), every kill
+  (timeout / CPU / OOM) and every fail-closed refusal
+  (`AIA_PLUGIN_SANDBOX=0` with `sandbox: true` in the manifest);
+- `custom.null1.limit_exceeded` / `custom.null1.budget_reset` — the
+  per-NULL1 budget alerts and period clears;
+- `federation.stale` / `federation.unavailable` / `federation.revoked` —
+  the hub client's graceful-degradation transitions and revocation
+  signals.

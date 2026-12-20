@@ -4,6 +4,75 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.3] — the sandbox wave (per-NULL1 budgets + graceful degradation)
+
+Kernel **1.3.2 → 1.3.3** — additive only, no breaking change: in-process
+plugins load exactly as before. No new plugins: everything extends the
+existing PluginManager, null1-core, resource-limiter, tarelgo-hub,
+tests/CI and the docs.
+
+### Added — kernel
+
+- **Plugin subprocess sandbox** (`aia/plugins/sandbox.py`,
+  `aia/plugins/sandbox_host.py`, PluginManager): a manifest with
+  `sandbox: true` runs the plugin in its OWN Python process — JSON-RPC
+  over stdin/stdout, `on_load` / `on_action` / `on_error` / `on_unload`
+  over IPC with per-call wall-clock kill, hard memory ceiling
+  (`RLIMIT_AS`, 256 MB default) and a per-call CPU budget; a child-side
+  audit-hook jail (fs to the plugin data dir, no raw sockets, no
+  process spawn, no `import aia`); secrets travel ONLY per-key over IPC
+  against the declared list (child env carries no kernel env, no .env —
+  keys never in `/proc/<pid>/environ`). Kill / breach -> plugin
+  `degraded` + `custom.sandbox.*` audit events. Fail-closed: with
+  `AIA_PLUGIN_SANDBOX=0` a `sandbox: true` plugin REFUSES to load —
+  never a silent in-process fallback. (TZ item 1)
+- **Federation graceful degradation** (`aia/hub_client.py`,
+  `aia/federation.py`, panel): the client cache of discovery /
+  certificate material (TTL `TARELGO_FED_CACHE_TTL`, default 600 s);
+  the hub down = work on the cache with an honest `stale` mark +
+  "last verified HH:MM"; `federation.stale` / `federation.unavailable` /
+  `federation.revoked` kernel events; the panel indicator
+  **Federation: fresh / stale / unavailable**; `TARELGO_HUB_TRANSPORT=relay`
+  falls back to `direct` with ONE warning (dead flag, no silent 501);
+  the revocation window is documented (~7 min worst case). (TZ item 3)
+
+### Added — plugins (no new plugins, extensions only)
+
+- **null1-core 1.1**: per-NULL1 budgets — usage aggregated per sigil
+  from the bus (tokens, cost by `provider_prices`, tool/hitl counters),
+  limits per NULL1 (override -> class default -> off), soft (alert per
+  period) / hard (deny in the atomic `budget_snapshot.json`) /
+  off, six new actions (`null1_limit_set/get/check`, `null1_usage`,
+  `null1_report`, `null1_top`), `custom.null1.limit_exceeded` /
+  `custom.null1.budget_reset`. (TZ item 2)
+- **resource-limiter 1.1**: the enforcement arm of the hard budgets —
+  blocks the next llm/tool call of an exhausted entity with
+  `denied_by_null1_budget` (fail-closed even in flag mode; the human
+  gate stays reachable). (TZ item 2)
+- **security-audit 1.3**: journals the sandbox, budget and federation
+  event families. (TZ items 1-3 audit)
+- **tarelgo-hub 1.2.1**: the `hub_health` Action Tree node (fresh /
+  stale / unavailable + last verified HH:MM). (TZ item 3)
+
+### Added — tests / CI / docs
+
+- `tests/test_sandbox_v133.py` (41 checks), `tests/test_null1_budget_v133.py`
+  (34), `tests/test_federation_v133_graceful.py` (21). (TZ items 1-3)
+- **Real-Discourse integration**: `docker-compose.test.yml` +
+  `tests/test_temple_integration_discourse.py` — the full temple cycle
+  (put -> post in the Temple category -> recall from Discourse ->
+  forget -> snapshot -> reincarnate on a clean instance), write-behind
+  pending/delivery, checksums, NULL1 on board, no secrets in the
+  journal; `.github/workflows/ci.yml` (the integration job
+  continue-on-error). (TZ item 4)
+- **Bus factor**: `.github/CODEOWNERS` mapped per category with the
+  co-maintainer ladder; CONTRIBUTING "Maintainers" rewritten
+  (criteria: N accepted PRs + kernel knowledge; rights ladder:
+  write on plugins/, review on PRs, core after probation);
+  `docs/MAINTAINERS.md` with the ready-to-post
+  "Find a co-maintainer for core" issue (help wanted). (TZ item 5)
+
+
 ## [Unreleased] — the bundled pack sync (tarelgo-aia-plugins v1.3.6)
 
 The **bundled plugins** are synced from

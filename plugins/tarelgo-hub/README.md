@@ -49,3 +49,14 @@ folder into your `plugins/` directory and enable it on the Plugins page.
 ## License
 
 MIT — (c) 2026 TarelGo ecosystem.
+
+## hub_health (v1.2.1 — the graceful-degradation wave)
+
+`hub_health` renders the kernel's federation freshness indicator:
+**fresh** (the hub answers) / **stale** (the hub is unreachable — work
+continues on the local cache, the text carries the "last verified HH:MM"
+stamp) / **unavailable** (no verified hub material at all) /
+local-only. Pairs with the kernel events `federation.stale`,
+`federation.unavailable`, `federation.revoked` — a patrol tree can
+subscribe and notify the admin. The revocation window is documented in
+`README-FEDERATION.md` (worst case ~7 min, typically under 2).

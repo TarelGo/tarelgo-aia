@@ -1,9 +1,10 @@
-"""TarelGo AIA — null1-core v1.0 (Plugin API 2.0, opt-in).
+"""TarelGo AIA — null1-core v1.1 (Plugin API 2.0, opt-in).
 
-The NULL1 flight deck: the entity-centric VIEWER and RETENTION MANAGER of
-the pack's logs. Where tarelgo-logs is the raw recorder (the byte-stable
-JSONL source of truth, full payloads, FTS5 search), null1-core is the
-deck around it — the per-entity index a human actually reads:
+The NULL1 flight deck: the entity-centric VIEWER, RETENTION MANAGER and
+BUDGET KEEPER of the pack's logs. Where tarelgo-logs is the raw recorder
+(the byte-stable JSONL source of truth, full payloads, FTS5 search),
+null1-core is the deck around it — the per-entity index a human actually
+reads:
 
   - it rides the kernel event bus PASSIVELY (same catalogue as the
     recorder, plus the temple identity and the security findings) and
@@ -29,6 +30,19 @@ Per-source health: the deck tracks the recorder through the bus
 away the deck keeps serving its own index and reports degraded — a
 viewer that dies with its source is not a viewer.
 
+BUDGETS (v1.1, the per-NULL1 hard-limits wave): every llm/tool/hitl
+movement on the bus is aggregated PER SIGIL into a bounded usage table
+(tokens, cost, llm/tool/hitl counts). Limits resolve per NULL1: a
+per-sigil override, else the class default (CORE/PLUGIN/OTHER), else 0
+(= off). Enforcement: soft = one alert per period (custom.null1.limit_
+exceeded, journal warn); hard = the kernel kv snapshot `null1:budget`
+carries the deny list, and resource-limiter's hook chain BLOCKS the next
+llm/tool call with `denied_by_null1_budget` (fail-closed — the budget
+bites at the KERNEL, not after it). Periods roll over naturally with the
+calendar day/month; a cleared deny emits custom.null1.budget_reset.
+Cost: config `provider_prices` (USD per 1M tokens per provider); unset
+providers cost 0 — honest zero until you fill the table.
+
 NAMING (the NULL1 convention, same as temple / sigil-directory): inside
 the code/API/DB the field is `sigil` and the value is always NULL1-...;
 everything a human sees — panel text, action output, errors, reports —
@@ -44,6 +58,7 @@ network, fail-open observer. Ships disabled.
 """
 import gzip
 import json
+import os
 import re
 import sqlite3
 import threading
@@ -71,6 +86,13 @@ AUDIT_EVENTS = [
     "custom.temple.store", "custom.temple.denied", "custom.temple.import",
     "custom.security.injection", "custom.dlp.finding",
     "custom.limiter.exceeded", PRUNED_EVENT,
+    # the sandbox wave (kernel 1.3.3): spawn/kill/limit-breach/refusal
+    "custom.sandbox.spawned", "custom.sandbox.exceeded",
+    "custom.sandbox.killed", "custom.sandbox.refused",
+    # the federation graceful-degradation wave: hub health transitions
+    "federation.stale", "federation.unavailable", "federation.revoked",
+    # this plugin's own budget signals (archived in the deck as well)
+    "custom.null1.limit_exceeded", "custom.null1.budget_reset",
 ]
 
 LEVELS = {"debug": 10, "info": 20, "warn": 30, "error": 40}
@@ -135,6 +157,25 @@ CREATE INDEX IF NOT EXISTS idx_ev_class  ON events(rclass, level);
 CREATE TABLE IF NOT EXISTS sigils(
     agent_id TEXT PRIMARY KEY, sigil TEXT, class TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS kvs(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS usage(
+    sigil      TEXT NOT NULL,
+    day        TEXT NOT NULL,          -- YYYY-MM-DD (local calendar)
+    tokens     INTEGER DEFAULT 0,      -- the kernel reports one total per call
+    tokens_in  INTEGER DEFAULT 0,      -- provider detail columns (forward-ready;
+    tokens_out INTEGER DEFAULT 0,      --  today both stay 0, see README)
+    cost_mus   INTEGER DEFAULT 0,      -- micro-USD (integer math, no drift)
+    llm        INTEGER DEFAULT 0,
+    tool       INTEGER DEFAULT 0,
+    hitl       INTEGER DEFAULT 0,
+    PRIMARY KEY(sigil, day)
+);
+CREATE INDEX IF NOT EXISTS idx_usage_day ON usage(day);
+CREATE TABLE IF NOT EXISTS usage_min(
+    sigil  TEXT NOT NULL,
+    minute TEXT NOT NULL,              -- YYYY-MM-DDTHH:MM (local)
+    tool   INTEGER DEFAULT 0,
+    PRIMARY KEY(sigil, minute)
+);
 """
 
 # plugin-name -> last lifecycle state seen on the bus ("up"/"down"/"failed")
@@ -326,8 +367,9 @@ def _kind_of(event):
         return "rag"
     if event.startswith("custom.temple."):
         return "temple"
-    if event in ("custom.security.injection", "custom.dlp.finding",
-                 "custom.limiter.exceeded"):
+    if (event.startswith("custom.sandbox.") or event.startswith("federation.")
+            or event in ("custom.security.injection", "custom.dlp.finding",
+                         "custom.limiter.exceeded")):
         return "security_audit"
     if event.startswith("custom."):
         return "audit"
@@ -434,6 +476,289 @@ def _evict():
               (row["sigil"], row["c"] - per))
 
 
+# ----------------------------------------------------------- budgets (v1.1)
+ENFORCEMENT_MODES = ("off", "soft", "hard")
+LIMIT_KEYS = ("tokens_per_day", "cost_per_month", "tool_calls_per_min")
+# The enforcement contract with resource-limiter is a FILE, not an import:
+# null1-core stays a zero-kernel-coupling observer, the limiter reads the
+# snapshot atomically from data/plugins/null1-core/budget_snapshot.json.
+_SNAPSHOT_FILE = "budget_snapshot.json"
+_SNAPSHOT_SIGIL_CAP = 256
+
+
+def _enforcement():
+    mode = str(_cfg("enforcement", "soft")).strip().lower()
+    return mode if mode in ENFORCEMENT_MODES else "soft"
+
+
+def _limit_defaults():
+    """class -> {limit_key: value}. Config `limit_defaults` is JSON over
+    all-zero defaults (0 = the limit is OFF — the pack never blocks
+    anything until the admin writes a ceiling)."""
+    out = {cls: {k: 0 for k in LIMIT_KEYS} for cls in CLASSES}
+    raw = _cfg("limit_defaults", "")
+    if raw:
+        try:
+            conf = json.loads(raw)
+            if isinstance(conf, dict):
+                for cls, limits in conf.items():
+                    c = str(cls).strip().upper()
+                    if c in CLASSES and isinstance(limits, dict):
+                        for k, v in limits.items():
+                            if k in LIMIT_KEYS:
+                                out[c][k] = max(0, float(v))
+        except (ValueError, TypeError):
+            pass
+    return out
+
+
+def _limit_overrides():
+    """Admin-set per-NULL1 (or class:CORE) overrides, persisted in kv."""
+    raw = _kv_get("null1:limit_overrides", "")
+    try:
+        conf = json.loads(raw) if raw else {}
+        return conf if isinstance(conf, dict) else {}
+    except ValueError:
+        return {}
+
+
+def _prices():
+    """provider -> USD per 1M tokens. Config `provider_prices` is JSON;
+    an unlisted provider costs 0 (honest zero)."""
+    raw = _cfg("provider_prices", "")
+    try:
+        conf = json.loads(raw) if raw else {}
+        return conf if isinstance(conf, dict) else {}
+    except ValueError:
+        return {}
+
+
+def _price_of(provider):
+    try:
+        return max(0.0, float(_prices().get(str(provider or ""), 0.0)))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _rclass_of(sigil):
+    return _rclass(sigil, _breed_of(sigil), "x" if sigil else "")
+
+
+def _effective_limits(sigil):
+    """override(sigil) -> override(class:X) -> default(class)."""
+    rclass = _rclass_of(sigil) if sigil else "OTHER"
+    defaults = _limit_defaults()
+    overrides = _limit_overrides()
+    eff = dict(defaults.get(rclass) or {})
+    cls_override = overrides.get(f"class:{rclass}") or {}
+    if isinstance(cls_override, dict):
+        for k, v in cls_override.items():
+            if k in LIMIT_KEYS:
+                eff[k] = max(0.0, float(v))
+    sig_override = overrides.get(sigil or "") or {}
+    if isinstance(sig_override, dict):
+        for k, v in sig_override.items():
+            if k in LIMIT_KEYS:
+                eff[k] = max(0.0, float(v))
+    return eff, rclass
+
+
+def _period_keys(now=None):
+    now = now or time.localtime()
+    return (time.strftime("%Y-%m-%d", now), time.strftime("%Y-%m", now))
+
+
+def _usage_bump(sigil, tokens=0, cost_mus=0, llm=0, tool=0, hitl=0):
+    day = _now()[:10]
+    minute = _now()[:16]
+    _exec("INSERT INTO usage(sigil, day, tokens, tokens_in, tokens_out, "
+          "cost_mus, llm, tool, hitl) VALUES(?,?,?,0,0,?,?,?,?) "
+          "ON CONFLICT(sigil, day) DO UPDATE SET tokens=tokens+excluded.tokens, "
+          "cost_mus=cost_mus+excluded.cost_mus, llm=llm+excluded.llm, "
+          "tool=tool+excluded.tool, hitl=hitl+excluded.hitl",
+          (sigil, day, tokens, cost_mus, llm, tool, hitl))
+    if tool:
+        _exec("INSERT INTO usage_min(sigil, minute, tool) VALUES(?,?,?) "
+              "ON CONFLICT(sigil, minute) DO UPDATE SET tool=tool+excluded.tool",
+              (sigil, minute, tool))
+
+
+def _usage_totals(sigil):
+    day, month = _period_keys()
+    row = _q("SELECT COALESCE(SUM(tokens),0) t, COALESCE(SUM(cost_mus),0) c "
+             "FROM usage WHERE sigil=? AND day=?", (sigil, day), "one")
+    mrow = _q("SELECT COALESCE(SUM(cost_mus),0) c FROM usage WHERE sigil=? "
+              "AND day LIKE ?", (sigil, month + "%"), "one")
+    min_row = _q("SELECT COALESCE(SUM(tool),0) t FROM usage_min WHERE sigil=? "
+                 "AND minute=?", (sigil, _now()[:16]), "one")
+    return {"day": day, "month": month,
+            "tokens_day": int(row["t"] or 0),
+            "cost_month_mus": int(mrow["c"] or 0),
+            "tool_min": int(min_row["t"] or 0)}
+
+
+def _over_limits(totals, limits):
+    """(deny_list, breached) — the limits whose ceiling is exceeded NOW."""
+    deny, breached = [], []
+    checks = (("tokens_per_day", totals["tokens_day"],
+               limits.get("tokens_per_day", 0)),
+              ("cost_per_month", totals["cost_month_mus"] / 1_000_000.0,
+               limits.get("cost_per_month", 0)),
+              ("tool_calls_per_min", totals["tool_min"],
+               limits.get("tool_calls_per_min", 0)))
+    for name, value, cap in checks:
+        cap = float(cap or 0)
+        if cap <= 0:
+            continue
+        entry = {"limit": name, "value": round(float(value), 6), "cap": cap}
+        breached.append(entry)
+        if value >= cap:
+            deny.append(name)
+    return deny, breached
+
+
+def _emit_budget_event(event, sigil, entries, mode):
+    try:
+        CTX.event_emit(event, {"sigil": sigil,
+                               "limits": entries,
+                               "enforcement": mode,
+                               "source": "null1-core"})
+    except Exception:
+        pass
+
+
+def _budget_refresh(sigil):
+    """Recompute one sigil's budget state, alert (soft/hard once per
+    period), maintain the kernel kv snapshot resource-limiter enforces
+    (fail-closed, no plugin-to-plugin imports), and emit budget_reset when
+    a period rolled over and the old deny cleared."""
+    totals = _usage_totals(sigil)
+    limits, _rclass = _effective_limits(sigil)
+    deny, breached = _over_limits(totals, limits)
+    mode = _enforcement()
+    if breached and mode != "off":
+        day, month = _period_keys()
+        fresh = [e for e in breached
+                 if _kv_get(f"null1:alerted:{sigil}:{e['limit']}"
+                            f":{day if e['limit'] == 'tokens_per_day' else month}")
+                 is None]
+        for e in fresh:
+            period = day if e["limit"] == "tokens_per_day" else month
+            _kv_set(f"null1:alerted:{sigil}:{e['limit']}:{period}", _now())
+            _emit_budget_event("custom.null1.limit_exceeded", sigil,
+                               [e], mode)
+            try:
+                CTX.log("warn", f"NULL1 budget {'DENY (hard)' if deny else 'alert (soft)'}"
+                                f" — {sigil} {e['limit']}: {e['value']} >= {e['cap']}")
+            except Exception:
+                pass
+    # ---- the snapshot file (the resource-limiter enforcement point)
+    snap = _snapshot_read()
+    sigils = snap.get("sigils") if isinstance(snap.get("sigils"), dict) else {}
+    agents = snap.get("agents") if isinstance(snap.get("agents"), dict) else {}
+    prev = sigils.get(sigil) or {}
+    if (prev.get("deny") and not deny and prev.get("day") == totals["day"]
+            and prev.get("month") == totals["month"]):
+        pass  # deny lifted within the same period — admin intervention
+    elif prev.get("deny") and not deny:
+        _emit_budget_event("custom.null1.budget_reset", sigil,
+                           [{"limit": k} for k in prev.get("deny", [])], mode)
+    sigils[sigil] = {"day": totals["day"], "month": totals["month"],
+                     "tokens_day": totals["tokens_day"],
+                     "cost_month_mus": totals["cost_month_mus"],
+                     "tool_min": totals["tool_min"],
+                     "limits": limits,
+                     # ONLY hard mode puts the deny list where the limiter
+                     # can act on it: soft = alert, never block.
+                     "deny": deny if mode == "hard" else [],
+                     "breached": [b["limit"] for b in breached],
+                     "updated": _now()}
+    if len(sigils) > _SNAPSHOT_SIGIL_CAP:   # keep the freshest 256
+        ordered = sorted(sigils.items(),
+                         key=lambda kv: kv[1].get("updated") or "",
+                         reverse=True)
+        sigils = dict(ordered[:_SNAPSHOT_SIGIL_CAP])
+    agents = {a: s for a, s in agents.items() if sigils.get(s)}
+    if sigil:
+        _snapshot_write({"generated": _now(), "enforcement": mode,
+                         "sigils": sigils, "agents": agents})
+    return {"sigil": sigil, "totals": totals, "limits": limits,
+            "deny": deny, "breached": breached, "mode": mode}
+
+
+def _snapshot_read() -> dict:
+    raw = ""
+    try:
+        raw = CTX.data_path(_SNAPSHOT_FILE).read_text(encoding="utf-8")
+    except Exception:
+        return {}
+    try:
+        snap = json.loads(raw)
+        return snap if isinstance(snap, dict) else {}
+    except ValueError:
+        return {}
+
+
+def _snapshot_write(snap: dict) -> None:
+    """Atomic write: tmp + os.replace, so the limiter never reads a torn
+    file mid-update."""
+    try:
+        path = CTX.data_path(_SNAPSHOT_FILE)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(snap, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
+def _agents_snapshot_add(agent_id, sigil):
+    """Mirror agent_id -> sigil into the snapshot so resource-limiter can
+    resolve the budget of the run's agent without importing this plugin."""
+    if not agent_id or not sigil:
+        return
+    snap = _snapshot_read()
+    agents = snap.get("agents") if isinstance(snap.get("agents"), dict) else {}
+    agents[str(agent_id)[:64]] = sigil
+    if len(agents) > _SNAPSHOT_SIGIL_CAP:
+        agents = dict(list(agents.items())[-_SNAPSHOT_SIGIL_CAP:])
+    snap["agents"] = agents
+    snap.setdefault("sigils", {})
+    _snapshot_write(snap)
+
+
+def _usage_tick(envelope):
+    """The budget observer: every llm/tool/hitl movement on the bus lands
+    in the per-NULL1 usage tables. Unattributable traffic (no sigil) is
+    never counted — a budget without identity is a guess, and this deck
+    does not guess."""
+    try:
+        event = str(envelope.get("event") or "")
+        data = envelope.get("data")
+        if not isinstance(data, dict):
+            return
+        if event not in ("llm.call.finished", "tool.call.started",
+                         "approval.requested"):
+            return
+        agent = str(data.get("agent_name") or data.get("agent") or "").strip()[:64]
+        sigil = _sigil_norm(data.get("sigil") or data.get("agent_sigil")) \
+            or _sigil_for_agent(agent)
+        if not sigil or not _sigil_valid(sigil):
+            return
+        if event == "llm.call.finished":
+            tokens = max(0, int(float(data.get("tokens") or 0)))
+            price = _price_of(str(data.get("provider") or ""))
+            _usage_bump(sigil, tokens=tokens,
+                        cost_mus=int(round(tokens * price)), llm=1)
+        elif event == "tool.call.started":
+            _usage_bump(sigil, tool=1)
+        else:
+            _usage_bump(sigil, hitl=1)
+        _budget_refresh(sigil)
+    except Exception:
+        pass  # the budget observer stays fail-open like the deck itself
+
+
 # ----------------------------------------------------------- event handling
 def _learn_identity(data):
     """custom.temple.sigil: learn the identity and BACKFILL the rows that
@@ -452,6 +777,7 @@ def _learn_identity(data):
         _exec("UPDATE events SET sigil=?, rclass=? WHERE agent_id=? "
               "AND sigil=''",
               (sigil, _rclass(sigil, breed, agent), agent))
+        _agents_snapshot_add(agent, sigil)
         _evict()
     except Exception:
         pass
@@ -523,7 +849,8 @@ def _sigil_for_agent(agent):
 
 
 def _observe(envelope):
-    """The one bus handler: observe, capsule, never raise, never decide."""
+    """The one bus handler: observe, capsule, count, never raise, never
+    decide (the budget decisions belong to the limiter's hook chain)."""
     try:
         if not _ready() or not isinstance(envelope, dict):
             return
@@ -535,6 +862,7 @@ def _observe(envelope):
         if event == "custom.temple.sigil":
             return
         _capsule(envelope)
+        _usage_tick(envelope)
     except Exception:
         pass
 
@@ -1148,6 +1476,310 @@ def action_null1_gc_status(params, run_ctx):
         return True, json.dumps(status, ensure_ascii=False)
     except Exception as e:
         return False, "null1_gc_status failed: %s" % e
+
+
+# ---------------------------------------------------- budgets actions (1.1)
+def _budget_target(p):
+    """Resolve the target of a limit action: sigil | class. Returns
+    (sigil, class_key, error)."""
+    sigil = _sigil_norm(p.get("sigil"))
+    if sigil:
+        if not _sigil_valid(sigil):
+            return "", "", ("неверный формат NULL1: %s…" % sigil[:14])
+        return sigil, "", ""
+    cls = str(p.get("class") or "").strip().upper()
+    if cls:
+        if cls not in CLASSES:
+            return "", "", ("класс должен быть одним из: %s"
+                            % ", ".join(CLASSES))
+        return "", f"class:{cls}", ""
+    return "", "", "укажите sigil (NULL1 целиком) или class=CORE|PLUGIN|OTHER"
+
+
+def action_null1_limit_set(params, run_ctx):
+    """null1_limit_set: задать лимит одной сущности (sigil) или целого
+    класса (class=CORE|PLUGIN|OTHER) — tokens_per_day, cost_per_month
+    (USD за месяц), tool_calls_per_min. 0 = лимит выключен. Сохраняется
+    в kv и действует сразу (следующий вызов уже под ним)."""
+    try:
+        if not _ready():
+            return False, "null1-core is not loaded (on_load did not run)"
+        p = params or {}
+        sigil, cls_key, err = _budget_target(p)
+        if err:
+            return False, err
+        overrides = _limit_overrides()
+        target = sigil or cls_key
+        slot = overrides.setdefault(target, {})
+        applied = {}
+        for key, value in ((k, p.get(k)) for k in LIMIT_KEYS):
+            if value is None or value == "":
+                continue
+            try:
+                num = max(0.0, float(value))
+            except (TypeError, ValueError):
+                return False, ("плохое значение %s=%r — число >= 0"
+                               % (key, value))
+            slot[key] = num
+            applied[key] = num
+        if not applied:
+            return False, ("нечего менять: передайте хотя бы один из "
+                           + ", ".join(LIMIT_KEYS))
+        _kv_set("null1:limit_overrides", json.dumps(overrides,
+                                                    ensure_ascii=False))
+        eff, rclass = (_effective_limits(sigil) if sigil
+                       else (overrides.get(cls_key) or {}, cls_key.split(":")[-1]))
+        try:
+            CTX.log("info", f"limit set for {target}: {json.dumps(applied)} "
+                            f"(effective {json.dumps(eff)}, "
+                            f"enforcement {_enforcement()})")
+        except Exception:
+            pass
+        return True, json.dumps({
+            "target": target, "rclass": rclass,
+            "applied": applied, "effective": eff,
+            "enforcement": _enforcement(),
+            "text": "лимиты %s обновлены: %s (режим %s)"
+                    % (target, json.dumps(applied), _enforcement()),
+        }, ensure_ascii=False)
+    except Exception as e:
+        return False, "null1_limit_set failed: %s" % e
+
+
+def action_null1_limit_get(params, run_ctx):
+    """null1_limit_get: действующие лимиты (override → класс → дефолт),
+    текущее потребление и режим enforcement. Без sigil — вся таблица:
+    дефолты по классам + список оверрайдов."""
+    try:
+        if not _ready():
+            return False, "null1-core is not loaded (on_load did not run)"
+        p = params or {}
+        sigil = _sigil_norm(p.get("sigil"))
+        if sigil:
+            if not _sigil_valid(sigil):
+                return False, "неверный формат NULL1: %s…" % sigil[:14]
+            eff, rclass = _effective_limits(sigil)
+            totals = _usage_totals(sigil)
+            deny, _breached = _over_limits(totals, eff)
+            return True, json.dumps({
+                "sigil": sigil, "rclass": rclass, "limits": eff,
+                "usage": totals, "deny": deny,
+                "enforcement": _enforcement(),
+                "overrides": _limit_overrides().get(sigil) or {},
+            }, ensure_ascii=False)
+        snap = _snapshot_read()
+        return True, json.dumps({
+            "defaults_by_class": _limit_defaults(),
+            "overrides": _limit_overrides(),
+            "enforcement": _enforcement(),
+            "tracked_sigils": sorted((snap.get("sigils") or {}).keys()),
+            "prices": _prices(),
+        }, ensure_ascii=False)
+    except Exception as e:
+        return False, "null1_limit_get failed: %s" % e
+
+
+def action_null1_limit_check(params, run_ctx):
+    """null1_limit_check: «если бы вызов случился сейчас — прошёл бы?» —
+    текущее потребление vs лимиты, запас (headroom), список deny."""
+    try:
+        if not _ready():
+            return False, "null1-core is not loaded (on_load did not run)"
+        p = params or {}
+        sigil = _sigil_norm(p.get("sigil"))
+        if not sigil or not _sigil_valid(sigil):
+            return False, "укажите sigil (NULL1 целиком)"
+        eff, rclass = _effective_limits(sigil)
+        totals = _usage_totals(sigil)
+        deny, breached = _over_limits(totals, eff)
+        headroom = {}
+        for key in LIMIT_KEYS:
+            cap = float(eff.get(key) or 0)
+            if cap <= 0:
+                headroom[key] = None   # limit off
+            elif key == "tokens_per_day":
+                headroom[key] = max(0, cap - totals["tokens_day"])
+            elif key == "cost_per_month":
+                headroom[key] = max(0.0, cap - totals["cost_month_mus"] / 1e6)
+            else:
+                headroom[key] = max(0, cap - totals["tool_min"])
+        return True, json.dumps({
+            "sigil": sigil, "rclass": rclass, "limits": eff,
+            "usage": totals, "headroom": headroom,
+            "would_deny": deny, "breached": breached,
+            "enforcement": _enforcement(),
+            "verdict": ("BLOCKED (hard)" if deny and _enforcement() == "hard"
+                        else "alerted (soft)" if breached
+                        else "ok"),
+        }, ensure_ascii=False)
+    except Exception as e:
+        return False, "null1_limit_check failed: %s" % e
+
+
+def _usage_rows(sigil, period, hours):
+    """(where, args) for the usage queries of the chosen period."""
+    where, args = [], []
+    day, month = _period_keys()
+    if sigil:
+        where.append("sigil=?")
+        args.append(sigil)
+    if period == "day":
+        where.append("day=?")
+        args.append(day)
+    elif period == "month":
+        where.append("day LIKE ?")
+        args.append(month + "%")
+    elif period == "week":
+        cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - 7 * 86400))
+        where.append("day>=?")
+        args.append(cutoff)
+    elif hours and hours > 0:
+        cutoff = time.strftime("%Y-%m-%d",
+                               time.localtime(time.time() - hours * 86400))
+        where.append("day>=?")
+        args.append(cutoff)
+    return where, args
+
+
+def action_null1_usage(params, run_ctx):
+    """null1_usage: расход сущности (sigil) или классов за период
+    (period=day|week|month) — tokens, cost_usd, llm/tool/hitl счётчики."""
+    try:
+        if not _ready():
+            return False, "null1-core is not loaded (on_load did not run)"
+        p = params or {}
+        period = str(p.get("period") or "day").strip().lower()
+        if period not in ("day", "week", "month"):
+            return False, "период — day|week|month, а не %r" % period[:16]
+        sigil = _sigil_norm(p.get("sigil"))
+        if sigil and not _sigil_valid(sigil):
+            return False, "неверный формат NULL1: %s…" % sigil[:14]
+        where, args = _usage_rows(sigil, period, 0)
+        cond = (" WHERE " + " AND ".join(where)) if where else ""
+        row = _q("SELECT COALESCE(SUM(tokens),0) t, COALESCE(SUM(cost_mus),0) c,"
+                 " COALESCE(SUM(llm),0) l, COALESCE(SUM(tool),0) tl,"
+                 " COALESCE(SUM(hitl),0) h FROM usage" + cond,
+                 tuple(args), "one")
+        out = {
+            "sigil": sigil or None, "period": period,
+            "tokens": int(row["t"] or 0),
+            "cost_usd": round(int(row["c"] or 0) / 1e6, 6),
+            "llm_calls": int(row["l"] or 0),
+            "tool_calls": int(row["tl"] or 0),
+            "hitl_calls": int(row["h"] or 0),
+            "prices_note": "cost по config provider_prices (USD за 1M токенов); "
+                           "незаполненные провайдеры стоят 0",
+        }
+        if not sigil:
+            by_class = {}
+            for r in _q("SELECT sigil FROM usage" + cond + " GROUP BY sigil",
+                        tuple(args)):
+                cls = _rclass_of(r["sigil"])
+                bucket = by_class.setdefault(cls, {"tokens": 0, "cost_mus": 0,
+                                                   "llm": 0, "tool": 0,
+                                                   "hitl": 0, "entities": 0})
+                ur, _ = _usage_rows(r["sigil"], period, 0)
+                ucond = (" WHERE " + " AND ".join(ur)) if ur else ""
+                urow = _q("SELECT COALESCE(SUM(tokens),0) t,"
+                          " COALESCE(SUM(cost_mus),0) c, COALESCE(SUM(llm),0) l,"
+                          " COALESCE(SUM(tool),0) tl, COALESCE(SUM(hitl),0) h"
+                          " FROM usage" + ucond, tuple(ur), "one")
+                bucket["tokens"] += int(urow["t"] or 0)
+                bucket["cost_mus"] += int(urow["c"] or 0)
+                bucket["llm"] += int(urow["l"] or 0)
+                bucket["tool"] += int(urow["tl"] or 0)
+                bucket["hitl"] += int(urow["h"] or 0)
+                bucket["entities"] += 1
+            for b in by_class.values():
+                b["cost_usd"] = round(b.pop("cost_mus") / 1e6, 6)
+            out["by_class"] = by_class
+        return True, json.dumps(out, ensure_ascii=False)
+    except Exception as e:
+        return False, "null1_usage failed: %s" % e
+
+
+def action_null1_report(params, run_ctx):
+    """null1_report: сводный отчёт по бюджетам за период — кто сколько
+    потратил, у кого лимиты нарушены, чей вызов заблокирован (hard)."""
+    try:
+        if not _ready():
+            return False, "null1-core is not loaded (on_load did not run)"
+        p = params or {}
+        period = str(p.get("period") or "day").strip().lower()
+        if period not in ("day", "week", "month"):
+            return False, "период — day|week|month, а не %r" % period[:16]
+        snap = _snapshot_read()
+        sigils_state = snap.get("sigils") if isinstance(snap.get("sigils"), dict) else {}
+        entities = []
+        for sigil, state in sorted(sigils_state.items(),
+                                   key=lambda kv: -int(kv[1].get("tokens_day") or 0)):
+            eff, rclass = _effective_limits(sigil)
+            deny, breached = _over_limits(state, eff)
+            entities.append({
+                "sigil": sigil, "rclass": rclass,
+                "tokens_day": state.get("tokens_day", 0),
+                "cost_month_usd": round(int(state.get("cost_month_mus") or 0) / 1e6, 6),
+                "tool_min": state.get("tool_min", 0),
+                "limits": eff, "deny": deny,
+                "breached": [b["limit"] for b in breached],
+                "verdict": ("BLOCKED (hard)" if deny and _enforcement() == "hard"
+                            else "alerted (soft)" if breached else "ok"),
+            })
+        blocked = [e for e in entities if e["deny"]
+                   and _enforcement() == "hard"]
+        return True, json.dumps({
+            "period": period, "enforcement": _enforcement(),
+            "tracked": len(entities),
+            "entities": entities[:50],
+            "blocked_now": [{"sigil": e["sigil"], "deny": e["deny"]}
+                            for e in blocked],
+            "text": ("NULL1 budgets: %d tracked, enforcement=%s, blocked=%d"
+                     % (len(entities), _enforcement(), len(blocked))),
+        }, ensure_ascii=False)
+    except Exception as e:
+        return False, "null1_report failed: %s" % e
+
+
+def action_null1_top(params, run_ctx):
+    """null1_top: топ потребителей за период по метрике (tokens|cost|tool|hitl)."""
+    try:
+        if not _ready():
+            return False, "null1-core is not loaded (on_load did not run)"
+        p = params or {}
+        period = str(p.get("period") or "day").strip().lower()
+        if period not in ("day", "week", "month"):
+            return False, "период — day|week|month, а не %r" % period[:16]
+        metric = str(p.get("metric") or "tokens").strip().lower()
+        col = {"tokens": "SUM(tokens)", "cost": "SUM(cost_mus)",
+               "tool": "SUM(tool)", "tool_calls": "SUM(tool)",
+               "hitl": "SUM(hitl)", "llm": "SUM(llm)"}.get(metric)
+        if not col:
+            return False, ("метрика — tokens|cost|tool|hitl|llm, а не %r"
+                           % metric[:24])
+        try:
+            n = max(1, min(50, int(float(p.get("n") or 10))))
+        except (TypeError, ValueError):
+            n = 10
+        where, args = _usage_rows(None, period, 0)
+        cond = (" WHERE " + " AND ".join(where)) if where else ""
+        rows = _q("SELECT sigil, %s v FROM usage%s GROUP BY sigil "
+                  "ORDER BY v DESC LIMIT ?" % (col, cond),
+                  tuple(args) + (n,))
+        out = []
+        for r in rows:
+            entry = {"sigil": r["sigil"], "rclass": _rclass_of(r["sigil"]),
+                     "value": int(r["v"] or 0)}
+            if metric == "cost":
+                entry["value_usd"] = round(entry["value"] / 1e6, 6)
+                entry["value"] = entry["value_usd"]
+            out.append(entry)
+        return True, json.dumps({
+            "metric": metric, "period": period, "top": out,
+            "text": "top %s: %s" % (metric, "; ".join(
+                "%s=%s" % (e["sigil"][:16] + "…", e["value"]) for e in out[:5])),
+        }, ensure_ascii=False)
+    except Exception as e:
+        return False, "null1_top failed: %s" % e
 
 
 # -------------------------------------------------------------- lifecycle

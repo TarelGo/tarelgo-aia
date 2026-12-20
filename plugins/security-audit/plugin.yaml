@@ -1,5 +1,5 @@
 name: security-audit
-version: 1.2.1
+version: 1.3.0
 api: ">=2.0"
 description: >
   The free, default-on flight recorder of TarelGo AIA. Subscribes to the
@@ -61,6 +61,15 @@ events:
   - custom.temple.sigil
   - custom.temple.denied
   - custom.logs.pruned
+  - custom.sandbox.spawned
+  - custom.sandbox.exceeded
+  - custom.sandbox.killed
+  - custom.sandbox.refused
+  - custom.null1.limit_exceeded
+  - custom.null1.budget_reset
+  - federation.stale
+  - federation.unavailable
+  - federation.revoked
 on_failure: fail-closed
 default_on: true
 provides_ui_config: true

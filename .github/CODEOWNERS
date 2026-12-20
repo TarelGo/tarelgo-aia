@@ -1,8 +1,107 @@
 # Bus factor: every path is owned, a co-maintainer is welcome.
-# See CONTRIBUTING.md — "Maintainers".
+# See CONTRIBUTING.md — "Maintainers" and docs/MAINTAINERS.md for the
+# co-maintainer ladder (criteria, rights, the "Find a co-maintainer for
+# core" issue draft).
+#
+# Kernel 1.3.3 (the sandbox wave): the category mapping is explicit — a
+# future co-maintainer starts on plugins/<category>/ review, NEVER on the
+# kernel (see the rights ladder in docs/MAINTAINERS.md).
 
 * @TarelGo
+
+# ---- the core (kernel): the owner + the future co-maintainer only ----
 /aia/ @TarelGo
-/plugins/ @TarelGo
+/aia/plugins/sandbox.py @TarelGo
+/aia/plugins/sandbox_host.py @TarelGo
+/aia/plugins/manager.py @TarelGo
+/aia/hub_client.py @TarelGo
+/aia/federation.py @TarelGo
+/tests/ @TarelGo
+/.github/workflows/ @TarelGo
+/docker-compose.test.yml @TarelGo
+/SECURITY.md @TarelGo
+/PLUGIN_API.md @TarelGo
+/CHANGELOG.md @TarelGo
+
+# ---- plugins: by category (co-maintainers start here) ----
+# memory & identity (temple family)
+/plugins/temple/ @TarelGo
+/plugins/tarelgo-logs/ @TarelGo
+/plugins/null1-core/ @TarelGo
+/plugins/sigil-directory/ @TarelGo
+/plugins/sigil-reputation/ @TarelGo
+# security & observability
+/plugins/security-audit/ @TarelGo
+/plugins/resource-limiter/ @TarelGo
+/plugins/prompt-injection-guard/ @TarelGo
+/plugins/text-guard/ @TarelGo
+/plugins/tool-call-policy-enforcer/ @TarelGo
+/plugins/session-isolation-guard/ @TarelGo
+/plugins/dlp-redaction/ @TarelGo
+/plugins/behavioral-anomaly-detector/ @TarelGo
+/plugins/plugin-supply-chain-guard/ @TarelGo
+/plugins/security-regression-runner/ @TarelGo
+/plugins/net-doctor/ @TarelGo
+/plugins/diagnostics-dashboard/ @TarelGo
+/plugins/diagnostics-station/ @TarelGo
+# federation & hub
+/plugins/tarelgo-hub/ @TarelGo
+/plugins/webhook-hub/ @TarelGo
+/plugins/notify-hub/ @TarelGo
+# transports & publishers
+/plugins/telegram-approval/ @TarelGo
+/plugins/telegram-comments/ @TarelGo
+/plugins/telegram-link/ @TarelGo
+/plugins/telegram-publisher/ @TarelGo
+/plugins/discord-approval/ @TarelGo
+/plugins/discord-comments/ @TarelGo
+/plugins/discord-publisher/ @TarelGo
+/plugins/x-publisher/ @TarelGo
+/plugins/x-commenter/ @TarelGo
+/plugins/reddit-publisher/ @TarelGo
+/plugins/reddit-commenter/ @TarelGo
+/plugins/mastodon-publisher/ @TarelGo
+/plugins/bluesky-publisher/ @TarelGo
+/plugins/linkedin-publisher/ @TarelGo
+/plugins/medium-publisher/ @TarelGo
+/plugins/hashnode-publisher/ @TarelGo
+/plugins/devto-publisher/ @TarelGo
+/plugins/ghost-publisher/ @TarelGo
+/plugins/wordpress-publisher/ @TarelGo
+/plugins/vk-publisher/ @TarelGo
+/plugins/email-link/ @TarelGo
+/plugins/whatsapp-adapter/ @TarelGo
+/plugins/wechat-adapter/ @TarelGo
+/plugins/max-adapter/ @TarelGo
+# content & automation
+/plugins/task-composer/ @TarelGo
+/plugins/rss-reader/ @TarelGo
+/plugins/page-watch/ @TarelGo
+/plugins/hashtag-tracker/ @TarelGo
+/plugins/brand-mention-listener/ @TarelGo
+/plugins/ways-pro/ @TarelGo
+/plugins/searxng-search/ @TarelGo
+/plugins/files-io/ @TarelGo
+/plugins/multimodal-preprocessor/ @TarelGo
+/plugins/mcp-bridge/ @TarelGo
+/plugins/discourse-bridge/ @TarelGo
+/plugins/discourse-lead-tracker/ @TarelGo
+/plugins/tarelgo-github/ @TarelGo
+/plugins/github-bridge/ @TarelGo
+/plugins/web-eye/ @TarelGo
+/plugins/atlas/ @TarelGo
+/plugins/courier/ @TarelGo
+/plugins/scribe/ @TarelGo
+/plugins/pride-call/ @TarelGo
+# tooling & docs
+/plugins/plugin-forge/ @TarelGo
+/plugins/service-onboarder/ @TarelGo
+/plugins/tarelgo-desk/ @TarelGo
+/plugins/compliance-evidence-chain/ @TarelGo
+/plugins/utm-link-builder/ @TarelGo
+/plugins/example-hello/ @TarelGo
+/plugins/specs/ @TarelGo
+
+# ---- services next to the core ----
 /nest/ @TarelGo
 /temple-issuer/ @TarelGo

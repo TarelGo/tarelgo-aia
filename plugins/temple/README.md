@@ -210,3 +210,17 @@ PYTHONPATH=<клон tarelgo-aia> python3 -m pytest plugins/temple/tests/ -q
 # 71 passed: легаси v1-поведение, драйверная волна v2, синтез v3,
 # конвенция NULL1 и анти-спуфинг v3.1
 ```
+
+Интеграционный прогон с РЕАЛЬНЫМ Discourse (полный цикл: put → пост в
+категории Храма → recall из Discourse → forget → snapshot → reincarnate
+на чистом инстансе; write-behind: недоступен → pending → доставлено;
+checksum; NULL1 в тегах; журнал security-audit без секретов) — одна
+команда:
+
+```bash
+docker compose -f docker-compose.test.yml up --abort-on-container-exit test
+```
+
+Compose-стек и сценарий: `docker-compose.test.yml` в корне репозитория +
+`tests/test_temple_integration_discourse.py` (без env аккуратно SKIP,
+CI-джоб `integration-discourse` — continue-on-error).

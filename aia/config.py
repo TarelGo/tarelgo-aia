@@ -14,7 +14,10 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "1.3.2"
+# v1.3.3 (sandbox wave): additive kernel changes only — the plugin subprocess
+# sandbox, the federation graceful-degradation knobs and the per-NULL1 budget
+# snapshot key. No breaking change: in-process plugins load exactly as before.
+VERSION = "1.3.3"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -173,6 +176,17 @@ PLUGIN_INGESTS_PER_DAY = max(1, int(env("AIA_PLUGIN_INGESTS_PER_DAY", "500")))
 PLUGIN_HOOK_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_HOOK_TIMEOUT", "15")))
 PLUGIN_ACTION_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_ACTION_TIMEOUT", "20")))
 PLUGIN_TASK_NAME_CAP = 120          # max chars of a plugin-submitted task name
+# v1.3.3 (sandbox wave): the plugin subprocess sandbox. Master switch:
+# AIA_PLUGIN_SANDBOX=0 makes the mechanism UNAVAILABLE — a manifest with
+# `sandbox: true` then REFUSES to load (fail-closed), it never falls back
+# to a silent in-process run.
+PLUGIN_SANDBOX_ON = env("AIA_PLUGIN_SANDBOX", "1") == "1"
+# Hard memory ceiling of a sandboxed plugin process (RLIMIT_AS, applied
+# inside the child before the plugin module is imported).
+PLUGIN_SANDBOX_MEMORY_MB = max(64, int(env("AIA_PLUGIN_SANDBOX_MEMORY_MB", "256")))
+# Per-call CPU budget of a sandboxed plugin (rusage delta, kernel-side
+# kill on breach). The lifetime RLIMIT_CPU floor is applied in the child.
+PLUGIN_SANDBOX_CPU_SEC = max(1, int(env("AIA_PLUGIN_SANDBOX_CPU_SEC", "15")))
 # v0.6.0 (API 2.0): security hook chain. Every security plugin hook answers
 # within the same budget as ordinary hooks; a chain is a sequence of such
 # calls, so AIA_SECURITY_HOOK_TIMEOUT keeps each ONE bounded. The event bus
@@ -333,6 +347,10 @@ TARELGO_GATE_AI_PROXY_URL = env("TARELGO_GATE_AI_PROXY_URL")        # Ecosystem 
 TARELGO_REPLAY_MAX_AGE = _int("TARELGO_REPLAY_MAX_AGE", 300, 10, 3600)
 TARELGO_REPLAY_MAX_SKEW = _int("TARELGO_REPLAY_MAX_SKEW", 60, 1, 600)
 TARELGO_REVOCATION_CACHE_TTL = _int("TARELGO_REVOCATION_CACHE_TTL", 300, 10, 3600)
+# v1.3.3 (federation graceful degradation): the client-side cache of the hub
+# discovery/certificate material. Older than this TTL = stale (served with a
+# "last verified HH:MM" mark, never silently fresh).
+TARELGO_FED_CACHE_TTL = _int("TARELGO_FED_CACHE_TTL", 600, 60, 86400)
 TARELGO_JOIN_RATE_LIMIT = env("TARELGO_JOIN_RATE_LIMIT", "10/min")
 TARELGO_VERIFY_RATE_LIMIT = env("TARELGO_VERIFY_RATE_LIMIT", "60/min")
 TARELGO_REVOCATION_RATE_LIMIT = env("TARELGO_REVOCATION_RATE_LIMIT", "60/min")

@@ -1,7 +1,7 @@
 name: tarelgo-hub
-version: 1.2.0
+version: 1.2.1
 api: ">=1.2"
-description: "TarelGo Hub / Federation actions for Action Trees: federation state, member list, hub discovery, signed heartbeat. Ships disabled — enable from the Plugins page."
+description: "TarelGo Hub / Federation actions for Action Trees: federation state, member list, hub discovery, hub health (fresh/stale/unavailable, kernel 1.3.3 graceful degradation), signed heartbeat. Ships disabled — enable from the Plugins page."
 entry: plugin.py
 permissions:
   network: []
@@ -26,6 +26,9 @@ actions:
 - name: hub_discovery_refresh
   description: "Fetch discovery.json from the upstream hub (respects the 30 s min interval)."
   function: action_hub_discovery_refresh
+- name: hub_health
+  description: "Federation freshness indicator: fresh / stale / unavailable + the last verified HH:MM stamp (kernel 1.3.3)."
+  function: action_hub_health
 - name: hub_heartbeat
   description: "Send one signed heartbeat to the upstream hub now."
   function: action_hub_heartbeat

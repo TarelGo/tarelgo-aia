@@ -95,16 +95,26 @@ Suggested PR checklist is enforced by `.github/pull_request_template.md`.
 |---|---|
 | everything (`*`) | @TarelGo |
 | `aia/` (kernel) | @TarelGo |
-| `plugins/` (bundled pack) | @TarelGo |
+| `plugins/` (bundled pack, per category) | @TarelGo — see [CODEOWNERS](.github/CODEOWNERS) |
 | `nest/` + `temple-issuer/` (services) | @TarelGo |
 
-**Bus factor: 1.** This is stated honestly, not hidden. The core currently
-has a single maintainer — review latency may spike during release waves.
-If you want to co-maintain the kernel or the pack: open a discussion
-titled "Find a co-maintainer for core", link your track record (PRs,
-security reviews), and start with a few `good first issue` fixes.
-CODEOWNERS maps every path, so any PR automatically requests the right
-reviewer.
+**Bus factor: 1.** This is stated honestly, not hidden. The full plan —
+the co-maintainer ladder, the rights and the ready-to-post issue — lives
+in [docs/MAINTAINERS.md](docs/MAINTAINERS.md). In short:
+
+- **Criteria to become a co-maintainer**: 5+ accepted PRs across at
+  least two plugin families, one security-relevant review, and a
+  demonstrated understanding of the kernel's guarantees (hook chain,
+  crash isolation, the fail-closed sandbox of kernel 1.3.3).
+- **Rights**: co-maintainers get `write` on `plugins/` and `review` on
+  the PRs of their category (CODEOWNERS requests them automatically);
+  the kernel (`aia/`) unlocks only after a 3-month probation and one
+  clean release wave.
+- **How to start**: open the issue titled "Find a co-maintainer for
+  core" (label `help wanted`, draft in docs/MAINTAINERS.md), link your
+  track record, and begin with a few `good first issue` fixes.
+- CODEOWNERS maps every path, so any PR automatically requests the
+  right reviewer.
 
 ## Reporting security issues
 

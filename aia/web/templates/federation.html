@@ -9,6 +9,7 @@
   .tg-core{background:#1d7a46;color:#eafff2}.tg-member{background:#3157a6;color:#eaf1ff}
   .tg-external{background:#6b5d1f;color:#fffbe8}.tg-local{background:#3a4150;color:#e8ecf3}
   .tg-ok{color:#42d98c}.tg-bad{color:#ff7a76}.tg-muted{color:#8b94a7;font-size:13px}
+  .tg-warn{color:#f59e0b}
   .tg-kv{display:grid;grid-template-columns:180px 1fr;gap:6px 14px;font-size:14px}
   .tg-kv code{word-break:break-all}
   .tg-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
@@ -108,7 +109,7 @@
     <span>Fingerprint</span><span><code>{{ identity.fingerprint }}</code></span>
     <span>Creator key</span><span>{{ 'enrolled (offline creator.key)' if identity.creator_enrolled else 'not enrolled — enroll from loopback to enable ID reset' }}</span>
     <span>Ledger</span><span>{% if ledger_ok %}<span class="tg-ok">hash chain OK</span>{% else %}<span class="tg-bad">hash chain BROKEN</span>{% endif %}</span>
-    <span>Transport</span><span>{{ transport }}{% if transport == 'mesh' %} <span class="tg-bad">(refused in 1.x)</span>{% endif %}</span>
+    <span>Transport</span><span>{{ transport }}{% if transport == 'mesh' %} <span class="tg-bad">(refused in 1.x)</span>{% elif transport == 'relay' %} <span class="tg-warn">(not implemented — effective: {{ transport_effective }})</span>{% endif %}</span>
   </div>
   <div class="tg-actions">
     <form method="post" action="{{ panel }}/federation/backup">
@@ -124,6 +125,12 @@
     <span>Role</span><span>{{ 'server — this node IS a TarelGo Hub' if hub_role == 'server' else 'client — joins remote hubs' }}</span>
     <span>Upstream hub</span><span><code>{{ hub_url or '—' }}</code></span>
     <span>Network doors</span><span>{% if network_on %}<span class="tg-ok">open</span> — /.well-known/tarelgo-hub.json, /hub/v1/*{% else %}<span class="tg-bad">closed</span> (TARELGO_FEDERATION_MODE != core){% endif %}</span>
+    <span>Federation</span><span>
+      {%- if hub_health.state == 'fresh' %}<span class="tg-ok">fresh</span> — the hub answers, data verified{% endif %}
+      {%- if hub_health.state == 'stale' %}<span class="tg-warn">stale</span> — the hub is unreachable, working on the local cache{% if hub_health.last_verified_hhmm %} (last verified {{ hub_health.last_verified_hhmm }}){% endif %}{% endif %}
+      {%- if hub_health.state == 'unavailable' %}<span class="tg-bad">unavailable</span> — no verified hub data at all{% endif %}
+      {%- if hub_health.state == 'local_only' %}<span class="tg-muted">local only</span> — this node does not belong to a federation{% endif %}
+    </span>
   </div>
 </div>
 

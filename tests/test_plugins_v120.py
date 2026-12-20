@@ -106,7 +106,7 @@ manifest, hubplug = load_plugin("tarelgo-hub")
 check("manifest actions registered",
       {a["name"] for a in manifest["actions"]} == {
           "hub_status", "hub_federation_info", "hub_members",
-          "hub_discovery_refresh", "hub_heartbeat"})
+          "hub_discovery_refresh", "hub_health", "hub_heartbeat"})
 check("ships disabled (default_on false)", manifest["default_on"] is False)
 ctx = FakeCtx(tempfile.mkdtemp(prefix="plughub-"))
 ok, msg, _v = run(hubplug, "hub_status", ctx)

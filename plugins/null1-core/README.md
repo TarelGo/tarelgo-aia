@@ -131,3 +131,37 @@ Every answer carries `health`: `{sources: {tarelgo-logs: up|down|failed|unknown}
   expire first.
 - Ships disabled (`default_on: false`): enable it on the Plugins page
   when the pride is big enough to need a deck.
+
+## Budgets (v1.1 — the per-NULL1 hard-limits wave)
+
+Every llm/tool/hitl movement on the bus is aggregated PER SIGIL into the
+deck's bounded `usage` tables: tokens (the kernel reports one total per
+call — the `tokens_in` / `tokens_out` columns exist for provider-level
+detail and stay 0 until a provider reports the split), cost (config
+`provider_prices`, USD per 1M tokens; an unpriced provider honestly costs
+0), plus llm/tool/hitl counters.
+
+Limits resolve per NULL1: `null1_limit_set` override → `class:CORE`
+override → class default (`limit_defaults` config) → **0 = the limit is
+off**. Three ceilings: `tokens_per_day`, `cost_per_month` (USD),
+`tool_calls_per_min`. Periods roll with the calendar day/month — no cron,
+no threads; a cleared deny emits `custom.null1.budget_reset`.
+
+Enforcement (config `enforcement`):
+
+- `soft` (default) — one alert per period: `custom.null1.limit_exceeded`
+  + a journal warn. Never blocks.
+- `hard` — null1-core maintains the atomic snapshot file
+  `data/plugins/null1-core/budget_snapshot.json` (sigil → limits, deny,
+  agent map); **resource-limiter 1.1** reads it in its hook chain and
+  BLOCKS the next llm/tool call of an exhausted entity with
+  `denied_by_null1_budget` — fail-closed, at the kernel, regardless of
+  the limiter's own flag/block mode. `wait_approval` stays reachable:
+  the human gate is always free.
+- `off` — accounting only.
+
+Actions: `null1_limit_set` / `null1_limit_get` / `null1_limit_check`
+("would this call pass right now?") / `null1_usage` / `null1_report` /
+`null1_top`. No plugin-to-plugin imports anywhere: the only contract
+between null1-core and the limiter is the snapshot file (atomic
+tmp+rename, torn reads impossible).

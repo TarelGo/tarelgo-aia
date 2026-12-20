@@ -1,4 +1,4 @@
-"""TarelGo AIA — resource-limiter v1.0 (Plugin API 2.0, default ON).
+"""TarelGo AIA — resource-limiter v1.1 (Plugin API 2.0, default ON).
 
 The resource governor of the security wave (Wave S2). Vulnerability
 class: OWASP LLM10 — Unbounded Consumption. A poisoned tree, a runaway
@@ -20,6 +20,17 @@ Accounting model:
     store under limiter:daily:<date> — it survives restarts and covers
     ALL runs together (the model-extraction / token-flood guard).
 
+Per-NULL1 budgets (v1.1, the sandbox wave): null1-core aggregates every
+llm/tool/hitl movement PER SIGIL and maintains the atomic snapshot file
+`data/plugins/null1-core/budget_snapshot.json` (sigil -> {limits, deny[],
+agents map}). This plugin reads that snapshot in its hooks and BLOCKS the
+next llm/tool call of an entity whose hard budget is exhausted — reason
+`denied_by_null1_budget` — fail-closed regardless of this plugin's own
+flag/block mode (a budget must bite at the kernel, not after it). No
+plugin-to-plugin imports, no shared SQLite locks: the only contract is
+the snapshot file. The soft alerts and the deny bookkeeping belong to
+null1-core; the limiter is the enforcement arm only.
+
 Enforcement points:
 
   before_llm_call — counts the call, adds the estimate, enforces. An LLM
@@ -36,20 +47,23 @@ Enforcement points:
                     eventually. block mode refuses outright.
 
 wait_approval actions are always allowed — a human gate is free by
-definition. The kernel's internal security traffic (meta["_internal"],
-e.g. the judge) bypasses the hook chain entirely, so the limiter never
-counts (and can never throttle) the guard's own work.
+definition (and the null1 hard budget is checked AFTER that exemption:
+the human gate must always stay reachable). The kernel's internal security
+traffic (meta["_internal"], e.g. the judge) bypasses the hook chain
+entirely, so the limiter never counts (and can never throttle) the
+guard's own work.
 
-Deliberate limits (honest scope for v1.0):
-  - Cost is approximated by tokens: no per-model price table (a
-    "max_cost_usd" needs provider pricing data — a later wave).
+Deliberate limits (honest scope for v1.x):
   - A run is identified by source:run_id; a kernel restart loses
     per-run counters (acceptable: runs are short-lived) while the daily
     budget persists.
+  - Cost aggregation lives in null1-core (per-NULL1, provider prices);
+    the limiter enforces, it does not price.
 """
+import json
 from datetime import date
 
-from aia import db
+from aia import config, db
 from aia.plugins.hooks import allow, block, halt, modify   # verdict helpers
 
 CTX = None
@@ -199,14 +213,55 @@ def _enforce(st: dict, kind: str, meta: dict, action: str,
                 f"continue ({st['cont']}/{max_cont} continuations used)")
 
 
+def _null1_deny(meta: dict) -> tuple:
+    """The per-NULL1 hard budget, read from the snapshot FILE that null1-core
+    maintains atomically (data/plugins/null1-core/budget_snapshot.json) —
+    no plugin-to-plugin imports, no shared SQLite locks. Returns
+    (deny_list, sigil) — empty when the entity is unknown or under budget."""
+    try:
+        snap_file = (config.DATA_DIR / "plugins" / "null1-core"
+                     / "budget_snapshot.json")
+        raw = snap_file.read_text(encoding="utf-8")
+        snap = json.loads(raw)
+        sigils = snap.get("sigils") or {}
+        agents = snap.get("agents") or {}
+        agent = str(meta.get("agent_id") or "")
+        sigil = (str(meta.get("sigil") or "").strip().upper()
+                 or agents.get(agent, ""))
+        state = sigils.get(sigil)
+        if not state:
+            return [], sigil
+        return list(state.get("deny") or []), sigil
+    except (OSError, ValueError):   # no snapshot / torn file — no budget
+        return [], ""
+    except Exception:  # noqa: BLE001 — budget trouble must not throttle runs
+        return [], ""
+
+
+def _null1_block(deny: list, sigil: str, meta: dict) -> dict:
+    """The fail-closed verdict: a hard budget blocks REGARDLESS of this
+    plugin's mode (flag/block) and continuation grace — the budget is
+    the admin's ceiling, not a suggestion."""
+    reason = "denied_by_null1_budget: " + ", ".join(deny) + \
+             (f" ({sigil[:14]}…)" if sigil else "")
+    for name in deny:
+        _emit(f"null1_{name}", 1, 1, {**meta, "sigil": sigil}, "blocked")
+    return block(reason)
+
+
 # --------------------------------------------------------------- hooks
 def before_llm_call(payload: dict) -> dict:
     """Count the call, account the estimate, enforce. The estimate rides
-    st["pending"] and is replaced by the real usage on llm.call.finished."""
+    st["pending"] and is replaced by the real usage on llm.call.finished.
+    The per-NULL1 hard budget (null1:budget snapshot) is checked first:
+    it blocks fail-closed."""
+    meta = dict(payload.get("meta") or {})
+    deny, sigil = _null1_deny(meta)
+    if deny:
+        return _null1_block(deny, sigil, meta)
     prompt = payload.get("prompt") or ""
     system = payload.get("system") or ""
     untrusted = payload.get("untrusted") or []
-    meta = dict(payload.get("meta") or {})
     st = _state(meta)
     st["llm"] += 1
     est = _rough(prompt, system,
@@ -222,11 +277,15 @@ def before_llm_call(payload: dict) -> dict:
 def before_tool_call(payload: dict) -> dict:
     """Count the action and enforce. wait_approval is free; an approved
     rerun (meta['_approved']) passes — the caps were already lifted at
-    halt time."""
+    halt time. The per-NULL1 hard budget blocks after the human-gate
+    exemption (the gate itself must always stay reachable)."""
     action = str(payload.get("action") or "")
     if action == "wait_approval":
         return allow()
     meta = dict(payload.get("meta") or {})
+    deny, sigil = _null1_deny(meta)
+    if deny:
+        return _null1_block(deny, sigil, meta)
     st = _state(meta)
     st["tool"] += 1
     if meta.get("_approved"):
@@ -265,7 +324,8 @@ def on_load(ctx):
                     f"{_int_cfg('max_tool_calls_per_run', 300)} tool calls, "
                     f"{_int_cfg('max_tokens_per_run', 200000)} tokens; "
                     f"daily budget {_int_cfg('daily_token_budget', 0)} "
-                    f"(0 = off); mode {_mode()}")
+                    f"(0 = off); mode {_mode()}; "
+                    f"per-NULL1 hard budgets: enforced (budget_snapshot.json)")
 
 
 def on_unload(ctx):

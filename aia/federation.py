@@ -64,12 +64,28 @@ def transport() -> str:
     return t if t in ("direct", "relay", "mesh") else "direct"
 
 
+_RELAY_WARNED = False
+
+
 def check_transport(t: str | None = None) -> str:
+    """The EFFECTIVE transport. Kernel 1.3.3: `relay` was a data-only stub
+    since 1.1.0 and the network never grew a relay topology — a dead flag
+    must not sit silently in the config. It now falls back to `direct`
+    with ONE honest warning (deduped per process); mesh keeps its loud
+    1.x refusal (the panel maps it to HTTP 501, never a silent 200)."""
+    global _RELAY_WARNED
     t = (t or transport()).strip().lower()
     if t == "mesh":
         # TGF: mesh transport is a 2.0.0+ item; every 1.x build refuses it.
         raise NotImplementedError("hub transport 'mesh' is not implemented "
                                   "(available in a later release)")
+    if t == "relay":
+        if not _RELAY_WARNED:
+            _RELAY_WARNED = True
+            db.event("warn", "federation",
+                     "TARELGO_HUB_TRANSPORT=relay is not implemented — "
+                     "falling back to direct (was a silent stub since 1.1.0)")
+        return "direct"
     return t
 
 

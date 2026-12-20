@@ -1,9 +1,15 @@
-"""tarelgo-hub — TarelGo Hub / Federation actions for Action Trees (v1.2.0).
+"""tarelgo-hub — TarelGo Hub / Federation actions for Action Trees (v1.2.1).
 
 Thin read-mostly bridge: the federation + hub logic lives in the kernel
 (aia/federation.py, aia/hub.py, aia/hub_client.py); the plugin only exposes
 it as Action Tree nodes so patrols and AIKI tasks can react to federation
 events (e.g. "if the ledger breaks, notify the admin").
+
+v1.2.1 (the graceful-degradation wave): hub_health renders the kernel's
+hub health indicator — fresh (the hub answers) / stale (working on the
+local cache, last verified HH:MM) / unavailable (no verified data at all).
+Pairs with the kernel events federation.stale / federation.unavailable /
+federation.revoked (patrols can subscribe via their manifests).
 
 Ships disabled (TGF: tarelgo-hub is installed-disabled until the operator
 turns the network on). No network permission of its own: hub calls run in
@@ -94,6 +100,29 @@ def action_hub_discovery_refresh(params, run_ctx):
     fed = doc.get("federation") or {}
     return _ok(f"discovery ok: {fed.get('federation_name')} "
                f"({fed.get('tgf')}) — {doc.get('members_count', 0)} member(s)")
+
+
+def action_hub_health(params, run_ctx):
+    """The federation freshness indicator: fresh / stale / unavailable +
+    the "last verified HH:MM" stamp (kernel 1.3.3 graceful degradation)."""
+    if hub_client is None:
+        return False, "hub client unavailable on this node"
+    try:
+        health = hub_client.health_state()
+    except Exception as exc:  # noqa: BLE001 — an indicator must never fail a run
+        return False, f"hub_health failed: {exc}"
+    state = health.get("state", "unknown")
+    stamp = health.get("last_verified_hhmm") or health.get("last_verified") or ""
+    tail = (f" (last verified {stamp})" if stamp else "")
+    err = f" — last error: {health.get('last_error')}" if health.get("last_error") else ""
+    text = {"fresh": f"Federation: fresh — the hub answers{err}",
+            "stale": f"Federation: stale — the hub is unreachable, working on "
+                     f"the local cache{tail}{err}",
+            "unavailable": f"Federation: unavailable — no verified hub data at "
+                           f"all{err}",
+            "local_only": "Federation: local only — this node does not belong "
+                          "to a federation"}.get(state, f"Federation: {state}")
+    return _ok(text + f" | ttl {health.get('ttl_sec')}s")
 
 
 def action_hub_heartbeat(params, run_ctx):
