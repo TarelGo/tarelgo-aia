@@ -54,6 +54,12 @@ Everything you need to run a real Pride on your own VPS.
 
 ## Pro — OCVSAL
 
+> The **only** kernel-level monetization hook is `provider_select`
+> (served by TarelGo Ways). The kernel never locks functionality
+> behind a tier: everything else in Pro ships as separate plugins
+> and services next to the frozen MIT core.
+
+
 Convenience and advanced routing for teams and power users. Everything in Free, plus:
 
 **Pro plugins:**

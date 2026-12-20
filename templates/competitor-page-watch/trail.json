@@ -1,0 +1,16 @@
+{
+  "name": "competitor-page-watch: page changed -> NEURO explains -> one Telegram message",
+  "description": "The Дозор scenario. page-watch diffs the page, NEURO explains what changed and why it matters, one guarded message lands in Telegram. Baseline first check is silent.",
+  "op": "THEN",
+  "items": [
+    {"act": "generate_text", "params": {
+      "prompt": "A watched page changed. Here is the NEW page text:\n\n{page_text}\n\nURL: {page_url}\n\nExplain in 2-3 sentences: WHAT exactly changed compared with the previous snapshot and WHY it matters to the owner (prices, product terms, positioning, availability). Plain text. If it looks cosmetic, say so in one line."
+    }},
+    {"act": "text_guard", "params": {"mode": "block"}},
+    {"act": "notify_send", "params": {
+      "channel": "telegram",
+      "title": "Changed: {page_url}",
+      "text": "{text}"
+    }}
+  ]
+}

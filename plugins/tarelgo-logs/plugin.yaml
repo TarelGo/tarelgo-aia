@@ -1,19 +1,32 @@
 name: tarelgo-logs
-version: 1.2.1
+version: 1.3.0
 api: ">=2.0"
 description: >
-  TarelGo Logs v1.2 — the pride's flight recorder. Everything in ONE
-  greppable JSONL place: explicit tree events (level/tag/message) AND the
-  full kernel event bus capture (v1.2) — every LLM call (provider, tokens,
-  duration, failures, blocks), every tool/action call, every HITL
-  approval, NEURO chat messages and the plugin lifecycle, each as a
-  regular record (tag 'bus', event name in 'ev', capped payload in
-  'data'). Read it back from trees: log_tail, log_search (substring +
-  filters + context), log_stats, log_digest (the daily self-report),
-  log_export (a snapshot file you keep), log_health (one-glance
-  self-check), log_wipe (archive and start clean). Perfect for testing:
-  run a tree, then log_search the whole story of that run. No network, no
-  secrets, no new dependencies.
+  TarelGo Logs v1.3 — the pride's flight recorder with a search engine and
+  a cleaning crew. Everything in ONE greppable JSONL place: explicit tree
+  events (level/tag/kind/sigil/message) AND the full kernel event bus
+  capture — every LLM call (provider, tokens, duration, failures, blocks),
+  every tool/action call, every HITL approval, NEURO chat messages and the
+  plugin lifecycle, each as a regular record (tag 'bus', event name in
+  'ev', capped payload in 'data'). v1.3 rides on top: a local SQLite FTS5
+  accelerator (logs_fts.db) makes log_search fast over the FULL retained
+  corpus (active + rotated + .gz archives; JSONL stays the byte-stable
+  source of truth, log_reindex rebuilds the index at any time); every
+  record carries the writer's NULL1 (sigil, resolved passively from
+  custom.temple.sigil — zero polling) and the event kind (llm / tool /
+  hitl / temple / audit / plugin / agent / memory / rag); log_gc applies
+  TTL retention per level, compacts surviving history into
+  archive/<name>.jsonl.gz and enforces the max_total_mb quota (oldest
+  debug/info first, FIFO) — while security_audit and compliance_evidence
+  kinds are NEVER deleted, only archived, and every applied cleanup emits
+  custom.logs.pruned for security-audit. Read it back from trees:
+  log_tail, log_search (FTS-fast + filters + pagination), log_group_by,
+  log_summary (top errors / top entities), log_context (the whole Trail
+  of one run), log_follow (cursor tail -f, no threads), log_stats,
+  log_digest (the daily self-report), log_export (jsonl/md/csv,
+  DLP-scrubbed), log_health (one-glance self-check), log_wipe (archive
+  and start clean). No network, no secrets, no background threads, no new
+  dependencies.
 entry: plugin.py
 priority: 850
 hooks: []
@@ -38,6 +51,8 @@ events:
   - memory.read
   - rag.index.write
   - rag.query
+  - custom.temple.sigil
+  - custom.logs.pruned
 default_on: true
 provides_ui_config: true
 permissions:
@@ -61,31 +76,67 @@ permissions:
        tip: "0 (default) = logs displaced by rotation are moved into the fs-jailed archive/ directory and NEVER deleted. A positive number is a deliberate cap — the oldest archives beyond it are deleted."}
     - {key: echo_bell, title: "Mirror explicit events into the event bell (0/1)", default: "0",
        tip: "1 = every explicit tree event also goes through ctx.log() so it shows on the dashboard event bell. Bus records never ring the bell: the bell is for surprises, the file is for history."}
+    - {key: fts_index, title: "SQLite FTS5 search accelerator (0/1)", default: "1",
+       tip: "1 (default) = every record also lands in the fs-jailed logs_fts.db full-text index — log_search runs over the FULL corpus (files + .gz archives) instantly. 0 or a system without FTS5 = the v1.2 linear scan (searches the active window only). The JSONL file is always the source of truth; log_reindex rebuilds the index on demand."}
+    - {key: fts_db_path, title: "Index file name (inside the plugin data dir)", default: "logs_fts.db",
+       tip: "The SQLite file for the FTS5 index. A bare file name only — the kernel jail pins it to data/plugins/tarelgo-logs/."}
+    - {key: retention, title: "TTL per level, JSON (log_gc)", default: '{"debug": "3d", "info": "14d", "warn": "30d", "error": "90d"}',
+       tip: "How long each level survives once log_gc runs: '3d' = 3 days, '12h', '2w', 'never' = keep forever. debug/info go first, error lives longest — the TZ defaults are 3d/14d/30d/90d."}
+    - {key: max_total_mb, title: "Total log quota, MB (gc prunes beyond it)", default: "512",
+       tip: "The corpus budget (active + rotated + archives). When log_gc sees more than this, the OLDEST debug/info records go first (FIFO), error last. A weak VPS stays safe."}
+    - {key: never_delete_kinds, title: "Kinds gc must never delete", default: "security_audit,compliance_evidence",
+       tip: "Comma-separated kind list. Records of these kinds are NEVER deleted by TTL or quota — they are archived into .gz instead. A forced attempt (force_protected=true) is refused loudly."}
+    - {key: archive_keep_days, title: "Days to keep gc .gz archives (0 = forever)", default: "0",
+       tip: "0 (default) = compacted .gz archives live forever. A positive number deletes gc archives older than N days (a deliberate admin cap, applied by log_gc)."}
+    - {key: gc_default_dry_run, title: "log_gc plans instead of deleting by default (0/1)", default: "1",
+       tip: "1 (default) = log_gc shows what WOULD be removed and touches nothing. To actually clean: apply=true AND dry_run=false explicitly — two flags, no accidents."}
+    - {key: gc_schedule, title: "When Patrol should run log_gc (cron, informational)", default: "0 3 * * *",
+       tip: "The recommended daily schedule (03:00). The plugin has no threads and no cron — point your Patrol tree at log_gc once a day and keep this field as the documented intent."}
+    - {key: export_scrub, title: "DLP-scrub exports (0/1)", default: "1",
+       tip: "1 (default) = log_export masks obvious secrets/PII (emails, phones, tokens, cards) in the exported copy. The raw JSONL files are never rewritten — scrub the copy, keep the source honest."}
 actions:
   - name: log_event
-    description: "Append one explicit structured record (level/tag/message, {text} interpolated) to the rotated JSONL log."
+    description: "Append one explicit structured record (level/tag/kind/sigil/message, {text} interpolated) to the rotated JSONL log + index."
     function: action_log_event
   - name: log_mark
     description: "Convenience milestone: info-level record tagged 'mark' — checkpoints between tree steps."
     function: action_log_mark
   - name: log_tail
-    description: "Last N records (explicit + captured), optionally filtered by minimum level and tag -> {logs.text} / {logs.count}."
+    description: "Last N records with v1.3 filters (min_level, tag, agent, sigil, kind, since, until) -> {logs.text} / {logs.count}."
     function: action_log_tail
   - name: log_search
-    description: "Substring search with filters (hours/min_level/tag/agent/run_id) and optional neighbouring lines per hit -> {logs.hits}; 'the whole story of run 42' in one action."
+    description: "FTS5-fast search with filters (q, hours/period, since/until, min_level, tag, agent, sigil, kind, correlation) and pagination (limit default 100, offset pages back from the newest) -> {logs.hits}; linear-scan fallback without FTS5."
     function: action_log_search
+  - name: log_group_by
+    description: "Aggregate counts (and bytes) per bucket — by=sigil|kind|level|day|tag|agent over a time window -> {logs.groups}."
+    function: action_log_group_by
+  - name: log_summary
+    description: "Period summary -> {logs.summary}: counts by level/kind, tool/llm/hitl call counts, top errors, top entities (NULL1) by activity, warn/error share, per-day buckets, last activity."
+    function: action_log_summary
+  - name: log_context
+    description: "The whole Trail of one run: every record with run_id == correlation, start to end, chronological -> {logs.context}."
+    function: action_log_context
+  - name: log_follow
+    description: "tail -f for panels via polling: records after the cursor (since = ts or index rowid), next cursor + has_more -> {logs.follow}. No threads."
+    function: action_log_follow
   - name: log_stats
-    description: "Counts by level and top tags across all log files + file sizes -> {logs.stats}."
+    description: "Counts by level, top tags, file sizes + oldest/newest record, expired estimate per level, FTS5 index status, archive size and the max_total_mb quota status -> {logs.stats}."
     function: action_log_stats
   - name: log_digest
     description: "Compact digest of the last N hours (counts by level, top tags, latest warn/error lines) -> {logs.digest}; pair with discourse_post_reply for the daily pride report."
     function: action_log_digest
   - name: log_export
-    description: "Copy the selected records into export-<name>.jsonl (outside the rotation, yours to download) -> {logs.export}."
+    description: "Copy the selected records into export-<name>.<fmt> (jsonl|md|csv, DLP-scrubbed by default, outside the rotation) -> {logs.export}."
     function: action_log_export
   - name: log_health
-    description: "One-glance self-check: files/sizes, errors and warns in the last 24h, the last error record, bus counters, capture settings -> {logs.health}."
+    description: "One-glance self-check: files/sizes, errors and warns in the last 24h, the last error record, bus counters, index status, identity map, last gc, capture settings -> {logs.health}."
     function: action_log_health
+  - name: log_gc
+    description: "Retention cleanup: TTL per level + compaction into archive/<name>.jsonl.gz + max_total_mb quota (oldest debug/info first). Plan by default; apply needs apply=true AND dry_run=false; never_delete_kinds are archived, never deleted; every applied pass emits custom.logs.pruned -> {logs.gc}."
+    function: action_log_gc
+  - name: log_reindex
+    description: "Rebuild the FTS5 index from every file (active + rotated + .gz archives) — the healing tool for exact sync with the JSONL source of truth -> {logs.reindex}."
+    function: action_log_reindex
   - name: log_wipe
-    description: "Archive the whole event log into archive-<ts>.jsonl and start clean; refuses without confirm='yes' -> {logs.wipe}."
+    description: "Archive the whole event log into archive-<ts>.jsonl (index rows retagged, nothing lost) and start clean; refuses without confirm='yes' -> {logs.wipe}."
     function: action_log_wipe

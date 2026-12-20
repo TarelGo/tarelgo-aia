@@ -20,11 +20,11 @@ built into the code: a curious Trail will not burn the map quota.
 | Provider | `atlas_provider` | Secrets | Coverage |
 | --- | --- | --- | --- |
 | OpenStreetMap (default) | `osm` | — no keys | search (Nominatim) + nearby (Overpass) + route (OSRM) + geocoding |
-| Google Places | `google` | `ATLAS_GOOGLE_KEY` | search (+ nearby via the same API) |
-| Mapbox | `mapbox` | `ATLAS_MAPBOX_TOKEN` | route (Directions) |
-| Yandex Maps (Russia) | `yandex` | `ATLAS_YANDEX_KEY` | geocoding |
-| 2GIS (Russia) | `2gis` | `ATLAS_2GIS_KEY` | search |
-| Amap/Gaode (China) | `amap` | `ATLAS_AMAP_KEY` | search |
+| Google Places | `google` | `atlas_google_key` | search (+ nearby via the same API) |
+| Mapbox | `mapbox` | `atlas_mapbox_token` | route (Directions) |
+| Yandex Maps (Russia) | `yandex` | `atlas_yandex_key` | geocoding |
+| 2GIS (Russia) | `2gis` | `atlas_2gis_key` | search |
+| Amap/Gaode (China) | `amap` | `atlas_amap_key` | search |
 
 OSM covers everything without a single key — that is why it is the default;
 local providers are added with one adapter, the kernel stays untouched.

@@ -22,9 +22,9 @@ provider vision adapters. Thin kernel, thick plugins — the kernel stays untouc
 | Provider | `we_provider` | Secrets | What it does |
 | --- | --- | --- | --- |
 | Tesseract on the bridge (default, no keys) | `bridge-tesseract` | — | OCR |
-| Google Vision | `google-vision` | `GOOGLE_VISION_KEY` | OCR + labels (`we_describe`) |
-| Yandex Vision (Russia) | `yandex-vision` | `YANDEX_VISION_API_KEY` | OCR (ru/en) |
-| Baidu OCR (China) | `baidu-ocr` | `BAIDU_OCR_API_KEY`, `BAIDU_OCR_SECRET_KEY` | OCR |
+| Google Vision | `google-vision` | `google_vision_key` | OCR + labels (`we_describe`) |
+| Yandex Vision (Russia) | `yandex-vision` | `yandex_vision_api_key` | OCR (ru/en) |
+| Baidu OCR (China) | `baidu-ocr` | `baidu_ocr_api_key`, `baidu_ocr_secret_key` | OCR |
 
 ## Security — fail-closed at every step
 
@@ -49,7 +49,7 @@ provider vision adapters. Thin kernel, thick plugins — the kernel stays untouc
    Plugins page → **Rescan** → **Enable** web-eye.
 2. Start the bridge: `pip install -r requirements-bridge.txt && playwright install
    chromium && python main.py serve` (default `127.0.0.1:8795`; URL —
-   config `we_bridge_url`, optional token — secret `WEBEYE_BRIDGE_TOKEN`).
+   config `we_bridge_url`, optional token — secret `webeye_bridge_token`).
 3. Fill in the config: `we_domain_allowlist` is **mandatory** (otherwise every
    browser op is refused), pick the provider in `we_provider` + its secrets.
 4. OCR with a cloud provider works without the bridge; browser ops without it

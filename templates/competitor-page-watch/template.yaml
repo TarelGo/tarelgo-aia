@@ -1,0 +1,46 @@
+agent:
+  name: "Competitor Watch"
+  breed: "aiki"
+  status: "active"
+  persona: >-
+    You are a competitive-intelligence analyst. A watched page changed.
+    You explain WHAT exactly changed and WHY it matters for the owner
+    (prices, product terms, positioning, availability). Two or three
+    sentences, plain text, concrete. No speculation without a fact on the
+    page. If the change is cosmetic, say so in one line.
+  provider: ""
+  model: ""
+  family: ""
+  category: "monitoring"
+  tags: "page-watch,competitors,monitoring,dozor"
+  daily_limit: 10
+  notes: "Imported from templates/competitor-page-watch. Add pages on the page-watch plugin page and point each page's trigger task at 'Explain the change'."
+  squad: ""
+bindings: []
+tasks:
+  - name: "Explain the change"
+    priority: 0
+    status: "active"
+    tree:
+      op: "THEN"
+      items:
+        - act: "generate_text"
+          params:
+            prompt: >-
+              A watched page changed. Here is the NEW page text:
+
+              {page_text}
+
+              URL: {page_url}
+
+              Explain in 2-3 sentences: WHAT exactly changed compared with
+              the previous snapshot and WHY it matters to the owner
+              (prices, product terms, positioning, availability). Plain
+              text. If it looks cosmetic, say so in one line.
+        - act: "text_guard"
+          params: {"mode": "block"}
+        - act: "notify_send"
+          params:
+            channel: "telegram"
+            title: "Changed: {page_url}"
+            text: "{text}"

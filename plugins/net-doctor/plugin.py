@@ -333,6 +333,13 @@ def _public_resolvers() -> list[str]:
 # ------------------------------------------------------------ LLM ping
 def _endpoints() -> dict[str, str]:
     eps = dict(BUILTIN_ENDPOINTS)
+    # v1.1: the LOCAL LLM server (Ollama / llama.cpp / vLLM / LM Studio)
+    # joins llm_ping from the kernel env (LOCAL_LLM_BASE_URL, default stock
+    # Ollama). endpoints_json below may override the "local" entry for
+    # servers whose root is not a 200 (e.g. {"local": "http://127.0.0.1:8000/health"}).
+    local = os.environ.get("LOCAL_LLM_BASE_URL", "").strip() \
+        or "http://127.0.0.1:11434"
+    eps["local"] = local.rstrip("/") + "/"
     raw = _cfg("endpoints_json", "")
     if raw:
         try:

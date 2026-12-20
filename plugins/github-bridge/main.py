@@ -30,7 +30,7 @@ repositories the token can reach and covers the everyday surface:
                  disabled until gh_allow_raw_mutations=true (HITL-able)
 
 Inbound: GitHub webhooks on the kernel ingest door. X-Hub-Signature-256 is
-verified against GITHUB_WEBHOOK_SECRET (fail-closed); deliveries are cached
+verified against github_webhook_secret (fail-closed); deliveries are cached
 in the plugin inbox and re-emitted on the event bus as
 custom.tarelgo.github.webhook.<event> — a push or a failed CI run can hand
 work straight into a Trail; gh_events reads the inbox.
@@ -40,7 +40,7 @@ defer to a kernel approval (params.hitl=true or config gh_hitl_mutations);
 the stored op executes automatically when the verdict is "approve", a repo
 delete ALWAYS defers. Silence before the TTL is a REJECT (kernel fail-safe).
 
-Fail-closed: no GITHUB_TOKEN -> every op refuses; writes into
+Fail-closed: no github_token -> every op refuses; writes into
 gh_protected_paths (.github/** by default) and pushes into
 gh_protected_branches are refused; secrets only in the kernel secrets
 store; audit lines to data/plugins/.
@@ -247,10 +247,10 @@ class TarelgoHub:
             body: dict | None = None, attempts: int = 3) -> dict:
         """One GitHub REST call. Returns {ok, status, data, error}; ok means
         2xx (204 -> data={}). 201/202/204 are all fine — callers branch on ok."""
-        token = self.secret("GITHUB_TOKEN")
+        token = self.secret("github_token")
         if not token:
             return {"ok": False, "status": 0, "data": None,
-                    "error": "no GITHUB_TOKEN — set the secret on the Plugins page"}
+                    "error": "no github_token — set the secret on the Plugins page"}
         clean = "/" + str(path or "").lstrip("/")
         url = API_BASE + clean
         if query:
@@ -1806,7 +1806,7 @@ def on_ingest(ctx, event) -> None:
             TARELGO.log("warn", "rejected: the ingest door passed no raw body — pass event['raw'] "
                                 "or set gh_webhook_require_signature=false (at your own risk)")
             raise PermissionError("x-hub-signature-256 cannot be verified without the raw body")
-        if not verify_webhook_signature(TARELGO.secret("GITHUB_WEBHOOK_SECRET"), signature, raw):
+        if not verify_webhook_signature(TARELGO.secret("github_webhook_secret"), signature, raw):
             TARELGO.audit("webhook.rejected", reason="signature unset or mismatch", delivery=delivery)
             TARELGO.log("warn", "webhook rejected: X-Hub-Signature-256 unset or mismatch")
             raise PermissionError("x-hub-signature-256 check failed")

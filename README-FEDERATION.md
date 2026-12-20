@@ -94,6 +94,11 @@ published in the well-known doc before anything is stored), mirrors the
 membership, and keeps a signed heartbeat every 60 s. Joining is also a
 button: **panel → Federation → Join federation**.
 
+> Revocation honesty: member certificates are cached locally after
+> join; a leave/revocation propagates through the hub within the
+> 60-second heartbeat window — a freshly revoked member can stay
+> verifiable to peers for up to that window.
+
 ## The protocol (what the wire looks like)
 
 | Door | Method | Auth | Notes |

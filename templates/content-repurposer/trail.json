@@ -1,0 +1,20 @@
+{
+  "name": "content-repurposer: RSS -> NEURO retelling -> draft -> HITL in Telegram -> publish",
+  "description": "The pet Trail of the pack. One RSS item becomes ONE guarded draft; a human approves it in Telegram; only then it publishes. Silence never approves.",
+  "op": "THEN",
+  "items": [
+    {"act": "generate_text", "params": {
+      "prompt": "An RSS item arrived. Write a ready-to-publish post for the owner's channel (120-220 words), plain text: what happened, why it matters, one practical takeaway. No markdown headers, no hashtags unless they carry meaning.\n\nTitle: {{item_title}}\nLink: {{item_link}}\nSummary: {{item_summary}}"
+    }},
+    {"act": "text_guard", "params": {"mode": "block"}},
+    {"act": "wait_approval", "params": {
+      "prompt": "Publish this draft to the channel?\n\n{text}",
+      "via": "telegram",
+      "timeout_hours": 24
+    }},
+    {"act": "tg_post", "params": {
+      "title": "{{item_title}}",
+      "text": "{text}\n\n{{item_link}}"
+    }}
+  ]
+}

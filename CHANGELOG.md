@@ -4,6 +4,56 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] — the bundled pack sync (tarelgo-aia-plugins v1.3.6)
+
+The **bundled plugins** are synced from
+[tarelgo-aia-plugins](https://github.com/TarelGo/tarelgo-aia-plugins)
+at the **Nest wave v1.3.6**. The kernel stays **v1.3.2** — only two
+additive, behavior-preserving changes landed in `aia/` (below), plus the
+new services that live NEXT to the core.
+
+### Added — core (additive, off by default)
+
+- **Local LLM provider first in the OR-chain** (`aia/config.py`,
+  `aia/engine/providers.py`, `.env.example`, Settings page): set
+  `LOCAL_LLM_BASE_URL` (+ `LOCAL_LLM_MODEL`) and a local Ollama /
+  llama.cpp / vLLM / LM Studio server joins the chain FIRST with no API
+  key. Unset — the entry is skipped and the chain behaves byte-for-byte
+  like v1.3.2. An instance without cloud keys can now run Patrols fully
+  offline.
+- **Nest + Temple Issuer services** ship in-tree: `nest/` (the TarelGo
+  Nest control plane 1.1 — up to 5 instances, invites+QR, SSO JWT,
+  limits, audit, backups, and **port mode: every admin panel on its own
+  port of one local IP, no domains needed — built for SSH tunnels**) and
+  `temple-issuer/` (the unified NULL1 registry). The core code is not
+  touched by either; deploy units live in `deploy/`.
+
+### Changed — bundled plugins (synced from the pack)
+
+- temple **3.2.0** (issuer_mode remote), tarelgo-logs **1.3.0** (FTS5
+  search + log_gc), security-audit **1.2.1**, net-doctor **1.1.0**
+  (llm_ping pings the LOCAL server first), **new** `null1-core` 1.0,
+  `sso-gate` 1.0, diagnostics-station, sso-gate's Nest integration.
+- **Six plugins un-broken**: atlas, courier, github-bridge, pride-call,
+  scribe, web-eye declared secret keys in UPPERCASE, which the kernel's
+  strict manifest parser refuses — the plugins could never load. Secret
+  keys are now lowercase (`github_token`, `courier_bridge_token`, …),
+  versions 1.0.0 → 1.0.1. If you had stored values under the old names,
+  re-enter them on the Plugins page.
+- The catalog drift-guard now passes: README + PLUGINS.md state **72**
+  bundled plugins and list every manifest.
+
+### Docs
+
+- README: pet-case GIF, the seven-word glossary, the Nest wave section,
+  the offline (Ollama) note, "powers Pro" wording removed (the only
+  Pro-tier kernel hook is `provider_select`, now also stated in
+  OPEN_CORE.md).
+- New: TRAIL_LIBRARY.md (6 one-command Trails, pet case first),
+  templates/ + scripts/template-install.py, ROADMAP.md (feature freeze
+  until 20 live users), .github/CODEOWNERS, CONTRIBUTING Maintainers,
+  SECURITY.md in-process honesty, federation revocation-window note.
+
 ## [1.3.2] — 2026-12-19
 
 ### Added — Temple v2.0.0: the driver wave + primary memory & rebirth

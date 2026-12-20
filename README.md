@@ -7,6 +7,22 @@ A featherweight, self-hosted orchestrator for your personal **Pride** of AI agen
 
 **Pride (who) + Trails (what) + Connects (where) + HITL (control) = Any task, autonomous & safe.**
 
+![The pet Trail in 30 seconds: RSS -> NEURO -> guard -> HITL -> publish](docs/pet-trail.gif)
+
+**The seven words** (the whole vocabulary):
+
+| Word | Meaning |
+|---|---|
+| **Pride** | your crew of agents — AIA Prime, AIKI hunters, NEURO advisors |
+| **Trail** | one automation scenario — a JSON action tree a task executes |
+| **Patrol** | the scheduler that fires Trails on windows and schedules |
+| **Connect** | one whitelisted outside service the agents may touch |
+| **NULL1** | the ONE identity sigil of every entity (`NULL1-XXXXX-…-C`) |
+| **Temple** | the memory & reincarnation carrier of the pride |
+| **Nest** | the control plane over up to 5 instances — [nest/README.md](nest/README.md) |
+
+Six ready Trails (the pet case above included) install with one command — see [templates/README.md](templates/README.md) and [TRAIL_LIBRARY.md](TRAIL_LIBRARY.md).
+
 Part of the **TarelGo** ecosystem — [tarelgo.com](https://tarelgo.com)  
 *(neighbors: Gate, Gate AI, Captcha AI, Pay)*
 
@@ -20,7 +36,7 @@ Part of the **TarelGo** ecosystem — [tarelgo.com](https://tarelgo.com)
 | [QUICKSTART.md](QUICKSTART.md) | From zero to your first useful agent in 15 minutes |
 | [RECIPES.md](RECIPES.md) | 5 real-world Connects recipes (Notion, Google Sheets, Solana, page-watch, Telegram) |
 | [PLAYBOOKS.md](PLAYBOOKS.md) | Full scenario playbooks: forum swarm, outreach, conversation, onboarding, flight recorder |
-| [PLUGINS.md](PLUGINS.md) | Full catalog of 61 bundled plugins |
+| [PLUGINS.md](PLUGINS.md) | Full catalog of 72 bundled plugins |
 | [OPEN_CORE.md](OPEN_CORE.md) | Free vs Pro vs Enterprise matrix + roadmap |
 | [SECURITY.md](SECURITY.md) | Vulnerability reporting policy and OS hardening checklist |
 | [docs/PLUGIN_API.md](docs/PLUGIN_API.md) | Plugin contract (API 2.1) |
@@ -47,7 +63,7 @@ TarelGo AIA is not a chatbot calculator, not a heavy cloud platform, and not a c
 - **ChatGPT is a calculator.** It answers, but does not act 24/7, does not keep long-term operational context, and is not connected to your services.
 - **Corporate orchestrators (Dify, n8n, Flowise, Grok Bot) are heavy.** Subscriptions, cloud lock-in, gigabytes of RAM, and your data living on someone else's server.
 - **Frameworks (CrewAI, LangGraph) are for developers.** You write glue code from scratch before getting any real automation.
-- **TarelGo AIA is the off-road vehicle with universal hands.** Runs next to heavier apps on a cheap VPS: **no Docker**, roughly **150–200 MB RAM**, SQLite-backed, and powered by an **OR-chain across free LLM tiers** (Gemini → Groq → OpenRouter) until first success, with per-provider model/key overrides editable at runtime.
+- **TarelGo AIA is the off-road vehicle with universal hands.** Runs next to heavier apps on a cheap VPS: **no Docker**, roughly **150–200 MB RAM**, SQLite-backed, and powered by an **OR-chain across LLM providers** (local Ollama first, then the free Gemini → Groq → OpenRouter tiers) until first success, with per-provider model/key overrides editable at runtime.
 
 ---
 
@@ -81,13 +97,19 @@ Every page below is a **static preview with sample data** (v1.3.1): same layout,
 
 Snapshots of the running panel — the full-resolution set lives in
 [`docs/screenshots/`](docs/screenshots/), and **every plugin's README embeds
-its own panel card** (all 61 plugins).
+its own panel card** (all 72 plugins).
 
-| Command Deck | Plugins (61 loaded) |
+| Command Deck | Plugins (72 loaded) |
 |---|---|
 | ![Command Deck](docs/screenshots/panel/dashboard.png) | ![Plugins](docs/screenshots/panel/plugins.png) |
 | **Journal** | **Federation** |
 | ![Journal](docs/screenshots/panel/journal.png) | ![Federation](docs/screenshots/panel/federation.png) |
+
+---
+
+## The Nest wave — many instances, one nest
+
+[nest/](nest/) (the **TarelGo Nest** control plane) and [temple-issuer/](temple-issuer/) (the **unified NULL1 registry**) ship next to the frozen core: up to **5 independent AIA instances**, invites with QR, one-click SSO (self-contained JWT, one-time jti), per-instance RAM/CPU limits on systemd units, full audit, backups — with a dark RU/EN dashboard. **Access WITHOUT any domains**: `access_mode: port` gives every admin panel its own port on one local IP — built for `ssh -L` port forwarding. The core stays untouched (v1.3.2). See [nest/README.md](nest/README.md).
 
 ---
 
@@ -122,7 +144,7 @@ Core concepts:
 - **AI safety & guardrails:** idempotency ledger, `max_per_day`, `max_per_topic`, instance-wide `pride_cooldown_min`, propose-mode (`require_approval: true`), 429 respect (`Retry-After` once, capped), conversation memory (`last_posts: N`), configurable LLM timeouts.
 - **Observability:** Journal with full tree trace and first failing action detail; flight recorder (`tarelgo-logs`) with `log_search`, `log_health`, `log_export`, `log_wipe`; Cleanup with filters, 7-day trash restore, pre-mass-delete backup, never-pruned `audit_log`.
 - **Kill switch:** panel button or `/stop`, `/go` from chat; every flip lands in Events + Audit Log.
-- **Plugins (API 2.1) & MCP:** manifest-driven, capability-scoped, worker-pool execution with hard timeouts and `degraded` flag; token-gated `POST /ingest/<plugin>` webhook door; security decision hooks; event bus; data provenance; `provider_select` (dynamic provider spec pinning, powers Pro TarelGo Ways); **MCP native** via `mcp-bridge` (Streamable HTTP + local stdio).
+- **Plugins (API 2.1) & MCP:** manifest-driven, capability-scoped, worker-pool execution with hard timeouts and `degraded` flag; token-gated `POST /ingest/<plugin>` webhook door; security decision hooks; event bus; data provenance; `provider_select` (dynamic provider spec pinning — the Ways building block; the only Pro-tier hook in the kernel); **MCP native** via `mcp-bridge` (Streamable HTTP + local stdio).
 - **TarelGo Skill Pack 1.0 & external agents:** skills are data, never code — `SKILL.md` bundles in the `tarelgo-skill/1.0` format (signed with ed25519, auto-quarantined on drift, admin-reviewed before agents see them); skills travel between instances as signed `.tskill` artifacts (`tarelgo-artifact/1.0` — bundle + manifest + detached signature, tamper-refusing export/import via panel or `/api/v1/skills` doors); external AI agents drive the instance through OAuth 2.1 + PKCE `/api/v1` doors (tasks, approvals, skills, events and the plugin catalog — `GET /api/v1/plugins`, the count derived at call time); every external door identifies itself (`X-TarelGo-AIA`, `User-Agent: TarelGo-AIA/<version>`), so a TarelGo skill or API is recognizable anywhere.
 - **GitHub for the pride (`tarelgo-github`):** read repos/files/branches, push one-file commits, open/comment/merge PRs, manage issues and releases, search GitHub — and signed webhooks (HMAC fail-closed, retry dedupe) hand issues/PRs/pushes/releases off into REAL kernel tasks.
 - **Forge (visual plugin constructor):** drag blocks on a canvas at `/forge`, press Export — get a ready plugin package (manifest, runnable hook skeletons, a `tarelgo-skill/1.0` procedure, tests, sha256 MANIFEST.json); graphs are data, generation is Jinja2-only, auto-HITL enforces approvals before side effects, `Trail` exports `tarelgo-trail/1.0` (see [TarelGo Standards](https://github.com/TarelGo/tarelgo-standards)).
@@ -182,6 +204,8 @@ Press **Enter** at every question to accept the default. When it finishes, the i
 Open `http://127.0.0.1:8000/<your hidden panel path>` — the first-run setup wizard asks for a passphrase (16+ chars) and TOTP enrollment. Demo data (a safe loopback connect, 2 AIKI, 1 NEURO, 2 tasks) is seeded automatically.
 
 Add provider keys to `.env` (any subset works — the chain skips the empty ones), or later through the panel: **Settings → LLM providers**.
+
+**Fully offline:** set `LOCAL_LLM_BASE_URL=http://127.0.0.1:11434` (+ `LOCAL_LLM_MODEL`, e.g. `llama3.1`) and a local Ollama / llama.cpp / vLLM server takes the FIRST slot of the OR-chain — the pride runs Patrols with zero cloud keys. net-doctor's `llm_ping` watches the local server too.
 
 ```env
 GEMINI_API_KEY=...
@@ -417,7 +441,7 @@ All plugin actions join the same tree.
 See [OPEN_CORE.md](OPEN_CORE.md) for the full free/Pro/Enterprise matrix and roadmap.
 
 **TL;DR:**
-- **Free (MIT):** core orchestrator, Pride/Connects/Trails/Patrol/HITL, all bundled free plugins (61), channels, security suite, MCP, observability.
+- **Free (MIT):** core orchestrator, Pride/Connects/Trails/Patrol/HITL, all bundled free plugins (72), channels, security suite, MCP, observability.
 - **Paid / Enterprise (OCVSAL):** SSO/SAML, RBAC, enterprise audit exports, advanced memory, priority support, Pro plugins (`TarelGo Ways`, `smtp-mailer`, `rss-monitor-pro`).
 - **Managed Cloud:** *TarelGo Cloud* for those who don't want to administer a VPS.
 - **Rules:** free tier stays full-featured; never move free functionality behind a paywall; organizations pay, not individual engineers.

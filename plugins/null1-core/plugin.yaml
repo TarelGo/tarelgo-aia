@@ -1,0 +1,91 @@
+name: null1-core
+version: 1.0.0
+api: ">=2.0"
+description: >
+  NULL1 Core — the entity-centric flight deck of the pack's logs: the
+  VIEWER and RETENTION MANAGER around the tarelgo-logs recorder. It rides
+  the kernel event bus PASSIVELY (zero polling, zero network) and keeps
+  ONE bounded SQLite deck of per-entity capsules: who (the writer's NULL1,
+  learned from custom.temple.sigil with late-arrival backfill), when
+  (ts/day), what (kind: llm / tool / hitl / temple / audit / plugin /
+  agent / memory / rag), how loud (level) and which Trail (run_id) —
+  message capsules only, DLP-scrubbed at write, never the raw payloads
+  (tarelgo-logs stays the byte-stable source of truth). The viewer answers
+  per entity: null1_logs (records + the "entity -> day -> events" tree),
+  null1_logs_tail, null1_logs_summary (errors, tool-calls, top errors,
+  last activity), null1_logs_export (jsonl|md, clean by construction).
+  The cleaning crew: null1_gc applies retention PER CLASS (CORE =
+  kernel + breeds PRM/HNT/ADV live longest, PLUGIN = EXT/SQD/TRL,
+  OTHER = unidentified expire fast), enforces max_log_mb_per_sigil
+  quotas (oldest debug/info first, FIFO, error last) and honors
+  never_delete_kinds — security_audit / compliance_evidence capsules are
+  NEVER deleted, only archived into archive/<date>/<entity>.jsonl.gz.
+  Every applied pass emits custom.logs.pruned (security-audit journals
+  it) and writes its own audit capsule. Per-source health: if the
+  recorder goes away the deck reports DEGRADED and keeps serving. Plan by
+  default: apply needs apply=true AND dry_run=false explicitly.
+  Fail-open observer, ships disabled; see README.md inside.
+entry: plugin.py
+priority: 640
+on_failure: fail-open
+default_on: false
+provides_ui_config: false
+permissions:
+  fs: true
+  config:
+    - {key: retention_by_class, title: "TTL по классам (JSON)", default: '{"CORE": {"debug": "7d", "info": "30d", "warn": "90d", "error": "365d"}, "PLUGIN": {"debug": "3d", "info": "14d", "warn": "30d", "error": "90d"}, "OTHER": {"debug": "1d", "info": "3d", "warn": "7d", "error": "14d"}}',
+       tip: "Политики ретеншна по классу сущности и уровню: CORE — ядро и породы стада (PRM/HNT/ADV, живут дольше всех), PLUGIN — семейство расширений (EXT/SQD/TRL), OTHER — неопознанные сущности (истекают быстро). Форматы: '7d', '12h', '2w', 'never'."}
+    - {key: max_log_mb_per_sigil, title: "Квота логов на сущность, MB (JSON по классам)", default: '{"CORE": 512, "PLUGIN": 128, "OTHER": 32}',
+       tip: "Сколько мегабайт логов может занимать ОДНА сущность (по её классу). При превышении null1_gc удаляет старые debug/info первыми (FIFO), error — последним; защищённые kind'ы не трогает."}
+    - {key: classes_core, title: "Породы класса CORE", default: "PRM,HNT,ADV",
+       tip: "NULL1-классы, которые живут по политике CORE: PRM (AIA), HNT (AIKI), ADV (NEURO). Менять имеет смысл только при появлении новой породы."}
+    - {key: classes_plugin, title: "Классы семейства PLUGIN", default: "EXT,SQD,TRL",
+       tip: "NULL1-классы расширений: EXT (внешние), SQD (отряды), TRL (инструменты) — политика PLUGIN, средний ретеншн."}
+    - {key: max_events, title: "Кап деки (записей)", default: "200000",
+       tip: "Жёсткий потолок размера деки (1000-2000000). Переполнение вытесняет самые старые незащищённые записи; защищённые kind'ы не вытесняются никогда."}
+    - {key: max_events_per_sigil, title: "Кап на одну сущность (записей)", default: "50000",
+       tip: "Сколько записей одного NULL1 может лежать в деке между проходами gc. Лишнее вытесняется FIFO, исключая защищённые kind'ы."}
+    - {key: never_delete_kinds, title: "Неприкосновенные kind'ы", default: "security_audit,compliance_evidence",
+       tip: "Записи этих kind'ов НИКОГДА не удаляются ни TTL, ни квотой, ни вытеснением — только архивируются в archive/<дата>/<сущность>.jsonl.gz. Попытка force_protected=true отказывает громко."}
+    - {key: archive_keep_days, title: "Дни хранения .gz-архива (0 = вечно)", default: "0",
+       tip: "0 (по умолчанию) = архив живёт вечно. Положительное число — осознанный административный лимит (применяется следующими проходами gc)."}
+    - {key: gc_default_dry_run, title: "null1_gc планирует по умолчанию (0/1)", default: "1",
+       tip: "1 (по умолчанию) = null1_gc показывает план и ничего не трогает. Для реальной чистки — apply=true И dry_run=false явно: два флага, без случайностей."}
+    - {key: gc_schedule, title: "Когда Патруль должен звать null1_gc (cron, справочно)", default: "0 3 * * *",
+       tip: "Рекомендуемое ежедневное время (03:00). У плагина нет потоков и cron — направьте дерево Патруля на null1_gc раз в день; поле фиксирует замысел."}
+actions:
+  - {name: null1_logs, description: "Логи конкретной сущности по её NULL1 (или agent_id): фильтры level/kind/период/q/корреляция, пагинация limit/offset, дерево «сущность → день → события» и лента записей; без sigil — обзор всех сущностей деки", function: action_null1_logs}
+  - {name: null1_logs_tail, description: "Последние N записей сущности — компактная лента для быстрого взгляда", function: action_null1_logs_tail}
+  - {name: null1_logs_summary, description: "Сводка по сущности за период: ошибки, tool-call'ы, топ ошибок, доля warn/error, по дням, последняя активность", function: action_null1_logs_summary}
+  - {name: null1_logs_export, description: "Выгрузка логов сущности в jsonl|md (капсулы уже без секретов — чисто по построению) в fs-jailed exports/", function: action_null1_logs_export}
+  - {name: null1_gc, description: "Чистка деки: TTL по классам, квоты per-NULL1 (старые debug/info первыми), защищённые kind'ы — только архив. dry_run по умолчанию; apply=true + dry_run=false явно; каждая чистка → logs_pruned", function: action_null1_gc}
+  - {name: null1_gc_status, description: "Здоровье деки: сколько места, что просрочено, нарушители квот, архив, последняя чистка, жив ли источник (tarelgo-logs)", function: action_null1_gc_status}
+events:
+  - llm.call.started
+  - llm.call.finished
+  - llm.call.failed
+  - llm.call.blocked
+  - tool.call.started
+  - tool.call.finished
+  - tool.call.failed
+  - tool.call.blocked
+  - approval.requested
+  - approval.granted
+  - approval.denied
+  - plugin.loaded
+  - plugin.unloaded
+  - plugin.failed
+  - agent.message.received
+  - agent.message.sent
+  - memory.write
+  - memory.read
+  - rag.index.write
+  - rag.query
+  - custom.temple.sigil
+  - custom.temple.store
+  - custom.temple.denied
+  - custom.temple.import
+  - custom.security.injection
+  - custom.dlp.finding
+  - custom.limiter.exceeded
+  - custom.logs.pruned

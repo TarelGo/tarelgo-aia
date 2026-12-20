@@ -1,5 +1,5 @@
 name: atlas
-version: 1.0.0
+version: 1.0.1
 api: ">=2.0"
 description: >
   Official TarelGo Development plugin for TarelGo AIA — the mapreader of the
@@ -30,11 +30,11 @@ permissions:
     - catalog.api.2gis.com
     - restapi.amap.com
   secrets:
-    - ATLAS_GOOGLE_KEY
-    - ATLAS_MAPBOX_TOKEN
-    - ATLAS_YANDEX_KEY
-    - ATLAS_2GIS_KEY
-    - ATLAS_AMAP_KEY
+    - atlas_google_key
+    - atlas_mapbox_token
+    - atlas_yandex_key
+    - atlas_2gis_key
+    - atlas_amap_key
   fs: true
   approvals: true
   config:

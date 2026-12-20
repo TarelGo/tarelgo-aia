@@ -19,9 +19,9 @@ without a human are a bad idea.
 
 | Provider | `mail_provider` | Secrets | Note |
 | --- | --- | --- | --- |
-| IMAP bridge (default) | `bridge-imap` | `COURIER_BRIDGE_TOKEN` (opt.) | local sidecar on stdlib imaplib — any server: Yandex, Mail.ru, QQ, NetEase, corporate IMAP |
-| Gmail API | `gmail` | `GMAIL_TOKEN` | direct HTTP via ctx.http, no bridge |
-| Microsoft Graph (Outlook) | `graph` | `GRAPH_TOKEN` | direct HTTP, `$search`/`$filter` |
+| IMAP bridge (default) | `bridge-imap` | `courier_bridge_token` (opt.) | local sidecar on stdlib imaplib — any server: Yandex, Mail.ru, QQ, NetEase, corporate IMAP |
+| Gmail API | `gmail` | `gmail_token` | direct HTTP via ctx.http, no bridge |
+| Microsoft Graph (Outlook) | `graph` | `graph_token` | direct HTTP, `$search`/`$filter` |
 
 ## Digest — the cursor and delivery
 

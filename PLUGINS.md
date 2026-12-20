@@ -1,4 +1,4 @@
-# Bundled Plugins — full catalog (59)
+# Bundled Plugins — full catalog (72)
 
 Every plugin is free, bundled with the core, and disabled until you enable it on the **Plugins** page. Capabilities are declared per manifest; secrets are Fernet-encrypted; every config field has a hover tooltip in the panel.
 
@@ -38,35 +38,42 @@ All fail-closed. A crashed guard blocks instead of letting data through.
 | **`telegram-approval`** | Announces pending approvals in your chat and resolves them with `approve 12` / `!aia approve 12`. Adds `telegram_send` tree action. Allowlist-based: only your user ids can issue verdicts, every verdict attributed to its chat user in journal. Setup wizard: paste BotFather token, press Start in bot — chat_id and allowed users captured automatically. |
 | **`telegram-link`** | Full assistant bot: `/status` (approvals + pride roster), `/task <id>`, `/ask` (real task drafts answer into chat), `/remind HH:MM\|+30m <text>` (persisted, fired by poller), `/approvals` + `approve <id>` / `reject <id>` HITL verdicts. Verdicts only from allowlisted user ids; every refused command lands in the security-audit journal. Long polling, no open ports. One token, one poller: enable EITHER telegram-link OR telegram-approval per bot token. |
 | **`discord-approval`** | Same as telegram-approval for Discord. Adds `discord_send`. |
+| **`sso-gate`** | The instance-side SSO receiver of the Nest: verifies the Nest-issued JWT independently (HS256, exp, slug binding, one-time jti in its own fs-jailed ledger), records the grant and emits `custom.sso.login` / `custom.sso.denied`. Fail-closed: no key, forged, expired, foreign slug or replayed jti is a loud refusal. Actions `sso_verify` / `sso_grants`. Ships disabled. |
 | **`email-link`** | Email HITL transport + inbox watcher: pending verdicts announced by mail WITH a one-time code in the subject and body; resolved by REPLY from an allowlisted sender ONLY WITH that code (`approve 12 A7K2QX7M`) — a spoofed `From:` without the code refuses silently and lands in the security-audit journal. Codes are one-time (burned after success), TTL-bound (48 h), masked in every log. MTA `Authentication-Results` honored: `spf`/`dmarc`/`arc = fail` blocks the message (no verdict, no trigger); absent header is marked, not punished. Attachments and links are never fetched or executed. Inbox watcher journals unseen mail and — when a `watch_json` rule matches — fires a REAL reaction task. Raw stdlib sockets (smtplib/imaplib). |
 | **`notify-hub`** | One queued dispatcher for Telegram, Discord, email (SMTP) and Discourse personal messages: trees call `notify_send`, hub does dedupe, SQLite queue, delivery on a worker thread, retries with backoff, honest per-message status and `notify_status` stats for patrol trees. Channels configured in Fernet-encrypted `channels_json` secret. |
 | **`webhook-hub`** | Universal inbound receiver: admin-defined hooks (`hooks_json` secret) with HMAC-SHA256 verification REQUIRED by default (`verify_hmac`, seeded by TARELGO_WEBHOOK_HMAC_REQUIRED=true) — a hook without a secret is refused and audited, a bad signature is refused and audited, `verify_hmac: optional` is an explicit per-hook opt-out loudly re-reported at every startup. IP allowlists, per-hook hourly caps, duplicate suppression. Mode `log` journals delivery; mode `task` submits REAL kernel task with payload injected (`{{hook_json}}` / `{{hook_raw}}` / `{{hook_ip}}` / `{{hook_id}}`). `hub_tail` reads journal back into trees. |
 | **`whatsapp-adapter`** | AIKI's voice on WhatsApp (Cloud API, `graph.facebook.com`): `wa_send`, `wa_hitl` (approval cards with `tarelgo:approve:<id>` buttons, verdicts attributed `tarelgo:whatsapp:<wa_id>`) and `wa_chat_read`. Sidecar bridge (`requirements-bridge.txt`); secrets in the kernel's secret store, verdicts only from allowlisted chat users. |
 | **`max-adapter`** | The same voice trio for MAX (`platform-api2.max.ru`): `max_send`, `max_hitl`, `max_chat_read`; verdicts attributed `tarelgo:max:<user_id>`. Long polling from the plugin itself — no sidecar, no open ports. |
 | **`wechat-adapter`** | The same voice trio for WeChat Official/Service Account (`api.weixin.qq.com`): `wx_send`, `wx_hitl`, `wx_chat_read`; verdicts attributed `tarelgo:wechat:<openid>`. Sidecar bridge (`requirements-bridge.txt`). |
+| **`courier`** | Reads, classifies and digests the mailbox (IMAP/Graph via stdlib): `mail_list` / `mail_read` / `mail_search` / `mail_classify` (urgent/important/noise/spam) / `mail_digest` (everything NEW since the persistent cursor, spam counted, ready for notify-hub). Read-only by design — it never sends, never auto-replies. |
+| **`pride-call`** | The voice of the pride: `pc_call` places an outbound call with a spoken message (own PBX/SIP sidecar, OU г ранницей), `pc_tts`/`pc_play`/`pc_hangup`/`pc_status`. HITL-friendly: wire it after `wait_approval` so a human verdict precedes every call. |
 
 ---
 
 ## Publishers
 
+> Platform APIs evolve — check the **Access** column before planning a
+> Trail. The table below states what a DEFAULT user can do today, not
+> what a partner account could.
+
 All under the `content.publish` / `message.send` skill contracts. Draft-first where the platform supports drafts.
 
-| Plugin | Action | Platform |
-|---|---|---|
-| **`wordpress-publisher`** | `wordpress_post` | Posts/pages via REST + Application Passwords, categories/tags by NAME, draft-first |
-| **`ghost-publisher`** | `ghost_post` | Posts via Admin API, five-minute stdlib JWT, tags by name |
-| **`medium-publisher`** | `medium_post` | Articles via Medium API, author id cached, 5-tag cap |
-| **`devto-publisher`** | `devto_post` | Articles via Forem API, 4-tag cap, canonical URLs |
-| **`hashnode-publisher`** | `hashnode_post` | Articles via GraphQL `publishPost`, tags by slug |
-| **`telegram-publisher`** | `tg_post` | Formatted channel posts via Bot API (CONTENT traffic; ops stays with notify-hub) |
-| **`discord-publisher`** | `discord_post` | Channel posts via incoming webhook, `?wait=true` message ids |
-| **`mastodon-publisher`** | `mastodon_post` | Statuses with visibility/CW/language, Idempotency-Key dedupe |
-| **`bluesky-publisher`** | `bluesky_post` | ATProto posts with revocable app password, reply threading |
-| **`vk-publisher`** | `vk_post` | Wall posts (group or user), attachments, scheduled `publish_date` |
-| **`x-publisher`** | `x_post` | Tweets via X API v2, OAuth 2.0 user context, in-memory refresh, rotating refresh token in fs jail, loud 403/429 tier refusals |
-| **`reddit-publisher`** | `reddit_post` | Script-app OAuth (password grant), `self`/`link` submissions on fixed `oauth.reddit.com`, permalink returned |
-| **`linkedin-publisher`** | `linkedin_post` | Versioned Posts API (`POST /rest/posts`, pinned `LinkedIn-Version`, MAIN_FEED payload), `x-restli-id` → feed URL |
-| **`utm-link-builder`** | `utm_build` | Deterministic UTM tagging, no network at all |
+| Plugin | Action | Platform | Access |
+|---|---|---|---|
+| **`wordpress-publisher`** | `wordpress_post` | Posts/pages via REST + Application Passwords, categories/tags by NAME, draft-first | free |
+| **`ghost-publisher`** | `ghost_post` | Posts via Admin API, five-minute stdlib JWT, tags by name | free |
+| **`medium-publisher`** | `medium_post` | Articles via Medium API, author id cached, 5-tag cap | **frozen** — Medium paused new API integrations |
+| **`devto-publisher`** | `devto_post` | Articles via Forem API, 4-tag cap, canonical URLs | free |
+| **`hashnode-publisher`** | `hashnode_post` | Articles via GraphQL `publishPost`, tags by slug | free |
+| **`telegram-publisher`** | `tg_post` | Formatted channel posts via Bot API (CONTENT traffic; ops stays with notify-hub) | free |
+| **`discord-publisher`** | `discord_post` | Channel posts via incoming webhook, `?wait=true` message ids | free |
+| **`mastodon-publisher`** | `mastodon_post` | Statuses with visibility/CW/language, Idempotency-Key dedupe | free |
+| **`bluesky-publisher`** | `bluesky_post` | ATProto posts with revocable app password, reply threading | free |
+| **`vk-publisher`** | `vk_post` | Wall posts (group or user), attachments, scheduled `publish_date` | free |
+| **`x-publisher`** | `x_post` | Tweets via X API v2, OAuth 2.0 user context, in-memory refresh, rotating refresh token in fs jail, loud 403/429 tier refusals | **paid tier** — X API v2 posting requires a paid plan; the plugin refuses loudly (403/429) |
+| **`reddit-publisher`** | `reddit_post` | Script-app OAuth (password grant), `self`/`link` submissions on fixed `oauth.reddit.com`, permalink returned | **password grant** — script apps only, no OAuth app review |
+| **`linkedin-publisher`** | `linkedin_post` | Versioned Posts API (`POST /rest/posts`, pinned `LinkedIn-Version`, MAIN_FEED payload), `x-restli-id` → feed URL | **limited** — partner access is approval-bound |
+| **`utm-link-builder`** | `utm_build` | Deterministic UTM tagging, no network at all | free |
 
 ---
 
@@ -97,6 +104,8 @@ Under `mention.listen` / `lead.capture`.
 | **`searxng-search`** | `searxng_search` | Web research through your own self-hosted SearXNG (no API keys), normalized results + LLM-ready `{search.text}` for generate_text prompts |
 | **`net-doctor`** | `net_probe`, `net_dns_check`, `llm_ping`, `net_report` | DNS + TCP + TLS probes (certificate expiry days), system-vs-public resolver cross-check, LLM API liveness (keyless 401 still proves link); `net_report` is a whole patrol task |
 | **`files-io`** | `files_read`, `files_write`, `files_list` | Read/write/list UTF-8 files inside kernel-jailed `data/plugins/files-io/` sandbox |
+| **`atlas`** | The map-reader: `places_search` / `places_nearby` / `maps_geocode` / `maps_route` / `maps_link` over OpenStreetMap (Nominatim + OSRM public endpoints, no API key). |
+| **`web-eye`** | The eyes and hands of the pride over a real browser (Playwright sidecar, admin-launched): `we_open` / `we_click` / `we_fill` / `we_extract` / `we_ocr` / `we_describe` — for JS-heavy pages, carts, forms and receipts that static fetches cannot read. |
 
 ---
 
@@ -128,6 +137,7 @@ temple; the ecosystem below observes the bus and never decides. Naming rule
 | Plugin | Version | What it does |
 |---|---|---|
 | **`tarelgo-github`** | v1.0.0 | The pride on GitHub: `gh_repo_get`, `gh_file_read`, `gh_branch_list/create`, `gh_commit_file` (one-file push), `gh_pr_create/list/comment/merge`, `gh_issue_create/list/comment/close`, `gh_release_create/list`, `gh_search` (repos/issues/code). Single host allowlist (`api.github.com`), fine-grained PAT in secrets, `User-Agent: TarelGo-AIA/<ver>` on every call. Signed webhooks IN (`x-hub-signature-256` fail-closed, delivery dedupe) hand off issues/PRs/pushes/releases into REAL kernel tasks with `{{gh_*}}` placeholders. |
+| **`github-bridge`** | AIKI's hands on GitHub (api.github.com): read code (`gh_read`), push atomic multi-file commits (`gh_push`), pull for Trails (`gh_pull`), branches/merges, issues (`gh_issue`), PRs (`gh_pr`), releases, Actions CI (`gh_actions`), commit status (`gh_status`), search, gists, webhook inbox (`gh_events`), raw REST escape hatch (`gh_api`). Mutations are gated and HITL-able. |
 
 ---
 
@@ -139,6 +149,7 @@ temple; the ecosystem below observes the bus and never decides. Naming rule
 | **`task-composer`** | v1.0 | Prompt-plugin for creating complex tasks: `compose_guide` emits versioned composer prompt (house contract for drafting plans as ONE JSON action tree), LLM drafts, `compose_validate` checks draft against frozen kernel tree contract (ops, guards, conditions, depth/step caps, `wait_approval` REQUIRED before side effects), `compose_submit` turns approved plan into REAL kernel task for named agent. LLM proposes; plugin disposes. |
 | **`tarelgo-desk`** | v1.0.0 | **The agent's coding desk** — where an external coding agent (Z.ai) moves IN: the address book (repos/paths/services as stable slugs with urls, branches, notes; a bundled TarelGo project map installs on first load, admin edits always win), the per-project devlog (JSONL, retention-capped), handoff briefs saved before stopping and `desk_recall` that loads a fresh session back into full context. Data only — no network, no secrets, fs-jailed; refs to repos stay data, the hands remain `tarelgo-github`/`files-io`. Signature `tarelgo:desk:v1`, events `custom.tarelgo.desk.*`. |
 | **`plugin-forge`** | v1.0.0 | **TarelGo Forge** — the visual plugin constructor (the Smithy of the Pride): drag-and-drop canvas (vanilla JS + SVG, served by the kernel at `/forge` under the hidden panel) turns a block graph into a ready package — plugin.yaml, main.py with hook skeletons, SKILL.md in `tarelgo-skill/1.0` format, tests, LICENSE, sha256 MANIFEST.json. Graph is DATA: Jinja2-only generation, no eval, path traversal impossible by construction, reachable `side_effect` without `wait_approval` is a validation ERROR (auto-HITL), prompt-injection screening on text fields, Install into `plugins/` is a privileged admin switch (default off, always audited). Action surface: `forge_validate`, `forge_generate` (fs-jailed). Trail button exports `tarelgo-trail/1.0`. Kill switch `TARELGO_FORGE=0`. |
+| **`scribe`** | The notary of the pride: `doc_fill_template` ({{vars}} into a template), `doc_generate_pdf` (render a PDF from HTML/text), `doc_edit_diff` (show the human a diff of the corrections), `doc_export` (hand the artifact to notify). The draft-then-approve document flow. |
 
 ---
 
@@ -147,6 +158,9 @@ temple; the ecosystem below observes the bus and never decides. Naming rule
 | Plugin | Version | What it does |
 |---|---|---|
 | **`tarelgo-logs`** | v1.2 | Pride's flight recorder: ONE rotated JSONL stream holding explicit tree events AND automatic kernel event bus capture (every LLM call with provider/tokens/duration, every tool/action call, failures/blocks, every HITL approval, NEURO chat messages, plugin lifecycle). Trees write milestones with `log_event` / `log_mark` and read the MIXED stream back with `log_tail` / `log_search` (substring + filters + context — "the whole story of run 42") / `log_stats` / `log_digest` (daily self-report) / `log_export` (snapshot outside rotation) / `log_health` (one-glance self-check) / `log_wipe` (archive, then clean). Greppable on the VPS with jq. |
+| **`null1-core`** | The NULL1 flight deck — the entity-centric viewer + retention manager over the logs: per-entity capsules with late-arrival identity backfill, the «entity → day → events» tree (`null1_logs`), summary/tail/export, `null1_gc` with retention PER CLASS (CORE/PLUGIN/OTHER) + per-entity MB quotas; never-delete kinds archived, cleanup audited via `custom.logs.pruned`; recorder down ⇒ DEGRADED, the deck keeps serving. Ships disabled. |
+| **`diagnostics-dashboard`** | The aggregator: `dash_overview` / `dash_providers` / `dash_errors` / `dash_health` — one panel over the ready-made verdicts of net-doctor and tarelgo-logs (calls their actions, duplicates nothing). |
+| **`diagnostics-station`** | Station / Radar — the address book of LLM providers and persistent connections, server-browser style: `station_list`/`add`/`edit`/`remove`, economical pings (`station_ping` / `ping_selected` / `ping_all` with per-endpoint min-interval, daily caps, backoff, a stop valve), statuses ok/degraded/down/auth_failed/rate_limited, history, import/export without secrets. Extends diagnostics-dashboard. |
 
 ---
 

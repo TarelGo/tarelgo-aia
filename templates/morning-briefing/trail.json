@@ -1,0 +1,19 @@
+{
+  "name": "morning-briefing: RSS + server health + logs -> ONE Telegram briefing at 07:00",
+  "description": "One scheduled run gathers fresh RSS, the net-doctor report and the 24h log digest, NEURO compresses them into a single honest briefing, and it lands in Telegram. Runs fully offline with Ollama (LOCAL_LLM_BASE_URL).",
+  "op": "THEN",
+  "items": [
+    {"act": "rss_poll", "params": {"feed": "news", "fresh_only": true, "n": 10}},
+    {"act": "net_report", "params": {}},
+    {"act": "log_digest", "params": {"hours": 24, "max_chars": 1200}},
+    {"act": "generate_text", "params": {
+      "prompt": "Build the owner's morning briefing from three inputs.\n\nNEWS (fresh RSS items):\n{rss.text}\n\nSERVER (network + LLM endpoints + disk):\n{report.text}\n\nLOGS (last 24h):\n{logs.digest.text}\n\nFormat: \"News:\" (2-3 bullets worth opening, skip the rest), \"Server:\" (only problems or notable changes; a calm green server is ONE line), \"Logs:\" (warnings/errors only, or one calm line). Plain text, under 1200 chars, no greetings."
+    }},
+    {"act": "text_guard", "params": {"mode": "block"}},
+    {"act": "notify_send", "params": {
+      "channel": "telegram",
+      "title": "Morning briefing",
+      "text": "{text}"
+    }}
+  ]
+}

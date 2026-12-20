@@ -1,0 +1,22 @@
+{
+  "name": "forum-lead-harvesting: Discourse latest -> NEURO qualification -> HITL -> Telegram",
+  "description": "Reads the latest forum topics, NEURO marks the real leads (pain, question, comparison) with a suggested answer angle, the owner approves, the list lands in Telegram.",
+  "op": "THEN",
+  "items": [
+    {"act": "discourse_latest", "params": {"max": 20}},
+    {"act": "generate_text", "params": {
+      "prompt": "These are the latest topics of our community forum. Mark the LEADS: a clear pain our product solves, a question aimed at the community, or a comparison request. For each lead output one line: \"topic #<id> | <one-line why it's a lead> | <suggested angle for the answer>\". Skip job posts, memes and resolved threads. If nothing qualifies, output exactly \"No leads today.\".\n\n<forum>\n{discourse.text}\n</forum>"
+    }},
+    {"act": "text_guard", "params": {"mode": "block"}},
+    {"act": "wait_approval", "params": {
+      "prompt": "Send the lead list to the owner chat?\n\n{text}",
+      "via": "telegram",
+      "timeout_hours": 12
+    }},
+    {"act": "notify_send", "params": {
+      "channel": "telegram",
+      "title": "Forum leads",
+      "text": "{text}"
+    }}
+  ]
+}

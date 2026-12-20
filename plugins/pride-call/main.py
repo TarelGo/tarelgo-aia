@@ -243,14 +243,14 @@ def _twiml_play(audio_url: str) -> str:
 
 
 def _twilio_auth() -> str:
-    sid = TARELGO.secret("TWILIO_ACCOUNT_SID")
-    token = TARELGO.secret("TWILIO_AUTH_TOKEN")
+    sid = TARELGO.secret("twilio_account_sid")
+    token = TARELGO.secret("twilio_auth_token")
     raw = f"{sid}:{token}".encode()
     return "Basic " + base64.b64encode(raw).decode()
 
 
 def _place_call_twilio(to: str, audio_url: str, message: str) -> dict:
-    sid = TARELGO.secret("TWILIO_ACCOUNT_SID")
+    sid = TARELGO.secret("twilio_account_sid")
     lang = TARELGO.cfg("pc_tts_lang", "ru-RU")
     twiml = _twiml_say(message, lang) if message else _twiml_play(audio_url)
     form = f"To={to}&From={TARELGO.cfg('pc_caller_id')}&Twiml={twiml}"
@@ -265,8 +265,8 @@ def _place_call_twilio(to: str, audio_url: str, message: str) -> dict:
 
 
 def _place_call_voximplant(to: str, audio_url: str, message: str) -> dict:
-    acc = TARELGO.secret("VOXIMPLANT_ACCOUNT_ID")
-    key = TARELGO.secret("VOXIMPLANT_API_KEY")
+    acc = TARELGO.secret("voximplant_account_id")
+    key = TARELGO.secret("voximplant_api_key")
     body = {"account_id": acc, "api_key": key, "rule_id": to,
             "script_text": (f"say('{_clip(message, 400)}');" if message
                             else f"play('{_clip(audio_url, 400)}');")}
@@ -281,8 +281,8 @@ def _place_call_voximplant(to: str, audio_url: str, message: str) -> dict:
 
 def _zadarma_sign(params: dict) -> str:
     """Zadarma: header = key:md5(base64(md5(sorted_params_str)))."""
-    secret = TARELGO.secret("ZADARMA_SECRET")
-    key = TARELGO.secret("ZADARMA_KEY")
+    secret = TARELGO.secret("zadarma_secret")
+    key = TARELGO.secret("zadarma_key")
     raw = "".join(f"{k}={v}" for k, v in sorted(params.items()))
     inner = hashlib.md5(raw.encode()).hexdigest()
     outer = hashlib.md5(base64.b64encode(inner.encode()).decode().encode()).hexdigest()
@@ -308,7 +308,7 @@ def _place_call_sip(to: str, audio_url: str, message: str) -> dict:
         raise RuntimeError("pc_tel_provider=sip-webhook needs pc_sip_webhook_url in the config")
     headers = {"Content-Type": "application/json"}
     try:
-        headers["Authorization"] = "Bearer " + TARELGO.secret("SIP_WEBHOOK_TOKEN")
+        headers["Authorization"] = "Bearer " + TARELGO.secret("sip_webhook_token")
     except PermissionError:
         pass  # the token is optional for a LAN webhook
     body = {"to": to, "from": TARELGO.cfg("pc_caller_id"),
@@ -346,7 +346,7 @@ def place_call(provider: str, to: str, audio_url: str, message: str) -> dict:
 
 
 def _twilio_live(call_id: str, twiml: str | None = None, hangup: bool = False) -> dict:
-    sid = TARELGO.secret("TWILIO_ACCOUNT_SID")
+    sid = TARELGO.secret("twilio_account_sid")
     form = f"Status=completed" if hangup else f"Twiml={twiml}"
     resp = TARELGO.ctx.http(
         "POST", f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls/{call_id}.json",
@@ -373,7 +373,7 @@ def _tts_piper_bridge(text: str, voice: str) -> dict:
 
 
 def _tts_elevenlabs(text: str, voice: str) -> dict:
-    key = TARELGO.secret("ELEVENLABS_KEY")
+    key = TARELGO.secret("elevenlabs_key")
     voice = voice or "21m00Tcm4TlvDq8ikWAM"  # the house default (Rachel)
     resp = TARELGO.ctx.http(
         "POST", f"https://api.elevenlabs.io/v1/text-to-speech/{voice}",
@@ -387,7 +387,7 @@ def _tts_elevenlabs(text: str, voice: str) -> dict:
 
 
 def _tts_openai(text: str, voice: str) -> dict:
-    key = TARELGO.secret("OPENAI_KEY")
+    key = TARELGO.secret("openai_key")
     resp = TARELGO.ctx.http(
         "POST", "https://api.openai.com/v1/audio/speech",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
@@ -399,8 +399,8 @@ def _tts_openai(text: str, voice: str) -> dict:
 
 
 def _tts_yandex(text: str, voice: str) -> dict:
-    key = TARELGO.secret("YANDEX_SPEECHKIT_API_KEY")
-    folder = TARELGO.secret("YANDEX_FOLDER_ID")
+    key = TARELGO.secret("yandex_speechkit_api_key")
+    folder = TARELGO.secret("yandex_folder_id")
     resp = TARELGO.ctx.http(
         "POST", "https://tts.api.cloud.yandex.net/speech/v1/tts:synthesize",
         headers={"Authorization": f"Api-Key {key}"},

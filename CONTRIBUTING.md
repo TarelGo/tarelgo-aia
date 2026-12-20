@@ -89,6 +89,23 @@ Suggested PR checklist is enforced by `.github/pull_request_template.md`.
 
 ---
 
+## Maintainers
+
+| Path | Owner |
+|---|---|
+| everything (`*`) | @TarelGo |
+| `aia/` (kernel) | @TarelGo |
+| `plugins/` (bundled pack) | @TarelGo |
+| `nest/` + `temple-issuer/` (services) | @TarelGo |
+
+**Bus factor: 1.** This is stated honestly, not hidden. The core currently
+has a single maintainer — review latency may spike during release waves.
+If you want to co-maintain the kernel or the pack: open a discussion
+titled "Find a co-maintainer for core", link your track record (PRs,
+security reviews), and start with a few `good first issue` fixes.
+CODEOWNERS maps every path, so any PR automatically requests the right
+reviewer.
+
 ## Reporting security issues
 
 **Do not open a public issue for vulnerabilities.**  

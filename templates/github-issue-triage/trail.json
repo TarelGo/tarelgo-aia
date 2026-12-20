@@ -1,0 +1,25 @@
+{
+  "name": "github-issue-triage: issues.atom -> NEURO triage -> HITL -> Telegram report",
+  "description": "Reads the repository's public issues Atom feed, drafts a compact triage report (P0/P1/P2 + verdict per issue), waits for the maintainer's verdict, then delivers it. The human applies the labels; the report never touches the repo by itself.",
+  "op": "THEN",
+  "items": [
+    {"act": "visit_read", "params": {
+      "connect": "github",
+      "url": "https://github.com/TarelGo/tarelgo-aia-plugins/issues.atom"
+    }},
+    {"act": "generate_text", "params": {
+      "prompt": "This is the issues Atom feed of my repository (title, number and snippet per entry). Produce a triage report: one line per issue, exactly \"#<number> | P0|P1|P2 | bug|feature|question | <one-sentence verdict>\". Order by urgency (P0 first). Use ONLY the numbers present in the input. Finish with one line \"Suggested first move: ...\".\n\n<issues>\n{read_text}\n</issues>"
+    }},
+    {"act": "text_guard", "params": {"mode": "block"}},
+    {"act": "wait_approval", "params": {
+      "prompt": "Send this triage report to the maintainer chat?\n\n{text}",
+      "via": "telegram",
+      "timeout_hours": 12
+    }},
+    {"act": "notify_send", "params": {
+      "channel": "telegram",
+      "title": "Issue triage",
+      "text": "{text}"
+    }}
+  ]
+}

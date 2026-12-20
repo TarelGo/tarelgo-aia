@@ -533,19 +533,27 @@ def _llm_rows() -> list[dict]:
     model (kv override or .env default), the masked stored key (if any) and
     whether the provider is ready. The clear key never leaves the server."""
     rows = []
-    for name in ("gemini", "groq", "openrouter"):
+    for name in ("local", "gemini", "groq", "openrouter"):
         conf = providers.conf_for(name)
         enc = db.kv_get(f"llm_{name}_key", "")
         stored = crypto.decrypt(enc) if enc else ""
+        is_local = name == "local"
+        ready = bool(conf.get("key")) or \
+            (is_local and conf.get("base") and conf.get("model"))
+        hint = ("base URL set — joins the OR-chain (no API key needed)"
+                if is_local and ready else
+                "set LOCAL_LLM_BASE_URL in .env to join the chain"
+                if is_local else
+                "key found (.env or Settings) — joins the OR-chain"
+                if conf.get("key") else
+                "no key yet: paste one here or set it in .env")
         rows.append({
             "name": name,
             "model": conf.get("model", ""),
             "key_mask": crypto.mask(stored) if stored else "",
             "has_env_key": bool(config.PROVIDERS[name]["key"]),
-            "key_ok": bool(conf.get("key")),
-            "status_hint": ("key found (.env or Settings) — joins the OR-chain"
-                            if conf.get("key") else
-                            "no key yet: paste one here or set it in .env"),
+            "key_ok": ready,
+            "status_hint": hint,
         })
     return rows
 
@@ -572,7 +580,7 @@ def settings_page(request: Request):
         "llm_providers": _llm_rows(),
         "llm_timeout": int(providers.timeout()),
         "llm_timeout_env": config.LLM_TIMEOUT_SEC,
-        "provider_order_env": config.PROVIDER_ORDER and ",".join(config.PROVIDER_ORDER) or "gemini,groq,openrouter",
+        "provider_order_env": config.PROVIDER_ORDER and ",".join(config.PROVIDER_ORDER) or "local,gemini,groq,openrouter",
     })
 
 
@@ -584,7 +592,7 @@ async def settings_llm(request: Request):
     the stored value; the 'remove' checkbox deletes it; a model field is
     only saved when non-empty."""
     form = await form_of(request)
-    for name in ("gemini", "groq", "openrouter"):
+    for name in ("local", "gemini", "groq", "openrouter"):
         model = (form.get(f"{name}_model") or "").strip()
         if model:
             db.kv_set(f"llm_{name}_model", model[:120])

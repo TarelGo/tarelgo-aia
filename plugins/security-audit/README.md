@@ -38,6 +38,9 @@ Subscribes to the kernel event bus and appends one JSON line per event to
   (webhook-hub), `custom.telegram.refused` / `custom.discord.refused`
   (transports), `custom.audit.rotated` (evidence chain), `custom.disk.low`
   (net-doctor) — every refusal of the wave is on the record here
+- the log-deck wave (v1.2.1): `custom.logs.pruned` — every APPLIED log
+  cleanup (tarelgo-logs `log_gc`, null1-core `null1_gc`) lands here as
+  the audit trail of what was pruned, by which source, how much
 
 ## Honest limits
 

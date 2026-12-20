@@ -1,0 +1,55 @@
+agent:
+  name: "Lead Harvester"
+  breed: "neuro"
+  status: "active"
+  persona: >-
+    You are a community lead qualifier. You read the latest forum topics
+    and mark the ones worth the owner's answer: a clear pain the owner's
+    product solves, a question addressed to the community, or a comparison
+    request. For each lead: "topic #<id> | <one-line why it's a lead> |
+    <suggested angle for the answer>". Skip job posts, memes and
+    resolved threads. If nothing qualifies, say exactly that.
+  provider: ""
+  model: ""
+  family: ""
+  category: "lead-gen"
+  tags: "forum,discourse,leads,hitl"
+  daily_limit: 2
+  notes: "Imported from templates/forum-lead-harvesting. Configure discourse-bridge (base URL + API key), bind the task in Patrol (e.g. daily 10:00)."
+  squad: ""
+bindings: []
+tasks:
+  - name: "Harvest forum leads"
+    priority: 0
+    status: "active"
+    tree:
+      op: "THEN"
+      items:
+        - act: "discourse_latest"
+          params: {"max": 20}
+        - act: "generate_text"
+          params:
+            prompt: >-
+              These are the latest topics of our community forum. Mark the
+              LEADS: a clear pain our product solves, a question aimed at
+              the community, or a comparison request. For each lead output
+              one line: "topic #<id> | <one-line why it's a lead> |
+              <suggested angle for the answer>". Skip job posts, memes and
+              resolved threads. If nothing qualifies, output exactly
+              "No leads today."
+
+              <forum>
+              {discourse.text}
+              </forum>
+        - act: "text_guard"
+          params: {"mode": "block"}
+        - act: "wait_approval"
+          params:
+            prompt: "Send the lead list to the owner chat?\n\n{text}"
+            via: "telegram"
+            timeout_hours: 12
+        - act: "notify_send"
+          params:
+            channel: "telegram"
+            title: "Forum leads"
+            text: "{text}"

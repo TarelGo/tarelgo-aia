@@ -1,5 +1,5 @@
 name: temple
-version: 3.1.0
+version: 3.2.0
 api: ">=2.0"
 description: >
   Temple — the memory & reincarnation plugin of TarelGo AIA, now crossed
@@ -30,6 +30,14 @@ description: >
   records the sigil column, and the new sigil-reputation / sigil-directory
   plugins build the reputation ledger and the entity catalog passively from
   custom.temple.sigil — event-driven, zero extra calls.
+  v3.2 (the unified registry): issuer_mode=local|remote — in remote mode
+  the ONE NULL1 registry is the Temple Issuer service (the Nest ТЗ:
+  POST /issue /resolve /lookup, idempotent by issuer|workspace|agent_id);
+  Temple calls it over HTTP with the provisioning env (NEST_INSTANCE_SLUG,
+  TARELGO_OWNER_NULL1, TARELGO_TGA ride along automatically) and keeps the
+  LOCAL sigils table only as a disposable cache — the registry is the
+  single source of truth. Offline issuance fails closed and loudly;
+  validation stays offline (format + check character).
 entry: main.py
 permissions:
   network:
@@ -39,6 +47,7 @@ permissions:
   secrets:
     - discourse_api_key
     - remote_token
+    - issuer_key
   fs: true
   approvals: true
   pride: true
@@ -47,6 +56,9 @@ permissions:
     - {key: remote_url, title: "Remote memory endpoint (remote driver)", default: "http://127.0.0.1:9411", tip: "Base URL of your memory server (PUT /mem, GET /recall, DELETE /mem/:id, GET /ping per TEMPLE_REMOTE_API.md). For a non-local host also add it to permissions.network."}
     - {key: remote_timeout_sec, title: "Remote driver timeout (sec)", default: "8", tip: "A slow memory backend fails the call loudly (fail-closed) — Temple never silently falls back to another carrier."}
     - {key: node_tgid, title: "Node TGID stamped into fragments/snapshots", default: "", tip: "Your node identity (tga_...). Leave empty and Temple uses one stable local stamp; the TGID travels with every fragment, snapshot, sigil and lineage record."}
+    - {key: issuer_mode, title: "NULL1 issuance: local | remote (Temple Issuer)", default: "local", tip: "local = свой локальный реестр (как в v3.1). remote = единый реестр NULL1 — сервис Temple Issuer (ТЗ Гнезда): выдача идёт через POST /issue, локальная таблица sigils становится только кэшем. Ключ — env TEMPLE_ISSUER_KEY или секрет issuer_key; slug/workspace подставляется из env NEST_INSTANCE_SLUG. Смена режима на лету запрещена — только через temple_migrate-стиль перенос или пустой экземпляр."}
+    - {key: issuer_url, title: "Temple Issuer base URL (remote mode)", default: "http://127.0.0.1:9100", tip: "База URL единого реестра (POST /issue, /resolve, /lookup, /validate). Только внутренняя сеть; для не-loopback хоста добавьте его в permissions.network."}
+    - {key: issuer_timeout_sec, title: "Issuer timeout (sec)", default: "6", tip: "Медленный/недоступный Issuer = громкий отказ выдачи (fail-closed) — Temple никогда не выдаст NULL1 молча в обход реестра."}
     - {key: sigils, title: "NULL1 sigils (identity layer)", default: "true", tip: "v3: каждый фрагмент несёт sigil — глобально уникальный NULL1-XXXXX-...-C (Crockford Base32 + контрольный символ). Сигил выдаётся ОДИН раз на сущность; ядро продолжает работать с agent_id, Temple резолвит agent_id ↔ sigil. false = работать как в v2 (без сигилов)."}
     - {key: sigil_class_default, title: "Default NULL1 class", default: "EXT", tip: "Класс для агентов вне породы: PRM | HNT | ADV | EXT | SQD | TRL. Порода определяет сама: AIA→PRM, AIKI→HNT, NEURO→ADV; остальное берётся отсюда."}
     - {key: top_n, title: "Candidates fetched for recall (top-N)", default: "50", tip: "The carrier only narrows candidates; the real ranking lives in the plugin (0.65*text-match + 0.35*recency). 10-200."}

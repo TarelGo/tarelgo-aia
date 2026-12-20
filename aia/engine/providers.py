@@ -148,9 +148,14 @@ def _call_openrouter(key, model, base, system, prompt):
 
 
 def available_providers():
+    """Providers that actually join the OR-chain right now: those with a
+    key, plus key-less local servers (Ollama & co) once LOCAL_LLM_BASE_URL
+    is set — the base URL is the configuration, no credential needed."""
     out = []
     for name in config.PROVIDER_ORDER:
-        if conf_for(name).get("key"):
+        conf = conf_for(name)
+        if conf.get("key") or (conf.get("no_key_required")
+                               and conf.get("base") and conf.get("model")):
             out.append(name)
     return out
 
@@ -355,6 +360,12 @@ def ask(prompt: str, system: str = "", meta: dict | None = None,
                 text, used = _call_gemini(p["key"], p["model"], p["base"], system, final_prompt)
             elif name == "groq":
                 text, used = _call_openai_compatible(p["key"], p["model"], p["base"], system, final_prompt)
+            elif name == "local":
+                # Ollama / llama.cpp / vLLM / LM Studio: OpenAI-compatible
+                # /v1/chat/completions on the configured base URL.
+                text, used = _call_openai_compatible(
+                    p["key"], p["model"], p["base"], system, final_prompt,
+                    suffix="/v1/chat/completions")
             else:
                 text, used = _call_openrouter(p["key"], p["model"], p["base"], system, final_prompt)
             tokens += used

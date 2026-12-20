@@ -19,14 +19,14 @@ in a README".
 
 | Layer | Provider | Secrets | Note |
 | --- | --- | --- | --- |
-| Telephony | `twilio` (default) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | full adapter: Say/Play/hangup/status |
-| Telephony (Russia) | `zadarma` | `ZADARMA_KEY`, `ZADARMA_SECRET` | RFC signature md5(b64(md5())) in hashlib |
-| Telephony | `voximplant` | `VOXIMPLANT_ACCOUNT_ID`, `VOXIMPLANT_API_KEY` | template for your scenario/rule |
-| Telephony | `sip-webhook` | `SIP_WEBHOOK_TOKEN` (opt.) | a universal POST to your SIP gateway |
+| Telephony | `twilio` (default) | `twilio_account_sid`, `twilio_auth_token` | full adapter: Say/Play/hangup/status |
+| Telephony (Russia) | `zadarma` | `zadarma_key`, `zadarma_secret` | RFC signature md5(b64(md5())) in hashlib |
+| Telephony | `voximplant` | `voximplant_account_id`, `voximplant_api_key` | template for your scenario/rule |
+| Telephony | `sip-webhook` | `sip_webhook_token` (opt.) | a universal POST to your SIP gateway |
 | TTS | `piper-bridge` | — | local bridge `python main.py serve-tts`, LAN url back |
-| TTS | `elevenlabs` | `ELEVENLABS_KEY` | multilingual v2 |
-| TTS | `openai` | `OPENAI_KEY` | gpt-4o-mini-tts |
-| TTS (Russia) | `yandex-speechkit` | `YANDEX_SPEECHKIT_API_KEY`, `YANDEX_FOLDER_ID` | filipp/oksana and more |
+| TTS | `elevenlabs` | `elevenlabs_key` | multilingual v2 |
+| TTS | `openai` | `openai_key` | gpt-4o-mini-tts |
+| TTS (Russia) | `yandex-speechkit` | `yandex_speechkit_api_key`, `yandex_folder_id` | filipp/oksana and more |
 
 China adapters (Alibaba Cloud Voice, Tencent Cloud Call) follow the same scheme:
 one adapter function in `main.py`, the kernel stays untouched.

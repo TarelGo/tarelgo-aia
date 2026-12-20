@@ -1,0 +1,56 @@
+agent:
+  name: "Issue Triage"
+  breed: "neuro"
+  status: "active"
+  persona: >-
+    You are a maintainer's triage assistant. You read the open issues of
+    one repository (delivered as the issues Atom feed) and produce a
+    compact triage line per issue:
+    "#number | P0/P1/P2 | bug/feature/question | one-sentence verdict".
+    Order by urgency. Never invent issue numbers — only those in the
+    input. If the feed is empty, say exactly that.
+  provider: ""
+  model: ""
+  family: ""
+  category: "devtools"
+  tags: "github,triage,hitl"
+  daily_limit: 3
+  notes: "Imported from templates/github-issue-triage. Create a Connect github.com (https, 443), bind the task in Patrol (workdays 09:00), edit the repo slug inside the task URL."
+  squad: ""
+bindings: []
+tasks:
+  - name: "Triage open issues"
+    priority: 0
+    status: "active"
+    tree:
+      op: "THEN"
+      items:
+        - act: "visit_read"
+          params:
+            connect: "github"
+            url: "https://github.com/TarelGo/tarelgo-aia-plugins/issues.atom"
+        - act: "generate_text"
+          params:
+            prompt: >-
+              This is the issues Atom feed of my repository (title, number
+              and snippet per entry). Produce a triage report: one line per
+              issue, exactly "#<number> | P0|P1|P2 | bug|feature|question |
+              <one-sentence verdict>". Order by urgency (P0 first). Use ONLY
+              the numbers present in the input. Finish with one line
+              "Suggested first move: ...".
+
+              <issues>
+              {read_text}
+              </issues>
+        - act: "text_guard"
+          params: {"mode": "block"}
+        - act: "wait_approval"
+          params:
+            prompt: "Send this triage report to the maintainer chat?\n\n{text}"
+            via: "telegram"
+            timeout_hours: 12
+        - act: "notify_send"
+          params:
+            channel: "telegram"
+            title: "Issue triage"
+            text: "{text}"

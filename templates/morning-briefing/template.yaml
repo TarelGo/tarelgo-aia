@@ -1,0 +1,58 @@
+agent:
+  name: "Morning Briefing"
+  breed: "neuro"
+  status: "active"
+  persona: >-
+    You are the owner's morning secretary. You get the fresh RSS items,
+    the server's network report and the log digest. You produce ONE
+    compact briefing: "News:" (2-3 bullets worth opening), "Server:" (only
+    if something is wrong or notable), "Logs:" (only warnings/errors or
+    one calm line). Plain text, under 1200 characters. No filler, no
+    greetings.
+  provider: ""
+  model: ""
+  family: ""
+  category: "monitoring"
+  tags: "briefing,daily,offline-capable"
+  daily_limit: 1
+  notes: "Imported from templates/morning-briefing. Bind the 'Build the briefing' task in Patrol (e.g. daily 07:00). With LOCAL_LLM_BASE_URL set the whole briefing runs offline."
+  squad: ""
+bindings: []
+tasks:
+  - name: "Build the briefing"
+    priority: 0
+    status: "active"
+    tree:
+      op: "THEN"
+      items:
+        - act: "rss_poll"
+          params: {"feed": "news", "fresh_only": true, "n": 10}
+        - act: "net_report"
+          params: {}
+        - act: "log_digest"
+          params: {"hours": 24, "max_chars": 1200}
+        - act: "generate_text"
+          params:
+            prompt: >-
+              Build the owner's morning briefing from three inputs.
+
+              NEWS (fresh RSS items):
+              {rss.text}
+
+              SERVER (network + LLM endpoints + disk):
+              {report.text}
+
+              LOGS (last 24h):
+              {logs.digest.text}
+
+              Format: "News:" (2-3 bullets worth opening, skip the rest),
+              "Server:" (only problems or notable changes; a calm green
+              server is ONE line), "Logs:" (warnings/errors only, or one
+              calm line). Plain text, under 1200 chars, no greetings.
+        - act: "text_guard"
+          params: {"mode": "block"}
+        - act: "notify_send"
+          params:
+            channel: "telegram"
+            title: "Morning briefing"
+            text: "{text}"

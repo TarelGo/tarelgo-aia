@@ -309,7 +309,7 @@ def test_ping_reports_discourse_api_health(tmp_path):
     mod, ctx, disc = make_temple(tmp_path)
     ok, d = mod.action_temple_ping({}, RUN_A)
     body = json.loads(d)
-    assert body["version"] == "3.1.0"
+    assert body["version"] == "3.2.0"
     assert body["sigils"] is True and "sync_pending" in body
     assert "api_health" in body and "keeper_temple_keeper" in body["api_health"]
 

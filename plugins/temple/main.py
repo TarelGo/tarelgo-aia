@@ -151,7 +151,7 @@ _FTS_OK = True
 
 KINDS = ("fact", "preference", "episode", "summary",
          "identity", "task", "note", "snapshot")
-PLUGIN_VERSION = "3.1.0"
+PLUGIN_VERSION = "3.2.0"
 
 # the v2 carrier vocabulary (see the CARRIERS registry in the driver section)
 CARRIER_KEYS = ("sqlite", "discourse", "remote")
@@ -706,6 +706,97 @@ def _sigil_new_serial():
     return "".join(secrets.choice(_SIGIL_ALPHABET) for _ in range(25))
 
 
+# ------------------------------------------ unified registry (v3.2, Nest ТЗ)
+
+def _issuer_mode():
+    """local (v3.1 behavior) | remote — the ONE registry is the Temple
+    Issuer service; the local sigils table becomes a disposable cache."""
+    return str(_cfg("issuer_mode", "local")).strip().lower()
+
+
+def _issuer_slug():
+    return str(os.environ.get("NEST_INSTANCE_SLUG", "")).strip().lower()
+
+
+def _issuer_call(method, path, payload=None):
+    """One call to the unified registry. Fail-closed: any problem raises
+    ValueError with a clear reason — Temple NEVER silently falls back to
+    local issuance (that would fork the one identity space)."""
+    key = str(os.environ.get("TEMPLE_ISSUER_KEY", "")).strip()
+    if not key:
+        try:
+            key = str(CTX.secret("issuer_key") or "").strip()
+        except Exception:
+            key = ""
+    if not key:
+        raise ValueError("issuer key missing (env TEMPLE_ISSUER_KEY or "
+                         "secret issuer_key)")
+    base = str(_cfg("issuer_url", "http://127.0.0.1:9100")).rstrip("/")
+    try:
+        to = float(_cfg("issuer_timeout_sec", "6"))
+    except ValueError:
+        to = 6.0
+    body = json.dumps(payload, ensure_ascii=False) if payload is not None else None
+    r = CTX.http(method, base + path,
+                 headers={"Authorization": "Bearer %s" % key,
+                          "Content-Type": "application/json"},
+                 body=body, timeout=to)
+    if not r.get("ok"):
+        raise ValueError("issuer unreachable: %s" % str(r.get("error"))[:140])
+    status = r.get("status") or 0
+    try:
+        data = json.loads(r.get("text") or "{}")
+    except ValueError:
+        data = {}
+    if status in (401, 403):
+        raise ValueError("issuer rejected the key (%d)" % status)
+    if status >= 400:
+        raise ValueError("issuer error %d: %s" % (
+            status, str(data.get("error") or "")[:140]))
+    return data
+
+
+def _sigil_cache_insert(sigil, serial, cls, agent_id):
+    """The local sigils row is a CACHE of the registry's truth — write it
+    best-effort; a lost cache row is resolved from the Issuer on demand."""
+    try:
+        _q("INSERT INTO sigils (sigil, serial, class, agent_id, issued_at,"
+           " tga, active) VALUES (?,?,?,?,?,?,1)",
+           (sigil, serial, cls, str(agent_id), _now(), _node_tgid()))
+    except sqlite3.IntegrityError:
+        pass  # cache race — the registry holds the truth
+
+
+def _sigil_issue_remote(agent_id, class_code=None):
+    """Выдача в режиме remote: реестр идемпотентен по
+    (issuer, workspace, agent_id) — повторный вызов вернёт ТОТ ЖЕ NULL1."""
+    row = _q("SELECT sigil, class FROM sigils WHERE agent_id=? AND active=1",
+             (str(agent_id),), "one")
+    if row:
+        return row["sigil"], False, row["class"]
+    cls = str(class_code or "").strip().upper() or _sigil_breed_class(agent_id)
+    slug = _issuer_slug()
+    try:
+        data = _issuer_call("POST", "/issue", {
+            "agent_id": str(agent_id), "class": cls,
+            "workspace": slug, "tga": _node_tgid(),
+            "owner_null1": str(os.environ.get("TARELGO_OWNER_NULL1", "")).strip()
+                           or None,
+            "issuer": "temple:%s" % (slug or "local")})
+    except ValueError as exc:
+        _audit("sigil_issue_remote_fail", {"agent_id": str(agent_id),
+                                           "error": str(exc)[:140]})
+        return None, False, "issuer unavailable: %s" % exc
+    sigil = str(data.get("sigil") or "")
+    if not sigil:
+        return None, False, "issuer returned no sigil"
+    _sigil_cache_insert(sigil, str(data.get("serial") or ""), cls,
+                        str(agent_id))
+    _audit("sigil_issue", {"agent_id": str(agent_id), "sigil": sigil,
+                           "class": cls, "source": "issuer"})
+    return sigil, True, cls
+
+
 def _sigil_format(serial, check_value):
     grouped = "-".join(serial[i:i + 5] for i in range(0, 25, 5))
     return "%s%s-%s" % (_SIGIL_PREFIX, grouped, _SIGIL_CHECK_ALPHABET[check_value])
@@ -731,6 +822,8 @@ def _sigil_breed_class(agent_id):
 def _sigil_issue(agent_id, class_code=None):
     """Выдать NULL1 один раз на сущность (идемпотентно). Returns
     (sigil|None, created, class|error_detail)."""
+    if _issuer_mode() == "remote":
+        return _sigil_issue_remote(agent_id, class_code)
     row = _q("SELECT sigil, class FROM sigils WHERE agent_id=? AND active=1",
              (str(agent_id),), "one")
     if row:
@@ -765,9 +858,28 @@ def _sigil_for(agent_id):
 
 
 def _sigil_lookup(sigil):
-    row = _q("SELECT * FROM sigils WHERE sigil=? AND active=1",
-             (str(sigil or "").strip().upper(),), "one")
-    return dict(row) if row else None
+    s = str(sigil or "").strip().upper()
+    row = _q("SELECT * FROM sigils WHERE sigil=? AND active=1", (s,), "one")
+    if row:
+        return dict(row)
+    if _issuer_mode() == "remote":
+        # cache miss -> the registry answers, the cache remembers
+        try:
+            data = _issuer_call("POST", "/lookup", {"sigil": s})
+        except ValueError as exc:
+            _audit("sigil_lookup_remote_fail", {"sigil": s,
+                                                "error": str(exc)[:140]})
+            return None
+        if data and data.get("sigil"):
+            _sigil_cache_insert(str(data.get("sigil")),
+                                str(data.get("serial") or ""),
+                                str(data.get("class") or "EXT"),
+                                str(data.get("agent_id") or ""))
+            row = _q("SELECT * FROM sigils WHERE sigil=? AND active=1",
+                     (s,), "one")
+            if row:
+                return dict(row)
+    return None
 
 
 def _sigil_mismatch(agent_id, declared):
@@ -2714,6 +2826,7 @@ def action_temple_ping(params, run_ctx):
         out = {"version": PLUGIN_VERSION, "active_driver": carrier,
                "ping": info, "index_fragments": n_frag, "node_tgid": _node_tgid(),
                "sigils": _truthy(_cfg("sigils", "true")),
+               "issuer_mode": _issuer_mode(),
                "sync_pending": _q("SELECT COUNT(*) c FROM sync_queue"
                                   " WHERE status='pending'", (), "one")["c"]}
         if carrier == "discourse":

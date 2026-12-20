@@ -310,7 +310,7 @@ def _render_bridge(html: str, name: str) -> dict:
     base = TARELGO.cfg("sc_bridge_url", "http://127.0.0.1:8794").rstrip("/")
     headers = {"Content-Type": "application/json"}
     try:
-        headers["X-Bridge-Token"] = TARELGO.secret("SCRIBE_BRIDGE_TOKEN")
+        headers["X-Bridge-Token"] = TARELGO.secret("scribe_bridge_token")
     except PermissionError:
         pass  # the token is optional on a LAN bridge
     try:
@@ -329,7 +329,7 @@ def _render_bridge(html: str, name: str) -> dict:
 
 
 def _render_google_docs(html: str, name: str) -> dict:
-    token = TARELGO.secret("GOOGLE_DOCS_TOKEN")
+    token = TARELGO.secret("google_docs_token")
     auth = {"Authorization": f"Bearer {token}",
             "Content-Type": "application/json"}
     doc = _http_ok(TARELGO.ctx.http(
@@ -353,7 +353,7 @@ def _render_google_docs(html: str, name: str) -> dict:
 
 
 def _render_ms_graph(html: str, name: str) -> dict:
-    token = TARELGO.secret("GRAPH_TOKEN")
+    token = TARELGO.secret("graph_token")
     auth = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     item = _http_ok(TARELGO.ctx.http(
         "POST", "https://graph.microsoft.com/v1.0/me/drive/root:/tarelgo:/children",

@@ -1,18 +1,19 @@
 name: net-doctor
-version: 1.0.1
+version: 1.1.0
 api: ">=1.2"
 description: >
   Network, LLM connectivity AND disk-space diagnostics: DNS resolution
   (system vs public resolvers), TCP/TLS probes with certificate expiry
-  days, per-provider liveness checks against the LLM APIs (Gemini, Groq,
-  OpenRouter, OpenAI, Anthropic or any admin-defined endpoint), and
-  disk_check — the audit-wave disk sensor (warn below 10% free or 500 MB;
-  the security journals are archived, never deleted, so the disk is their
-  ceiling). Built for patrol tasks: schedule net_report once a day, read
-  the verdict in the journal, alert through telegram/discord when
-  something is down. Hosts are admin-configured — a tree param can only
-  pick a subset by name, never add a target. Stdlib + httpx, no new
-  dependencies, no background threads.
+  days, per-provider liveness checks against the LLM APIs (local first —
+  Ollama / llama.cpp / vLLM / LM Studio via LOCAL_LLM_BASE_URL — plus
+  Gemini, Groq, OpenRouter, OpenAI, Anthropic or any admin-defined
+  endpoint), and disk_check — the audit-wave disk sensor (warn below 10%
+  free or 500 MB; the security journals are archived, never deleted, so
+  the disk is their ceiling). Built for patrol tasks: schedule net_report
+  once a day, read the verdict in the journal, alert through
+  telegram/discord when something is down. Hosts are admin-configured — a
+  tree param can only pick a subset by name, never add a target. Stdlib +
+  httpx, no new dependencies, no background threads.
 entry: plugin.py
 priority: 850
 permissions:
@@ -34,7 +35,7 @@ permissions:
     - {key: dns_servers, title: "Public resolvers to cross-check DNS, e.g. 1.1.1.1,8.8.8.8 or 127.0.0.1:5353", default: "1.1.1.1,8.8.8.8",
        tip: "Resolvers used by net_dns_check to cross-check the system answer (ip or ip:port, port 53 by default). Internal hosts (loopback/private) are skipped."}
     - {key: endpoints_json, title: "Optional extra LLM endpoints, JSON {provider: url}", default: "",
-       tip: "Optional JSON map adding or overriding providers for llm_ping, e.g. {\"vllm\": \"https://llm.example.com/v1/models\"}. Built-ins: gemini, groq, openrouter, openai, anthropic."}
+       tip: "Optional JSON map adding or overriding providers for llm_ping, e.g. {\"vllm\": \"https://llm.example.com/v1/models\"}. Built-ins: local (LOCAL_LLM_BASE_URL, default stock Ollama), gemini, groq, openrouter, openai, anthropic. For vLLM/LM Studio override local with /health or /v1/models — their root is not a 200."}
     - {key: allow_insecure, title: "Allow skipping TLS verification (0/1)", default: "0",
        tip: "1 = net_probe may probe public hosts with certificate verification off (self-signed / pinned TLS). Internal hosts never verify anyway. Keep 0 unless you need it."}
     - {key: disk_min_percent, title: "Warn below this % of free disk (1-90)", default: "10",

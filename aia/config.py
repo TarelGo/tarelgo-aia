@@ -49,13 +49,29 @@ PUBLIC_URL = env("AIA_PUBLIC_URL", "")
 IP_ALLOWLIST = [x for x in env("AIA_IP_ALLOWLIST", "").split(",") if x]
 
 # --- LLM provider OR-chain ---
-PROVIDER_ORDER = [x for x in env("PROVIDER_ORDER", "gemini,groq,openrouter").split(",") if x]
+# v1.3.2 (pack wave 1.3.6): a LOCAL LLM server (Ollama / llama.cpp / vLLM /
+# LM Studio) joins the chain FIRST when LOCAL_LLM_BASE_URL is set — an
+# instance with zero cloud keys still runs its Patrols fully offline.
+# Unset the env and the entry is skipped entirely: the behavior of earlier
+# releases is preserved byte for byte.
+PROVIDER_ORDER = [x for x in env("PROVIDER_ORDER", "local,gemini,groq,openrouter").split(",") if x]
 # v0.4.2: gemini-flash-latest regularly thinks for over a minute; the old
 # hard 60s cap cut healthy completions mid-read ("The read operation timed
 # out"). Default raised to 120s and configurable; the Settings page can
 # override it at runtime (kv llm_timeout_sec).
 LLM_TIMEOUT_SEC = max(10, int(env("LLM_TIMEOUT_SEC", "120")))
 PROVIDERS = {
+    "local": {
+        # Ollama serves an OpenAI-compatible API and needs NO key; LM Studio
+        # / vLLM / llama.cpp work the same way. Point LOCAL_LLM_BASE_URL at
+        # the server root (http://127.0.0.1:11434 for stock Ollama) and pick
+        # the model with LOCAL_LLM_MODEL (default llama3.1). An optional
+        # LOCAL_LLM_API_KEY covers gated local gateways.
+        "key": env("LOCAL_LLM_API_KEY"),
+        "model": env("LOCAL_LLM_MODEL", "llama3.1"),
+        "base": env("LOCAL_LLM_BASE_URL"),
+        "no_key_required": True,
+    },
     "gemini": {
         "key": env("GEMINI_API_KEY"),
         "model": env("GEMINI_MODEL", "gemini-2.5-flash"),

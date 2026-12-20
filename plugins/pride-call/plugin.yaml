@@ -1,5 +1,5 @@
 name: pride-call
-version: 1.0.0
+version: 1.0.1
 api: ">=2.0"
 description: >
   Free TarelGo AIA plugin (official TarelGo Development pack) — the voice of
@@ -30,17 +30,17 @@ permissions:
     - 127.0.0.1
     - localhost
   secrets:
-    - TWILIO_ACCOUNT_SID
-    - TWILIO_AUTH_TOKEN
-    - VOXIMPLANT_ACCOUNT_ID
-    - VOXIMPLANT_API_KEY
-    - ZADARMA_KEY
-    - ZADARMA_SECRET
-    - SIP_WEBHOOK_TOKEN
-    - ELEVENLABS_KEY
-    - OPENAI_KEY
-    - YANDEX_SPEECHKIT_API_KEY
-    - YANDEX_FOLDER_ID
+    - twilio_account_sid
+    - twilio_auth_token
+    - voximplant_account_id
+    - voximplant_api_key
+    - zadarma_key
+    - zadarma_secret
+    - sip_webhook_token
+    - elevenlabs_key
+    - openai_key
+    - yandex_speechkit_api_key
+    - yandex_folder_id
   fs: true
   approvals: true
   config:

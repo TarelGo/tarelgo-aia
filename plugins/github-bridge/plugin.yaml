@@ -1,5 +1,5 @@
 name: github-bridge
-version: 1.0.0
+version: 1.0.1
 api: ">=2.0"
 description: >
   Official TarelGo Development bridge for TarelGo AIA that gives AIKI hands on GitHub
@@ -20,8 +20,8 @@ permissions:
   network:
     - api.github.com
   secrets:
-    - GITHUB_TOKEN
-    - GITHUB_WEBHOOK_SECRET
+    - github_token
+    - github_webhook_secret
   fs: true
   approvals: true
   ingest: true

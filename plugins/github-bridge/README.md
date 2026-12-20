@@ -59,8 +59,8 @@ HITL + `params.confirm="DELETE"`.
 | Permission | Value | Why |
 | --- | --- | --- |
 | network | `api.github.com` | the whole REST surface (ctx.http, host allowlist) |
-| secrets | `GITHUB_TOKEN` | fine-grained PAT (Contents/RW + Issues/PR/Actions as needed); header `Authorization: Bearer` |
-| secrets | `GITHUB_WEBHOOK_SECRET` | HMAC-SHA256 verification of `X-Hub-Signature-256` (fail-closed) |
+| secrets | `github_token` | fine-grained PAT (Contents/RW + Issues/PR/Actions as needed); header `Authorization: Bearer` |
+| secrets | `github_webhook_secret` | HMAC-SHA256 verification of `X-Hub-Signature-256` (fail-closed) |
 | fs | true | audit JSONL + inbox/deferred/cursors + default-branch cache |
 | approvals | true | deferred HITL ops: `approval_request` + `approval_result` |
 | ingest | true | accepts webhook deliveries on `/ingest/github-bridge` |
@@ -71,13 +71,13 @@ HITL + `params.confirm="DELETE"`.
 2. Create a fine-grained PAT (Settings → Developer settings → Fine-grained
    tokens): Repository access — only the repos you need; Contents: Read and
    write; for CI — Actions: Read and write; for Issues/PR — RW as well.
-   Put it into the `GITHUB_TOKEN` secret.
+   Put it into the `github_token` secret.
 3. Config: `gh_default_repo` (so Trails can omit `params.repo`),
    `gh_protected_paths` (default `.github/**` — AIKI does not edit
    CI), `gh_protected_branches` (recommended for the release branch),
    `gh_hitl_mutations` (default false — HITL on request).
 4. Webhook (optional): in the repo → Settings → Webhooks → Add:
-   URL = the kernel ingest door, secret = `GITHUB_WEBHOOK_SECRET`,
+   URL = the kernel ingest door, secret = `github_webhook_secret`,
    events `push`, `pull_request`, `issues`, `workflow_run`, `release`,
    `ping`. GitHub requires a 2xx within 10 s; the ingest door answers
    instantly, processing happens after.
@@ -91,7 +91,7 @@ HITL + `params.confirm="DELETE"`.
   (`force: false`) — a "the branch moved underneath" conflict comes back as an honest error;
 - code search ~10 req/min (GitHub), core 5000 req/h with a token;
   HTTP 429/5xx and 403 rate limits — exponential backoff (1s/2s/4s/8s);
-- fail-closed: no `GITHUB_TOKEN` — every op refuses; writes into
+- fail-closed: no `github_token` — every op refuses; writes into
   `gh_protected_paths` and pushes into `gh_protected_branches` refuse before HTTP;
 - raw `gh_api` GET — always; POST/PUT/PATCH/DELETE — only with
   `gh_allow_raw_mutations=true` and always audited.
@@ -123,8 +123,8 @@ gh_events since_seq.
 ## Quick start
 
 1. Copy the folder into `plugins/`, **Rescan** → **Enable**.
-2. The `GITHUB_TOKEN` secret (fine-grained PAT). Optionally
-   `GITHUB_WEBHOOK_SECRET` + a webhook on the repo.
+2. The `github_token` secret (fine-grained PAT). Optionally
+   `github_webhook_secret` + a webhook on the repo.
 3. Config: `gh_default_repo=owner/name`.
 4. In Trails: `{"act": "gh_read", "params": {"path": "README.md"}}`,
    `{"act": "gh_push", "params": {"branch": "aiki/fix", "create_branch": true,

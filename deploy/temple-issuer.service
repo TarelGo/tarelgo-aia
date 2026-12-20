@@ -1,0 +1,26 @@
+[Unit]
+Description=TarelGo Temple Issuer — the unified NULL1 registry
+After=network.target
+
+[Service]
+Type=simple
+User=issuer
+Group=issuer
+WorkingDirectory=/opt/temple-issuer
+EnvironmentFile=/etc/temple-issuer/issuer.env
+ExecStart=/opt/temple-issuer/venv/bin/python run.py
+Restart=on-failure
+RestartSec=3
+
+# hardening (ТЗ 2.5: loopback-only, no secrets stored)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/temple-issuer/data
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

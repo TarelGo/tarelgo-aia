@@ -1,0 +1,8 @@
+[Unit]
+Description=TarelGo Nest — nightly backup pass
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/etc/nest/nest.env
+ExecStart=/opt/tarelgo-nest/venv/bin/python -m nest.backup

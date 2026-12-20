@@ -1,0 +1,22 @@
+[Unit]
+Description=TarelGo Nest — control plane (logins, instances, invites, SSO)
+After=network.target
+Wants=temple-issuer.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/tarelgo-nest
+EnvironmentFile=/etc/nest/nest.env
+ExecStart=/opt/tarelgo-nest/venv/bin/python run.py
+Restart=on-failure
+RestartSec=3
+
+# hardening: Nest manages systemd and OS users, hence root + full fs here;
+# every INSTANCE is isolated in its own ws_<slug> unit instead
+NoNewPrivileges=false
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

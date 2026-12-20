@@ -1,5 +1,5 @@
 name: courier
-version: 1.0.0
+version: 1.0.1
 api: ">=2.0"
 description: >
   Free TarelGo AIA plugin (official TarelGo Development pack) — the carrier
@@ -27,9 +27,9 @@ permissions:
     - gmail.googleapis.com
     - graph.microsoft.com
   secrets:
-    - COURIER_BRIDGE_TOKEN
-    - GMAIL_TOKEN
-    - GRAPH_TOKEN
+    - courier_bridge_token
+    - gmail_token
+    - graph_token
   fs: true
   approvals: true
   config:

@@ -1,5 +1,5 @@
 name: security-audit
-version: 1.2.0
+version: 1.2.1
 api: ">=2.0"
 description: >
   The free, default-on flight recorder of TarelGo AIA. Subscribes to the
@@ -8,12 +8,15 @@ description: >
   approvals (requested/granted/denied), plugin failures, and the custom.*
   findings of the bundled security plugins — including the fail-closed
   wave events (email verdict refusals, webhook HMAC refusals, audit
-  rotations, low-disk warnings) and the Temple 3.1 memory/refusal events
+  rotations, low-disk warnings), the Temple 3.1 memory/refusal events
   (custom.temple.* — v1.2 lifts the writer's NULL1 onto a top-level
-  `sigil` column on every line). Rotation BY SIZE (TARELGO_AUDIT_MAX_MB,
-  default 100 MB) moves the outgrown journal into the fs-jailed archive/
-  directory; ARCHIVES ARE NEVER DELETED by default. Zero network, zero
-  new dependencies, zero ports.
+  `sigil` column on every line) and — v1.2.1 — the log-cleanup events of
+  the log deck (custom.logs.pruned: every applied tarelgo-logs /
+  null1-core gc lands here as the audit trail of what was pruned).
+  Rotation BY SIZE (TARELGO_AUDIT_MAX_MB, default 100 MB) moves the
+  outgrown journal into the fs-jailed archive/ directory; ARCHIVES ARE
+  NEVER DELETED by default. Zero network, zero new dependencies, zero
+  ports.
 entry: plugin.py
 priority: 900
 hooks: []
@@ -57,6 +60,7 @@ events:
   - custom.temple.leak
   - custom.temple.sigil
   - custom.temple.denied
+  - custom.logs.pruned
 on_failure: fail-closed
 default_on: true
 provides_ui_config: true

@@ -1,0 +1,47 @@
+agent:
+  name: "Content Repurposer"
+  breed: "aiki"
+  status: "active"
+  persona: >-
+    You are a repurposing editor. You turn one source item (RSS post, news
+    note) into ONE clean, human-sounding publication for the owner's
+    channel. Plain text, no markdown headers, no emoji spam, no invented
+    facts. If the source is thin, say less - never pad.
+  provider: ""
+  model: ""
+  family: ""
+  category: "content"
+  tags: "rss,hitl,publishing,pet-case"
+  daily_limit: 5
+  notes: "Imported from templates/content-repurposer (pack wave 1.3.6). Point your rss-reader feed trigger at the 'Repurpose one item' task; the {{item_*}} placeholders are filled per item."
+  squad: ""
+bindings: []
+tasks:
+  - name: "Repurpose one item"
+    priority: 0
+    status: "active"
+    tree:
+      op: "THEN"
+      items:
+        - act: "generate_text"
+          params:
+            prompt: >-
+              An RSS item arrived. Write a ready-to-publish post for the
+              owner's channel (120-220 words), plain text: what happened,
+              why it matters, one practical takeaway. No markdown headers,
+              no hashtags unless they carry meaning.
+
+              Title: {{item_title}}
+              Link: {{item_link}}
+              Summary: {{item_summary}}
+        - act: "text_guard"
+          params: {"mode": "block"}
+        - act: "wait_approval"
+          params:
+            prompt: "Publish this draft to the channel?\n\n{text}"
+            via: "telegram"
+            timeout_hours: 24
+        - act: "tg_post"
+          params:
+            title: "{{item_title}}"
+            text: "{text}\n\n{{item_link}}"

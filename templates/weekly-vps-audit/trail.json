@@ -1,0 +1,19 @@
+{
+  "name": "weekly-vps-audit: net + 7d logs + supply chain -> NEURO audit note -> Telegram",
+  "description": "One Monday run gathers net-doctor's sweep, the week's log digest and the plugin supply-chain state; NEURO compresses it into green / attention / one recommended action.",
+  "op": "THEN",
+  "items": [
+    {"act": "net_report", "params": {}},
+    {"act": "log_digest", "params": {"hours": 168, "max_chars": 1500}},
+    {"act": "supply_report", "params": {}},
+    {"act": "generate_text", "params": {
+      "prompt": "Weekly audit of this VPS. Inputs:\n\nNETWORK + LLM ENDPOINTS + DISK:\n{report.text}\n\nLOG DIGEST (last 7 days):\n{logs.digest.text}\n\nPLUGIN SUPPLY CHAIN (pinned/drifted/unpinned/risky):\n{supply_report}\n\nProduce: \"Green:\" (one line), \"Attention:\" (ordered by severity; empty means an honest 'nothing this week'), \"This week's one action:\" (a single concrete recommendation). Plain text, under 1200 chars."
+    }},
+    {"act": "text_guard", "params": {"mode": "block"}},
+    {"act": "notify_send", "params": {
+      "channel": "telegram",
+      "title": "Weekly VPS audit",
+      "text": "{text}"
+    }}
+  ]
+}
