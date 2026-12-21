@@ -1,94 +1,106 @@
-# diagnostics-station (Station / Radar, Plugin API >= 1.2)
+# diagnostics-station — Station / Radar AND the Neural Network Manager
 
-**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+**Version:** 2.0.0 · **License:** MIT · **Author:** TarelGo
 
-An address book of LLM providers and persistent connections in the style of
-a server-browser (CS): a permanent list, statuses, ping, sorting, categories,
-smart economical pings, history and export. Extends `net-doctor` (llm_ping /
-net_probe) and `tarelgo-logs`; does not break `diagnostics-dashboard`.
+The Smithy's little brother: a server-browser style address book of LLM
+providers AND, from v2.0.0, the routing brain of the whole installation —
+the Neural Network Manager. One plugin, one SQLite, zero new kernel
+surfaces: everything rides Plugin API 2.1/2.2 on the frozen 1.3.2 kernel
+(`before_llm_call` + `provider_select` + `after_llm_call`).
 
-Ships **disabled** — enable from **Settings -> Plugins**.
-
-## The record
-
-```json
-{
-  "id": "openrouter-deepseek-free",
-  "label": "OpenRouter · DeepSeek Free",
-  "provider": "openrouter",
-  "base_url": "https://openrouter.ai/api/v1",
-  "model": "deepseek/deepseek-chat:free",
-  "category": "free",
-  "tags": ["llm", "openrouter", "free"],
-  "api_key_ref": "secret:openrouter_main",
-  "enabled": true,
-  "ping_policy": {"min_interval_sec": 60, "max_per_day": 200, "timeout_sec": 10},
-  "last": {"status": "ok", "http_code": 200, "latency_ms": 340, "error": null,
-           "pinged_at": "2026-12-18T12:00:00"}
-}
+```
+prompt ──> before_llm_call ──> provider_select ──> [pinned spec] ──> fallback1..3 ──> built-in OR-chain
+              classify           pin the spec        (the manager)    (failover)      (always last)
+              NULL1 prompt       (Override, prio 150
+              pick route          = the LAST word)
 ```
 
-Categories: `free | paid | self-hosted | ru | cn | global | custom`.
-Statuses: `ok (green) | degraded (yellow) | down (red) | auth_failed (red) |
-rate_limited (orange) | unknown (grey)`.
+## The 25-point Manager map
 
-## Secrets
+| # | Spec point | Where it lives |
+|---|------------|----------------|
+| 1 | Auto model selection | rule classifier (`code/long/short/question/ru/en`) + `auto_rules_json` |
+| 2 | Quick model switch | `station_route_pin` / the deck dropdown |
+| 3 | API list sorting | `station_routes_list` sort=`manual/cost/reliability/speed/frequent/name` |
+| 4 | Token cost | `station_model_set` (USD per 1M in/out) → usage cost estimates |
+| 5 | Request limits | per-route hourly/daily caps, `limit_warn_pct` bell warnings |
+| 6 | Response time | real latency measured between the before/after hooks |
+| 7 | Availability | station ping statuses gate every route decision (dead → skipped) |
+| 8 | Context support | model metadata `context_k` |
+| 9 | Multimodal | model metadata `multimodal` |
+| 10 | Server region | model metadata `region` |
+| 11 | System prompts | the prompt library + NULL1 modes |
+| 12 | Answer formats | model metadata `formats` |
+| 13 | Multi-agent chains | `station_chain` (up to 5 models, `{prev}` between steps) |
+| 14 | Usage history | `station_usage` buckets + `frequent` sorting |
+| 15 | Markup compat | model metadata `formats` |
+| 16 | Endpoint monitoring | the economical station pings (unchanged core) |
+| 17 | Error logging | ping history + usage errors + `last_error` |
+| 18 | Notifications | bell alerts on outages (`outage_alert_after_min`) + limits |
+| 19 | NULL1 prompts | identities from `custom.temple.sigil`; modes `manual/auto/first_connect/off` |
+| 20 | Override | `default_on: true`, priority **150** (the LAST routing word, after ways-pro 100), `override_mode` config |
+| 21 | Failover chain | dynamic spec + up to 3 fallback routes (kernel-capped), dead routes skipped |
+| 22 | Version pinning | `pinned_model` + `station_check_versions` (live /models watch) |
+| 23 | Prompt library | `station_prompt_set` bound to model > server > NULL1 class |
+| 24 | A/B test | `station_ab_test` — one prompt, two targets, side by side |
+| 25 | Local models | Ollama / llama.cpp as full citizens (loopback http, `self-hosted`) |
 
-The record stores **only** `api_key_ref` (e.g. `secret:openrouter_main`).
-Values live in AIA's Fernet-encrypted secret store — declare them on the
-**Plugins page** using the manifest-declared keys (`openrouter_main`,
-`groq_main`, `gemini_main`, `custom_1..4`). Export/import NEVER carries
-secret values.
+## What the Station keeps (v1, unchanged contract)
 
-## Actions
+Address book CRUD, economical pings (min interval, daily fuse, TTL cache,
+429 backoff, stop-crank), batches, statuses, history, HTML report, JSON
+export/import WITHOUT secrets.
 
-| Action | What it does |
-|---|---|
-| `station_list` | list with filters (`category`, `status`, `enabled`, `tag`) and sorting (`latency`, `status`, `last_ping`, `label`) |
-| `station_add` / `station_edit` / `station_remove` | address book CRUD |
-| `station_ping` | one server: min interval, daily fuse, TTL cache, backoff |
-| `station_ping_selected` | chosen ids, batch per call, stop-crank aware |
-| `station_ping_all` | all enabled, batches of N (default 3) per call — call repeatedly until "0 remaining" |
-| `station_stop` / `station_resume` | the STOP-CRANK: queue cleared, no new pings until resume |
-| `station_status` | summary: how many ok/degraded/down/rate_limited/auth_failed/unknown |
-| `station_export` / `station_import` | JSON round-trip without secrets |
-| `station_history` | last pings (per server or global, newest first) |
-| `station_report` | self-contained HTML report with colored badges + history sparkline into the plugin data dir |
+## Routing discipline (stability first — the owner's #1 ask)
 
-### Example ping_all patrol
+- **Hooks never raise.** A manager bug is a `fail-open` trace line, never a
+  blocked chat.
+- **Dead routes are skipped** (status from the pings; limits burned; mode off).
+- **The kernel stays the last resort**: a failed dynamic provider is a trace
+  line, then the fallback specs, then the built-in OR-chain.
+- **Override is a config choice**: `always` (default — the manager pins every
+  call), `auto` (rules may replace bindings, pin still wins), `off` (the
+  manager leaves the LLM path alone).
 
-```json
-{"op": "THEN", "items": [
-  {"act": "station_ping_all", "params": {"batch": 3}},
-  {"act": "station_status", "params": {}}
-]}
+## The NULL1 souls distribution
+
+Temple stays the single issuer (`temple_sigil_issue`). The Manager learns
+`agent ↔ sigil ↔ class` passively from `custom.temple.sigil` (the
+null1-core pattern) and binds souls to routes: `agent > sigil > class`,
+by `station_bind_set` or automatically (`null1_assign_mode`:
+`auto_class` uses `class_route_<class>`, `round_robin` walks the usable
+routes). The NEXT soul: issue it with temple, the Manager does the rest.
+
+## The deck (optional console)
+
+```
+python3 station_deck.py serve --data-dir <data>/plugins/diagnostics-station \
+    --port 8761 --token <secret>
 ```
 
-Auto-ping: schedule a patrol task that calls `station_ping_all` on a
-schedule — the built-in auto-ping is intentionally off (spec: optional, off
-by default).
+`ui/deck.html`: the quick-switch dropdown, the failover table with today's
+calls/latency/cost, the price sheet, the prompt library, the souls map.
+Loopback-only bind, bearer token, read-mostly (the ONLY write is the pin).
 
-## Ping logic (smart and economical)
+## Config (Plugins page — every key has a tooltip)
 
-- Per-endpoint `min_interval_sec` (default 60 s): re-pings inside the window
-  are refused with `next_allowed_at` or served from cache.
-- Daily fuse `max_per_day` (default 200) per server.
-- Ping result cache TTL 300 s (configurable).
-- 429: respects `Retry-After` + exponential backoff window; 401/403:
-  `auth_failed` and no hammering.
-- `station_stop` engages the stop-crank; nothing pings until
-  `station_resume`.
-- `ping_all`/`ping_selected` move in small batches so one action never
-  approaches the kernel's action watchdog (20 s); the result always tells
-  how many servers remain.
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `override_mode` | `always` | the Override switch (always/auto/off) |
+| `auto_select` | `on` | the rule classifier on/off |
+| `auto_rules_json` | — | `[{"match": "code", "route": "r-big"}, ...]` |
+| `max_fallbacks` | `3` | failover depth (kernel caps 1+3) |
+| `route_timeout_sec` | `45` | per-call timeout for dynamic specs |
+| `limits_enabled` | `on` | enforce route caps |
+| `limit_warn_pct` | `80` | one bell warning per route per window |
+| `outage_alert_after_min` | `10` | point 18 notifications |
+| `null1_prompt_mode` | `manual` | manual/auto/first_connect/off |
+| `null1_assign_mode` | `manual` | manual/auto_class/round_robin |
+| + v1 keys | | pings (interval, fuse, TTL, timeout, degraded) |
 
-## Storage
+## Tests
 
-Private SQLite DB in the plugin data dir (`data/plugins/diagnostics-station/station_db`):
-`station_servers` + `station_history` (last 200 pings per server) + kv
-(stop-crank, backoff counters). Exports land next to it
-(`station-export.json`, `station-report.html`).
-
-## License
-
-MIT — (c) 2026 TarelGo ecosystem.
+`python3 tests/test_diagnostics_station.py` (the pack battery) — the
+contract battery plus the Manager section: manifest hooks/priority,
+decision engine (order/rules/pin/bindings), the hook roundtrip, NULL1
+prompt modes, usage recording, A/B, the souls map, the deck files.

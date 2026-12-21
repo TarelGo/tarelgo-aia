@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 TarelGo. License: MIT. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TarelGo Station — Neural Network Manager</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#10131a;--card:#171c26;--line:#242c3b;--fg:#e8ecf3;--dim:#8b94a7;
+--ok:#1d7a46;--degraded:#8a6d1b;--down:#b3261e;--auth:#b3261e;--rate:#7a4b1d;
+--unknown:#3a4150;--accent:#4f8cff;}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,Segoe UI,sans-serif;margin:0;padding:18px}
+h1{font-size:20px;margin:0 0 4px} h2{font-size:15px;margin:22px 0 8px;color:var(--accent)}
+.muted{color:var(--dim)} .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.badge{padding:1px 9px;border-radius:9px;color:#fff;font-size:12px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{color:var(--dim);text-align:left;font-weight:600;padding:4px 8px;border-bottom:1px solid var(--line)}
+td{padding:4px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:hover td{background:#1c2230}
+select,button{background:#1c2230;color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:6px 10px;font:inherit}
+button{cursor:pointer} button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.pinned{outline:2px solid var(--accent)}
+#err{color:var(--down);margin-top:8px;display:none}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.chip{background:#1c2230;border:1px solid var(--line);border-radius:12px;padding:2px 10px;font-size:12px;color:var(--dim)}
+</style>
+</head>
+<body>
+<h1>Station — Neural Network Manager</h1>
+<div class="row muted" id="hdr">
+  <span class="chip" id="ver">…</span>
+  <span class="chip" id="pinned">pinned: …</span>
+  <span class="chip" id="usage">today: …</span>
+  <span class="chip" id="clock"></span>
+  <button onclick="load(true)">Refresh</button>
+  <button onclick="unpin()">Unpin</button>
+</div>
+<div id="err"></div>
+
+<div class="card">
+  <h2 style="margin-top:0">Quick switch (spec points 2 + 3)</h2>
+  <div class="row">
+    <label class="muted">Sort:
+      <select id="sort" onchange="render()">
+        <option value="manual">manual order</option>
+        <option value="cost">cost</option>
+        <option value="reliability">reliability</option>
+        <option value="speed">speed</option>
+        <option value="frequent">frequent</option>
+        <option value="name">name</option>
+      </select>
+    </label>
+    <select id="picker" style="min-width:340px"></select>
+    <button class="primary" onclick="pin()">Pin — the next call goes here</button>
+    <span class="muted">failover: the pinned spec first, then up to 3 fallbacks, then the built-in chain</span>
+  </div>
+</div>
+
+<div class="card"><h2 style="margin-top:0">Routes &amp; failover order</h2>
+  <div style="overflow:auto"><table id="routes"></table></div></div>
+
+<div class="card"><h2 style="margin-top:0">Servers (endpoint monitoring)</h2>
+  <div style="overflow:auto"><table id="servers"></table></div></div>
+
+<div class="card"><h2 style="margin-top:0">Models — the price sheet (per 1M tokens)</h2>
+  <div style="overflow:auto"><table id="models"></table></div></div>
+
+<div class="row">
+  <div class="card" style="flex:1;min-width:280px"><h2 style="margin-top:0">Prompt library</h2>
+    <table id="prompts"></table></div>
+  <div class="card" style="flex:1;min-width:280px"><h2 style="margin-top:0">NULL1 souls map</h2>
+    <table id="bindings"></table>
+    <p class="muted" id="identities"></p></div>
+</div>
+
+<script>
+let S = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const BADGE = {ok:"var(--ok)",degraded:"var(--degraded)",down:"var(--down)",
+  auth_failed:"var(--auth)",rate_limited:"var(--rate)",unknown:"var(--unknown)"};
+const badge = (s) => `<span class="badge" style="background:${BADGE[s]||"var(--unknown)"}">${esc(s)}</span>`;
+const usd = (v) => (v ? `$${v}` : "—");
+
+async function load(force){
+  try{
+    const r = await fetch("/api/state", {cache:"no-store"});
+    const j = await r.json();
+    if(!j.ok) throw new Error(j.error||"state failed");
+    S = j.state; $("err").style.display="none"; render();
+  }catch(e){
+    const el=$("err"); el.style.display="block";
+    el.textContent = "state error: "+e.message+" (is the sidecar pointed at the right data dir?)";
+  }
+  $("clock").textContent = new Date().toLocaleTimeString();
+}
+
+function sortedRoutes(){
+  const k = $("sort").value;
+  const rows = [...S.routes];
+  const key = {
+    manual: x=>[x.pos,x.id], name: x=>x.id,
+    cost: x=>[(x.cost_in_per_m||0)+(x.cost_out_per_m||0),x.id],
+    speed: x=>[x.avg_ms_day||x.latency_ms||1e9,x.id],
+    reliability: x=>[-(x.reliability??-1),x.id],
+    frequent: x=>[-(x.calls_day||0),x.id],
+  }[k] || (x=>[x.pos,x.id]);
+  rows.sort((a,b)=>{const ka=key(a),kb=key(b);return ka<kb?-1:ka>kb?1:0});
+  return rows;
+}
+
+function render(){
+  if(!S) return;
+  $("ver").textContent = "v"+S.version;
+  $("pinned").textContent = "pinned: "+(S.pinned||"—");
+  const calls=S.routes.reduce((a,r)=>a+(r.calls_day||0),0);
+  const cost=S.routes.reduce((a,r)=>a+(r.cost_day_usd||0),0);
+  const ok=S.routes.reduce((a,r)=>a+(r.ok_day||0),0);
+  $("usage").textContent = `today: ${ok}/${calls} calls, ~$${cost.toFixed(4)}`;
+  const rows = sortedRoutes();
+  $("picker").innerHTML = rows.map(r=>
+    `<option value="${esc(r.id)}" ${r.id===S.pinned?"selected":""}>`+
+    `${esc(r.id)} — ${esc(r.server_id)} / ${esc(r.model)} [${esc(r.status)}]`+
+    `</option>`).join("") || "<option>— no routes (station_route_set) —</option>";
+  renderRoutes(rows); renderServers(); renderModels(); renderPrompts(); renderBindings();
+}
+
+function renderRoutes(rows){
+  rows = rows || sortedRoutes();
+  $("routes").innerHTML =
+    "<tr><th>Pos</th><th>Route</th><th>Server / model</th><th>Mode</th><th>Status</th>"+
+    "<th>Limits h/d</th><th>Today</th><th>Avg ms</th><th>Reliability</th><th>Cost today</th><th></th></tr>"+
+    rows.map(r=>`<tr class="${r.id===S.pinned?"pinned":""}">
+      <td>${r.pos}</td><td class="mono">${esc(r.id)}</td>
+      <td>${esc(r.server_id)} <span class="muted">/ ${esc(r.model)}</span></td>
+      <td>${esc(r.mode)}</td><td>${badge(r.status)}</td>
+      <td class="muted">${r.max_per_hour||"∞"} / ${r.max_per_day||"∞"}</td>
+      <td>${r.ok_day}/${r.calls_day} <span class="muted">(${r.errors_day} err)</span></td>
+      <td>${r.avg_ms_day||"—"}</td>
+      <td>${r.reliability==null?"—":(r.reliability*100).toFixed(0)+"%"}</td>
+      <td>${usd(r.cost_day_usd)}</td>
+      <td><button onclick="pin('${esc(r.id)}')">Pin</button></td></tr>`).join("")
+    || "<tr><td colspan=11 class='muted'>no routes — create them with station_route_set</td></tr>";
+}
+
+function renderServers(){
+  $("servers").innerHTML =
+    "<tr><th>Server</th><th>Kind</th><th>Category</th><th>Status</th><th>Latency</th>"+
+    "<th>Last ping</th><th>Key ref</th><th>Default model</th></tr>"+
+    S.servers.map(s=>`<tr>
+      <td class="mono">${esc(s.id)}</td><td>${esc(s.kind||"openai")}</td>
+      <td>${esc(s.category)}</td><td>${badge(s.last_status)}</td>
+      <td>${s.last_latency_ms||"—"} ms</td>
+      <td class="muted">${esc(s.last_pinged_at||"—")}</td>
+      <td>${s.key_ref_set?"set":"—"}</td><td>${esc(s.model||"—")}</td></tr>`).join("")
+    || "<tr><td colspan=8 class='muted'>empty address book — station_add</td></tr>";
+}
+
+function renderModels(){
+  $("models").innerHTML =
+    "<tr><th>Server</th><th>Model</th><th>Context k</th><th>Multimodal</th><th>Region</th>"+
+    "<th>Formats</th><th>In $/1M</th><th>Out $/1M</th><th>Pinned</th></tr>"+
+    S.models.map(m=>`<tr>
+      <td class="mono">${esc(m.server_id)}</td><td class="mono">${esc(m.model)}</td>
+      <td>${m.context_k||"—"}</td><td>${m.multimodal?"yes":"—"}</td>
+      <td>${esc(m.region||"—")}</td><td>${esc(m.formats||"—")}</td>
+      <td>${m.cost_in_per_m?("$"+m.cost_in_per_m):"—"}</td>
+      <td>${m.cost_out_per_m?("$"+m.cost_out_per_m):"—"}</td>
+      <td class="mono">${esc(m.pinned_model||"—")}</td></tr>`).join("")
+    || "<tr><td colspan=9 class='muted'>no metadata — station_model_set</td></tr>";
+}
+
+function renderPrompts(){
+  $("prompts").innerHTML =
+    "<tr><th>Prompt</th><th>Class</th><th>Server</th><th>Model</th><th>Current</th></tr>"+
+    S.prompts.map(p=>`<tr>
+      <td>${esc(p.title)} <span class="muted mono">${esc(p.id)}</span></td>
+      <td>${esc(p.bind_class||"—")}</td><td>${esc(p.bind_server||"—")}</td>
+      <td>${esc(p.bind_model||"—")}</td>
+      <td>${p.id===S.current_prompt?"YES":"—"}</td></tr>`).join("")
+    || "<tr><td colspan=5 class='muted'>empty — station_prompt_set</td></tr>";
+}
+
+function renderBindings(){
+  $("bindings").innerHTML =
+    "<tr><th>Scope</th><th>Value</th><th>Route</th><th>By</th></tr>"+
+    S.bindings.map(b=>`<tr>
+      <td>${esc(b.scope_type)}</td><td class="mono">${esc(b.scope_value)}</td>
+      <td class="mono">${esc(b.route_id)}</td><td class="muted">${esc(b.by)}</td></tr>`).join("")
+    || "<tr><td colspan=4 class='muted'>no bindings — station_bind_set / auto assign</td></tr>";
+  $("identities").textContent =
+    `identities learned from custom.temple.sigil: ${S.identities.length} (latest: `+
+    (S.identities[0]? `${S.identities[0].agent_id} → ${S.identities[0].sigil}` : "—") + ")";
+}
+
+async function pin(rid){
+  rid = rid || $("picker").value;
+  try{
+    const r = await fetch("/api/pin",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({route_id:rid})});
+    const j = await r.json();
+    if(!j.ok) throw new Error(j.error||"pin failed");
+    await load(true);
+  }catch(e){ const el=$("err"); el.style.display="block"; el.textContent="pin: "+e.message; }
+}
+
+async function unpin(){
+  try{
+    await fetch("/api/unpin",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:"{}"});
+    await load(true);
+  }catch(e){ const el=$("err"); el.style.display="block"; el.textContent="unpin: "+e.message; }
+}
+
+load(true);
+setInterval(()=>load(false), 10000);
+</script>
+</body>
+</html>

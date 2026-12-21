@@ -1,6 +1,0 @@
-# Dependencies ONLY for the optional local Piper TTS bridge (`python main.py serve-tts`).
-# The plugin itself runs on the AIA kernel with zero extra dependencies
-# (all network traffic goes through ctx.http).
-fastapi>=0.110
-uvicorn>=0.29
-piper-tts>=1.2.0

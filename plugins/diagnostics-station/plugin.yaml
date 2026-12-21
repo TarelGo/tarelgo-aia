@@ -1,7 +1,25 @@
 name: diagnostics-station
-version: 1.0.1
+version: 2.0.0
 api: ">=2.1"
-description: "Station / Radar — an address book of LLM providers and persistent connections in a server-browser style: list, statuses, smart economical pings, categories, history, export. Extends net-doctor + tarelgo-logs without breaking diagnostics-dashboard."
+description: >
+  Station / Radar AND the Neural Network Manager: the address book of LLM
+  providers (statuses, economical pings, categories, history, export) plus
+  the routing brain — auto model selection by a rule classifier, the quick
+  switch (one-call pin), the manual failover order with real provider specs
+  and up to 3 kernel-capped fallbacks, per-route hourly/daily request limits
+  with warn notifications, real latency + token + cost accounting, the NULL1
+  soul distribution (identities learned from custom.temple.sigil, agent >
+  sigil > class bindings, auto_class / round_robin assign modes), the
+  system-prompt library in manual / auto / first-connect modes, version
+  pinning with a live /models watch, A/B tests and multi-model chains.
+  Override ships ON (default_on: true, priority 150 — the LAST routing word
+  after ways-pro): override_mode=always pins every call, auto lets rules
+  replace bindings, off returns the built-in OR-chain. Fail-open by design:
+  hooks never raise, dead routes are skipped, a failed dynamic provider is
+  a kernel trace line while the built-in chain still answers. The optional
+  deck sidecar (ui/deck.html + station_deck.py, loopback + token) adds the
+  quick-switch console. Extends net-doctor and tarelgo-logs without touching
+  diagnostics-dashboard.
 entry: plugin.py
 permissions:
   network:
@@ -18,12 +36,16 @@ permissions:
   - api.featherless.ai
   - api.arliai.com
   - api.electronhub.top
+  - api.anthropic.com
+  - api.openai.com
   - localhost
   - 127.0.0.1
   secrets:
   - openrouter_main
   - groq_main
   - gemini_main
+  - anthropic_main
+  - openai_main
   - custom_1
   - custom_2
   - custom_3
@@ -34,6 +56,16 @@ permissions:
   pride: false
   ingest: false
   config:
+  - {key: override_mode, title: "Override mode (always/auto/off)", default: "always", tip: "always = the manager pins EVERY LLM call (its word is last: priority 150 runs after ways-pro); auto = pinned route wins, but rules may replace bindings; off = the manager leaves the LLM path alone, the built-in OR-chain answers"}
+  - {key: auto_select, title: "Auto model selection", default: "on", tip: "on = the prompt is classified (code/long/short/question/ru/en) and a route is chosen by auto_rules_json; off = only pin/bindings/order decide"}
+  - {key: auto_rules_json, title: "Auto rules, JSON", default: "", tip: "Route table for auto-select: [{\"match\": \"code|long|short|question|ru|en|*\", \"route\": \"<route_id>\"}] — first match wins; keep it small and explicit"}
+  - {key: max_fallbacks, title: "Max fallback routes", default: "3", tip: "0..3: the failover chain after the pinned spec (the kernel caps one call at 4 attempts total: 1 pinned + 3 fallbacks)"}
+  - {key: route_timeout_sec, title: "Route timeout (sec)", default: "45", tip: "Per-LLM-call timeout for dynamic specs, clamped 5..120 (the kernel allows 5..300)"}
+  - {key: limits_enabled, title: "Request limits", default: "on", tip: "on = per-route hourly/daily caps from station_route_set are enforced (an over-limit route is skipped, failover moves on); off = counters still accumulate but never block"}
+  - {key: limit_warn_pct, title: "Limit warn threshold (%)", default: "80", tip: "One bell warning per route per window when usage crosses this share of the cap"}
+  - {key: outage_alert_after_min, title: "Outage alert after (min)", default: "10", tip: "A server that stays down/degraded/rate-limited this long raises ONE bell alert per outage window (point 18 of the spec)"}
+  - {key: null1_prompt_mode, title: "NULL1 system prompts (manual/auto/first_connect/off)", default: "manual", tip: "manual = only station_prompt_current rides every call; auto = the most specific bound prompt (model > server > class) is prepended; first_connect = the bound prompt loads once on the FIRST use of a route; off = never touch the system prompt"}
+  - {key: null1_assign_mode, title: "NULL1 assign mode (manual/auto_class/round_robin)", default: "manual", tip: "How NEW souls get routes: manual = only station_bind_set; auto_class = the class default (config class_route_<class>); round_robin = the next usable route. Identities are learned from custom.temple.sigil — temple stays the single issuer"}
   - {key: default_min_interval_sec, title: "Default min ping interval per server (sec)", default: "60", tip: "A server is never pinged more often than this; re-pings come from cache"}
   - {key: default_max_per_day, title: "Default max pings per server per day", default: "200", tip: "Daily fuse per endpoint; station_status shows burned fuses"}
   - {key: default_timeout_sec, title: "Default ping timeout (sec)", default: "10", tip: "Single-server ping timeout; ping_all caps it lower to stay inside the kernel action watchdog"}
@@ -44,13 +76,13 @@ actions:
   description: "List the address book with filters (category, status, enabled, tag) and sorting (latency, status, last_ping, label)."
   function: action_station_list
 - name: station_add
-  description: "Add a server record (id, label, base_url, model, category, api_key_ref, ping_policy)."
+  description: "Add a server record (id, label, base_url, model, kind, category, api_key_ref, ping_policy)."
   function: action_station_add
 - name: station_edit
   description: "Edit an existing record by id."
   function: action_station_edit
 - name: station_remove
-  description: "Remove a record by id."
+  description: "Remove a record by id (with its models and routes)."
   function: action_station_remove
 - name: station_ping
   description: "Ping ONE server (economical: min interval, daily fuse, TTL cache) and update its last status."
@@ -82,9 +114,80 @@ actions:
 - name: station_report
   description: "Generate a self-contained HTML station report (colored badges, sparkline-ish history) into the plugin data dir."
   function: action_station_report
-priority: 500
-hooks: []
-events: []
+- name: station_manager_status
+  description: "The Manager card: override mode, pinned route, usable routes, today's calls and estimated cost."
+  function: action_station_manager_status
+- name: station_model_set
+  description: "Upsert model metadata: context_k, multimodal, region, formats, system_support, cost per 1M tokens in/out, pinned version."
+  function: action_station_model_set
+- name: station_model_list
+  description: "List model metadata (optionally per server_id)."
+  function: action_station_model_list
+- name: station_model_remove
+  description: "Remove one model metadata row."
+  function: action_station_model_remove
+- name: station_route_set
+  description: "Upsert a route (id, server_id, model, pos order, mode on/auto/off, hourly/daily limits)."
+  function: action_station_route_set
+- name: station_routes_list
+  description: "Routes sorted by manual/cost/reliability/speed/frequent/name with today's usage."
+  function: action_station_routes_list
+- name: station_route_pin
+  description: "QUICK SWITCH: pin one route for every next LLM call until station_route_unpin."
+  function: action_station_route_pin
+- name: station_route_unpin
+  description: "Remove the pin; bindings/rules/order decide again."
+  function: action_station_route_unpin
+- name: station_prompt_set
+  description: "Upsert a system prompt (bind to model > server > NULL1 class)."
+  function: action_station_prompt_set
+- name: station_prompt_list
+  description: "List the prompt library with bindings and the active mode."
+  function: action_station_prompt_list
+- name: station_prompt_remove
+  description: "Remove one prompt from the library."
+  function: action_station_prompt_remove
+- name: station_prompt_current
+  description: "Manual mode: set the prompt that rides EVERY call (empty id clears)."
+  function: action_station_prompt_current
+- name: station_bind_set
+  description: "Bind agent/sigil(NULL1)/class to a route (the souls distribution)."
+  function: action_station_bind_set
+- name: station_bind_remove
+  description: "Remove one binding."
+  function: action_station_bind_remove
+- name: station_null1_map
+  description: "The souls map: identities learned from custom.temple.sigil + bindings + assign mode."
+  function: action_station_null1_map
+- name: station_ab_test
+  description: "One prompt into TWO targets (route_id or server_id|model), both answers side by side with latency and cost."
+  function: action_station_ab_test
+- name: station_chain
+  description: "Multi-model chain (up to 5 steps), each step sees the previous answer via {prev}."
+  function: action_station_chain
+- name: station_usage_report
+  description: "Usage per route for day/hour/week: calls, real latency, tokens, estimated cost."
+  function: action_station_usage_report
+- name: station_check_versions
+  description: "Live /models per enabled server vs pinned versions and routes — a renamed model is a loud finding."
+  function: action_station_check_versions
+- name: station_soul_next
+  description: "The NEXT soul: how temple_sigil_issue hands the new NULL1 to the Manager (auto-bind or manual)."
+  function: action_station_soul_next
+- name: station_deck_info
+  description: "The command to raise the deck sidecar (loopback quick-switch console)."
+  function: action_station_deck_info
+priority: 150
+hooks:
+- before_llm_call
+- provider_select
+- after_llm_call
+events:
+- custom.temple.sigil
+- custom.station.route
+- custom.station.limit
+- custom.station.outage
+- custom.station.ab
 on_failure: fail-open
-default_on: false
+default_on: true
 provides_ui_config: false

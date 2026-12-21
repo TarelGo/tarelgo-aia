@@ -1,6 +1,0 @@
-# Dependencies ONLY for the webhook bridge sidecar (`python main.py serve`).
-# The plugin itself runs on the AIA kernel with zero extra dependencies
-# (all network traffic goes through ctx.http; XML uses the stdlib).
-fastapi>=0.110
-uvicorn>=0.29
-httpx>=0.27
