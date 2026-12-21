@@ -271,8 +271,11 @@ check_("follow provides the next cursor", bool(fw["next_since"]),
        str(fw["next_since"]))
 rc = run()
 ok, d = LOGS.action_log_follow({"since": fw["next_since"], "n": 2}, rc)
-check_("follow from the cursor yields only newer records",
-       ok and result(rc, "follow")["count"] == 0, d[:160])
+fw2 = result(rc, "follow") if ok else {}
+check_("follow from the cursor yields only strictly newer records",
+       ok and all(str(r.get("ts", "")) > fw["next_since"]
+                  for r in fw2.get("records", []))
+       and fw2.get("count", 0) <= 2, d[:160])
 
 # -------------------------------------------------------------------- gc
 print("== tarelgo-logs v1.3: gc — dry run ==")

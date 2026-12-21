@@ -109,7 +109,7 @@ def sc():
 
 @pytest.fixture()
 def ctx(sc):
-    fake = FakeCtx(secrets={"SCRIBE_BRIDGE_TOKEN": "stok"})
+    fake = FakeCtx(secrets={"scribe_bridge_token": "stok"})
     sc.TARELGO.bind(fake)
     sc.TARELGO.load_stores()
     return fake

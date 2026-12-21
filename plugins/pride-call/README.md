@@ -25,7 +25,7 @@ in a README".
 | Telephony | `sip-webhook` | `sip_webhook_token` (opt.) | a universal POST to your SIP gateway |
 | TTS | `piper-bridge` | — | local bridge `python main.py serve-tts`, LAN url back |
 | TTS | `elevenlabs` | `elevenlabs_key` | multilingual v2 |
-| TTS | `openai` | `openai_key` | gpt-4o-mini-tts |
+| TTS | `openai` | `pridecall_openai_key` | gpt-4o-mini-tts |
 | TTS (Russia) | `yandex-speechkit` | `yandex_speechkit_api_key`, `yandex_folder_id` | filipp/oksana and more |
 
 China adapters (Alibaba Cloud Voice, Tencent Cloud Call) follow the same scheme:

@@ -18,8 +18,8 @@ artifact to the next link in the chain through HITL.
 | Provider | `sc_provider` | Secrets | Note |
 | --- | --- | --- | --- |
 | WeasyPrint bridge (default) | `bridge` | `scribe_bridge_token` (optional) | local, no clouds and no keys: `python main.py serve` |
-| Google Docs API | `google-docs` | `google_docs_token` | create → insertText → Drive export PDF |
-| Microsoft Graph | `ms-graph` | `graph_token` | upload → `/content?format=pdf` |
+| Google Docs API | `google-docs` | `scribe_google_docs_token` | create → insertText → Drive export PDF |
+| Microsoft Graph | `ms-graph` | `scribe_graph_token` | upload → `/content?format=pdf` |
 
 Russian government template packs (loan self-ban, Gosuslugi) and Chinese
 government forms are **template folders** (`sc_template_dirs`), not the

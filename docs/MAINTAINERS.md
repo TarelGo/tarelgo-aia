@@ -49,7 +49,7 @@ Open an issue titled **"Find a co-maintainer for core"** with the label
 ---
 
 **The situation, stated honestly.** The whole core (`aia/`, ~9k lines)
-and 72 bundled plugins currently have exactly one maintainer. Review
+and 79 bundled plugins currently have exactly one maintainer. Review
 latency spikes during release waves, and the bus factor is 1 — if the
 maintainer disappears, the project stalls. This issue exists to fix that
 before it becomes urgent.

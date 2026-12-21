@@ -1,0 +1,64 @@
+name: slack-adapter
+version: 1.0.0
+api: ">=2.0"
+description: >
+  Free TarelGo AIA adapter (community pack): Slack transport for the kernel
+  contract message.send / hitl.request / chat.read — slack_send, slack_hitl,
+  slack_chat_read. HITL as a Block Kit card with Approve/Reject buttons; the
+  card is rewritten with chat.update after the click and the verdict is fixed
+  in the plugin state BEFORE that update, so a Slack timeout can never lose a
+  verdict. Two transports for inbound clicks: Socket Mode (slack_sdk, long
+  lived, zero open ports) or a localhost-only interactive receiver behind the
+  admin's nginx with fail-closed Slack request-signature verification
+  (missing/secret-less/bad signature -> 401 + audit). Verdicts attributed as
+  tarelgo:slack:<user_id>, accepted only from the admin allowlist. Ships
+  disabled; see README.md inside for setup.
+entry: main.py
+priority: 500
+on_failure: fail-closed
+default_on: false
+provides_ui_config: false
+permissions:
+  network:
+    - api.slack.com
+    - hooks.slack.com
+  secrets:
+    - slack_bot_token
+    - slack_app_token
+    - slack_signing_secret
+    - slack_incoming_webhook_url
+  fs: true
+  approvals: true
+  config:
+    - {key: mode, title: "Inbound transport: socket | webhook", default: "socket",
+       tip: "socket = Slack Socket Mode (needs the slack_sdk package: pip install slack-sdk) — long lived websocket, zero open ports. webhook = a localhost-only interactive receiver on this machine (front it with nginx); every click is verified against the Slack signing secret, failures get 401 + audit. Sending works the same in both modes."}
+    - {key: slack_hitl_channel_id, title: "Slack channel id that receives HITL cards", default: "",
+       tip: "Channel id like C0123456789 (open the channel in Slack -> right click -> View channel details -> Copy channel id). Approve/Reject buttons are honored ONLY from this channel — anywhere else the click is refused and audited."}
+    - {key: slack_admin_user_ids, title: "Slack member ids allowed to verdict, comma-separated", default: "",
+       tip: "Member ids like U0123ABCDEF (profile -> three dots -> Copy member ID) allowed to press Approve/Reject. Empty = nobody (fail-closed). Verdicts are recorded as tarelgo:slack:<user_id> in the kernel journal."}
+    - {key: interactive_port, title: "Interactive receiver port (webhook mode)", default: "8791",
+       tip: "TCP port the localhost receiver listens on (webhook mode). Bind is 127.0.0.1 only — nothing is exposed; put nginx in front: location /slack/interactive { proxy_pass http://127.0.0.1:8791; } then point Slack's Interactivity Request URL at https://<your-domain>/slack/interactive."}
+    - {key: interactive_path, title: "Interactive receiver path", default: "/slack/interactive",
+       tip: "URL path the receiver answers on (webhook mode). Keep the nginx proxy_pass aligned with this path. A wrong path answers 404 with no body."}
+    - {key: sig_max_age_s, title: "Signature replay window, seconds", default: "300",
+       tip: "Requests with an X-Slack-Request-Timestamp older than this are refused (default 300 s, Slack's own recommendation) — protects against replayed payloads."}
+    - {key: read_channel_ids, title: "Channels slack_chat_read may read, comma-separated", default: "",
+       tip: "Channel ids (like C0123456789) slack_chat_read is allowed to read history from; the HITL channel is always readable. Empty = chat_read only serves the HITL channel."}
+    - {key: announce_enabled, title: "Announce pending approvals automatically", default: "1",
+       tip: "1 = every new pending approval is posted as a Block Kit card into slack_hitl_channel_id within seconds (poller scans the queue every 5 s). 0 = cards only via the slack_hitl action."}
+events:
+  - custom.tarelgo.slack.message_sent
+  - custom.tarelgo.slack.verdict
+  - custom.tarelgo.slack.refused
+  - custom.tarelgo.slack.bad_signature
+  - custom.tarelgo.slack.card_stale
+actions:
+  - name: slack_send
+    description: message.send — text (+ optional blocks) into a channel via the bot token, or the Incoming Webhook when no bot token is set (plain text only).
+    function: action_send
+  - name: slack_hitl
+    description: hitl.request — create a standalone kernel approval and announce it in Slack as a Block Kit card with Approve/Reject buttons.
+    function: action_hitl
+  - name: slack_chat_read
+    description: chat.read — recent history of an allowlisted channel into {slack.messages} / {slack.text}.
+    function: action_chat_read

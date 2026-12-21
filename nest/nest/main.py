@@ -207,7 +207,7 @@ def create_app(cfg=None, issuer=None, log=None):
         except IssuerError as exc:
             _audit("setup_failed", actor=login, ip=ip, reason=str(exc)[:160])
             return JSONResponse(
-                {"ok": False, "error": "issuer unavailable: %s" % exc},
+                {"ok": False, "error": "issuer unavailable"},
                 status_code=503)
         db.exec("INSERT INTO logins (login, slug, password_hash, null1,"
                 " role, is_admin, created_at, active) VALUES (?,?,?,?,"
@@ -494,7 +494,7 @@ def create_app(cfg=None, issuer=None, log=None):
             _audit("invite_failed", actor=slug, ip=ip, reason=str(exc)[:160],
                    stage="issuer")
             return JSONResponse(
-                {"ok": False, "error": "issuer unavailable: %s" % exc},
+                {"ok": False, "error": "issuer unavailable"},
                 status_code=503)
         # 2) login row
         db.exec("INSERT INTO logins (login, slug, password_hash, null1,"
@@ -511,8 +511,9 @@ def create_app(cfg=None, issuer=None, log=None):
             db.exec("DELETE FROM logins WHERE id=?", (login_row["id"],))
             _audit("invite_failed", actor=slug, ip=ip, reason=str(exc)[:160],
                    stage="provision")
-            return JSONResponse({"ok": False, "error": str(exc)},
-                                status_code=500)
+            return JSONResponse(
+                {"ok": False, "error": "invite provisioning failed"},
+                status_code=500)
         db.exec("UPDATE invites SET used_at=? WHERE token=?", (_now(), token))
         rows = db.q("SELECT COUNT(*) n FROM instances", mode="one")["n"]
         _audit("invite_used", actor=slug, ip=ip, target=slug,
@@ -588,13 +589,15 @@ def create_app(cfg=None, issuer=None, log=None):
             return JSONResponse({"ok": False, "error": "not found"},
                                 status_code=404)
         try:
-            mgr.op(slug, verb)
+            mgr.op(row["slug"], verb)
         except InstanceError as exc:
-            return JSONResponse({"ok": False, "error": str(exc)},
+            _audit("instance_op_failed", actor=sess["login"]["login"],
+                   ip=_ip(request), target=row["slug"], reason=str(exc)[:160])
+            return JSONResponse({"ok": False, "error": "instance op failed"},
                                 status_code=500)
         _audit("instance_%s" % verb, actor=sess["login"]["login"],
                ip=_ip(request), target=slug)
-        now_running = mgr.is_active(slug)
+        now_running = mgr.is_active(row["slug"])
         return {"ok": True, "slug": slug,
                 "status": "running" if now_running else "stopped"}
 
@@ -608,10 +611,13 @@ def create_app(cfg=None, issuer=None, log=None):
             return JSONResponse({"ok": False, "error": "not found"},
                                 status_code=404)
         try:
-            info = mgr.status(slug)
+            info = mgr.status(row["slug"])
         except InstanceError as exc:
-            return JSONResponse({"ok": False, "error": str(exc)},
-                                status_code=500)
+            _audit("instance_status_failed", actor=sess["login"]["login"],
+                   ip=_ip(request), target=row["slug"], reason=str(exc)[:160])
+            return JSONResponse(
+                {"ok": False, "error": "instance status failed"},
+                status_code=500)
         return {"ok": True, **info}
 
     @app.post("/instances/{slug}/open")
@@ -655,8 +661,11 @@ def create_app(cfg=None, issuer=None, log=None):
         try:
             archive = mgr.delete(slug, actor=sess["login"]["login"])
         except InstanceError as exc:
-            return JSONResponse({"ok": False, "error": str(exc)},
-                                status_code=500)
+            _audit("instance_delete_failed", actor=sess["login"]["login"],
+                   ip=_ip(request), target=slug, reason=str(exc)[:160])
+            return JSONResponse(
+                {"ok": False, "error": "instance delete failed"},
+                status_code=500)
         _audit("instance_delete", actor=sess["login"]["login"],
                ip=_ip(request), target=slug, archive=archive)
         proxymod.write_all(cfg, log, db.q("SELECT * FROM instances"))

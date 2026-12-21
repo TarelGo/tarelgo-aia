@@ -387,7 +387,7 @@ def _tts_elevenlabs(text: str, voice: str) -> dict:
 
 
 def _tts_openai(text: str, voice: str) -> dict:
-    key = TARELGO.secret("openai_key")
+    key = TARELGO.secret("pridecall_openai_key")
     resp = TARELGO.ctx.http(
         "POST", "https://api.openai.com/v1/audio/speech",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},

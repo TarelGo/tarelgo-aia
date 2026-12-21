@@ -80,7 +80,7 @@ def test_bridge_imap_list(cr, ctx):
 
 def test_gmail_list_uses_bearer_and_label(cr, ctx):
     ctx._cfg["mail_provider"] = "gmail"
-    ctx._secrets["GMAIL_TOKEN"] = "gtok"
+    ctx._secrets["courier_gmail_token"] = "gtok"
     ctx.queue({"ok": True, "status": 200,
                "text": json.dumps({"messages": [{"id": "gm1"}, {"id": "gm2"}]})})
     ctx.queue({"ok": True, "status": 200, "text": json.dumps({
@@ -102,7 +102,7 @@ def test_gmail_list_uses_bearer_and_label(cr, ctx):
 
 def test_graph_list_with_filter(cr, ctx):
     ctx._cfg["mail_provider"] = "graph"
-    ctx._secrets["GRAPH_TOKEN"] = "gtok2"
+    ctx._secrets["courier_graph_token"] = "gtok2"
     ctx.queue({"ok": True, "status": 200, "text": json.dumps({"value": [
         {"id": "AA", "subject": "Weekly report", "from": {"emailAddress": {"address": "x@y.z"}},
          "receivedDateTime": "2026-12-17T10:00:00Z", "isRead": False,

@@ -107,7 +107,7 @@ def gh():
 
 @pytest.fixture()
 def ctx(gh):
-    fake = FakeCtx(secrets={"GITHUB_TOKEN": "gh_test_token"})
+    fake = FakeCtx(secrets={"github_bridge_token": "gh_test_token"})
     fake._cfg["gh_default_branch"] = "main"
     gh.TARELGO.bind(fake)
     return fake

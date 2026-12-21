@@ -329,7 +329,7 @@ def _render_bridge(html: str, name: str) -> dict:
 
 
 def _render_google_docs(html: str, name: str) -> dict:
-    token = TARELGO.secret("google_docs_token")
+    token = TARELGO.secret("scribe_google_docs_token")
     auth = {"Authorization": f"Bearer {token}",
             "Content-Type": "application/json"}
     doc = _http_ok(TARELGO.ctx.http(
@@ -353,7 +353,7 @@ def _render_google_docs(html: str, name: str) -> dict:
 
 
 def _render_ms_graph(html: str, name: str) -> dict:
-    token = TARELGO.secret("graph_token")
+    token = TARELGO.secret("scribe_graph_token")
     auth = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     item = _http_ok(TARELGO.ctx.http(
         "POST", "https://graph.microsoft.com/v1.0/me/drive/root:/tarelgo:/children",

@@ -1,0 +1,74 @@
+name: eval-runner
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Trial — the eval harness (display name: Trial / Испытание). Golden cases
+  (input + pass criterion) run through the REAL kernel trail interpreter
+  (the same code path as production), are scored by judges (exact /
+  contains / regex / json_schema / llm_judge), and two runs are compared
+  into a flip table with deltas and a config_changed flag — "did the prompt
+  / model / plugin change make it better or worse?". Own SQLite store in
+  the fs jail, a separate daily eval budget (never burns the agents' own
+  budgets), injection screening on every case input and rubric, MD+JSON
+  reports, security-audit trail, CLI (scripts/tarelgo eval ...).
+entry: main.py
+permissions:
+  network: []
+  secrets: []
+  fs: true
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: default_threshold, title: "Default pass threshold", default: "0.9", tip: "Suite-level default when eval.create passes no threshold. A run is PASS when score >= threshold AND the error rate <= max_error_rate. Range 0.0-1.0."}
+    - {key: max_error_rate, title: "Max error rate", default: "0.1", tip: "Share of cases allowed to end in ERROR (infra failure, injection block, timeout) before a run is FAIL regardless of its score. Range 0.0-1.0."}
+    - {key: min_cases, title: "Minimum cases", default: "3", tip: "A suite needs at least this many enabled cases before eval.run accepts it — protects against 'judging' a suite of one case."}
+    - {key: case_timeout_sec, title: "Case timeout (sec)", default: "60", tip: "Wall-clock cap for ONE case (the whole trail). On timeout the case ends ERROR (case_timeout) and the run continues with the rest."}
+    - {key: temperature, title: "Snapshot temperature", default: "0", tip: "Recorded in every run snapshot and enforced on the llm_judge calls (which this plugin makes directly). The case trail itself rides the kernel's production provider path."}
+    - {key: judge_model, title: "Judge model", default: "", tip: "Model for llm_judge verdicts, e.g. gemini-2.5-pro. Empty = the first provider of the kernel chain with its configured model. Whatever is used is pinned into the run snapshot."}
+    - {key: judge_retries, title: "Judge retries", default: "3", tip: "llm_judge borderline scores (0.6-0.8) are re-judged up to this many total attempts; the MEDIAN score wins so one shaky verdict cannot flip a case."}
+    - {key: allow_dry_run, title: "Allow dry-run mode", default: "0", tip: "Master switch for dry-run runs (eval_run with dry_run=true). Dry-run executes side_effect cases behind a strict action allowlist (generate_text, store, notify_admin) — anything else fails closed."}
+    - {key: auto_baseline, title: "Auto-baseline", default: "0", tip: "1 = a PASS run automatically becomes the suite baseline when its score is not worse than the current baseline. 0 = the baseline changes only through eval_set_baseline."}
+    - {key: budget_daily_tokens, title: "Daily eval token budget", default: "200000", tip: "Max tokens per calendar day across ALL eval runs — the separate eval bucket. 0 = unlimited. When it is exhausted the run is CANCELLED; the working agents' own budgets are never touched."}
+    - {key: budget_daily_cost_rub, title: "Daily eval cost budget (RUB)", default: "50", tip: "Max estimated cost per day in RUB across all eval runs, priced from provider_prices_json. 0 = unlimited."}
+    - {key: provider_prices_json, title: "Provider prices (RUB per 1M tokens)", default: '{"gemini-2.5-flash":{"in":10,"out":30},"groq/llama":{"in":5,"out":15}}', tip: "JSON map {model: {in: RUB, out: RUB}} per 1M tokens. Matched by exact model name, then longest prefix. Unknown models still count tokens but price as 0."}
+    - {key: db_path, title: "Database file", default: "evals.db", tip: "SQLite file inside the plugin's private jail (data/plugins/eval-runner/). Relative paths only — the kernel jail rejects anything outside."}
+actions:
+  - name: eval_create
+    description: Create an eval suite (golden cases + pass threshold + error-rate cap).
+    function: action_eval_create
+  - name: eval_add_case
+    description: Add one or more golden cases (input trail + judge spec) to a suite.
+    function: action_eval_add_case
+  - name: eval_list
+    description: List eval suites, their cases and recent runs.
+    function: action_eval_list
+  - name: eval_run
+    description: Start an eval run of a suite (async — poll eval_status; separate eval budget).
+    function: action_eval_run
+  - name: eval_status
+    description: Status and per-case summary of one eval run.
+    function: action_eval_status
+  - name: eval_compare
+    description: Compare two runs — flip table, latency/cost deltas, config_changed flag.
+    function: action_eval_compare
+  - name: eval_report
+    description: Markdown + JSON report for one run, written into the plugin data jail.
+    function: action_eval_report
+  - name: eval_set_baseline
+    description: Pin a PASS run (score >= threshold) as the suite baseline.
+    function: action_eval_set_baseline
+  - name: eval_cancel
+    description: Cancel a running eval run (takes effect between cases).
+    function: action_eval_cancel
+priority: 500
+hooks: []
+events:
+  - custom.evalrunner.run.started
+  - custom.evalrunner.run.finished
+  - custom.evalrunner.run.cancelled
+  - custom.evalrunner.run.failed
+on_failure: fail-open
+default_on: false
+provides_ui_config: false

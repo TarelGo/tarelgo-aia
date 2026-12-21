@@ -24,8 +24,8 @@ is a plot for a sad story):
                  mail_digest_send=true and the kernel exposes
                  ctx.action_call, hands the digest to notify-hub itself.
 
-Provider adapters: gmail (Gmail API, Bearer gmail_token), graph (Microsoft
-Graph Outlook, Bearer graph_token), bridge-imap — a LOCAL sidecar over
+Provider adapters: gmail (Gmail API, Bearer courier_gmail_token), graph (Microsoft
+Graph Outlook, Bearer courier_graph_token), bridge-imap — a LOCAL sidecar over
 stdlib imaplib (`python main.py serve`): any server behind it — Yandex,
 Mail.ru, QQ, NetEase, a corporate Exchange with IMAP. One config key
 switches the provider, the kernel stays untouched — as per the spec.
@@ -257,7 +257,7 @@ def _gmail_headers(payload: dict) -> dict:
 
 
 def _gmail_list(params: dict) -> list:
-    token = TARELGO.secret("gmail_token")
+    token = TARELGO.secret("courier_gmail_token")
     q = str(params.get("query") or "").strip()
     url = (f"https://gmail.googleapis.com/v1/users/me/messages?labelIds={_folder()}"
            f"&maxResults={_limit(params)}")
@@ -285,7 +285,7 @@ def _gmail_list(params: dict) -> list:
 
 
 def _graph_list(params: dict) -> list:
-    token = TARELGO.secret("graph_token")
+    token = TARELGO.secret("courier_graph_token")
     select = ("$select=subject,from,receivedDateTime,isRead,bodyPreview"
               "&$orderby=receivedDateTime desc&$top=") + str(_limit(params))
     url = f"https://graph.microsoft.com/v1.0/me/mailFolders/{_folder()}/messages?{select}"
@@ -422,14 +422,14 @@ def mail_read(params, run_ctx=None):
     prov = _provider()
     try:
         if prov == "gmail":
-            token = TARELGO.secret("gmail_token")
+            token = TARELGO.secret("courier_gmail_token")
             data = _http(TARELGO.ctx.http(
                 "GET", f"https://gmail.googleapis.com/v1/users/me/messages/{mid}?format=full",
                 headers={"Authorization": f"Bearer {token}"}, timeout=20), "gmail get")
             heads = _gmail_headers(data)
             body = _clip(data.get("snippet"), limit)
         elif prov == "graph":
-            token = TARELGO.secret("graph_token")
+            token = TARELGO.secret("courier_graph_token")
             data = _http(TARELGO.ctx.http(
                 "GET", f"https://graph.microsoft.com/v1.0/me/messages/{mid}"
                        f"?$select=subject,from,receivedDateTime,isRead,body",

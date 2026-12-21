@@ -89,9 +89,12 @@ check_("action names match the kernel regex",
        all(re.match(r"^[a-z][a-z0-9_]{1,39}$", n) for n in names),
        str(names))
 check_("actions unique", len(names) == len(set(names)))
-check_("six viewer/gc actions",
+check_("twelve viewer/gc/budget actions (the budget wave added six)",
        set(names) == {"null1_logs", "null1_logs_tail", "null1_logs_summary",
-                      "null1_logs_export", "null1_gc", "null1_gc_status"})
+                      "null1_logs_export", "null1_gc", "null1_gc_status",
+                      "null1_limit_set", "null1_limit_get",
+                      "null1_limit_check", "null1_usage", "null1_report",
+                      "null1_top"})
 declared = set(spec.get("events") or [])
 check_("identity event declared", "custom.temple.sigil" in declared)
 check_("pruned event declared", "custom.logs.pruned" in declared)

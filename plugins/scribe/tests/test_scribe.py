@@ -120,7 +120,7 @@ def test_pdf_unknown_provider(sc, ctx):
 
 def test_pdf_google_docs_flow(sc, ctx):
     ctx._cfg["sc_provider"] = "google-docs"
-    ctx._secrets["GOOGLE_DOCS_TOKEN"] = "gdoctok"
+    ctx._secrets["scribe_google_docs_token"] = "gdoctok"
     ctx.queue({"ok": True, "status": 200,
                "text": json.dumps({"documentId": "DOC1"})})       # create
     ctx.queue({"ok": True, "status": 200, "text": json.dumps({})})  # insert

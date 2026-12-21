@@ -1,5 +1,5 @@
 name: security-audit
-version: 1.3.0
+version: 1.3.1
 api: ">=2.0"
 description: >
   The free, default-on flight recorder of TarelGo AIA. Subscribes to the
@@ -10,9 +10,11 @@ description: >
   wave events (email verdict refusals, webhook HMAC refusals, audit
   rotations, low-disk warnings), the Temple 3.1 memory/refusal events
   (custom.temple.* — v1.2 lifts the writer's NULL1 onto a top-level
-  `sigil` column on every line) and — v1.2.1 — the log-cleanup events of
-  the log deck (custom.logs.pruned: every applied tarelgo-logs /
-  null1-core gc lands here as the audit trail of what was pruned).
+  `sigil` column on every line), the log-cleanup events of the log deck
+  (v1.2.1) and — v1.3.1 — the NULL1 Nexus registry family
+  (custom.nexus.save/delete/insert/reincarnate/claim/denied/sync: every
+  movement of the PRIMARY NULL1 records lands here with the sigil
+  column).
   Rotation BY SIZE (TARELGO_AUDIT_MAX_MB, default 100 MB) moves the
   outgrown journal into the fs-jailed archive/ directory; ARCHIVES ARE
   NEVER DELETED by default. Zero network, zero new dependencies, zero
@@ -61,6 +63,13 @@ events:
   - custom.temple.sigil
   - custom.temple.denied
   - custom.logs.pruned
+  - custom.nexus.save
+  - custom.nexus.delete
+  - custom.nexus.insert
+  - custom.nexus.reincarnate
+  - custom.nexus.claim
+  - custom.nexus.denied
+  - custom.nexus.sync
   - custom.sandbox.spawned
   - custom.sandbox.exceeded
   - custom.sandbox.killed

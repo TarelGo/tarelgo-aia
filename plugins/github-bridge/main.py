@@ -40,7 +40,7 @@ defer to a kernel approval (params.hitl=true or config gh_hitl_mutations);
 the stored op executes automatically when the verdict is "approve", a repo
 delete ALWAYS defers. Silence before the TTL is a REJECT (kernel fail-safe).
 
-Fail-closed: no github_token -> every op refuses; writes into
+Fail-closed: no github_bridge_token -> every op refuses; writes into
 gh_protected_paths (.github/** by default) and pushes into
 gh_protected_branches are refused; secrets only in the kernel secrets
 store; audit lines to data/plugins/.
@@ -247,10 +247,10 @@ class TarelgoHub:
             body: dict | None = None, attempts: int = 3) -> dict:
         """One GitHub REST call. Returns {ok, status, data, error}; ok means
         2xx (204 -> data={}). 201/202/204 are all fine — callers branch on ok."""
-        token = self.secret("github_token")
+        token = self.secret("github_bridge_token")
         if not token:
             return {"ok": False, "status": 0, "data": None,
-                    "error": "no github_token — set the secret on the Plugins page"}
+                    "error": "no github_bridge_token — set the secret on the Plugins page"}
         clean = "/" + str(path or "").lstrip("/")
         url = API_BASE + clean
         if query:

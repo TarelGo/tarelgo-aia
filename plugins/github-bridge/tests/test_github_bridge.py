@@ -18,9 +18,9 @@ def test_no_token_refuses_everything(gh, ctx):
     ctx._secrets.clear()
     ctx._cfg["gh_default_repo"] = REPO
     ok, msg = gh.gh_read({"path": "README.md"})
-    assert not ok and "GITHUB_TOKEN" in msg
+    assert not ok and "github_bridge_token" in msg
     ok, msg = gh.gh_push({"files": {"a.txt": "x"}})
-    assert not ok and "GITHUB_TOKEN" in msg
+    assert not ok and "github_bridge_token" in msg
 
 
 def test_headers_bearer_and_api_version(gh, ctx):
@@ -215,7 +215,7 @@ def test_push_no_token_fail_closed_before_http(gh, ctx):
     ctx._secrets.clear()
     ctx._cfg["gh_default_repo"] = REPO
     ok, msg = gh.gh_push({"files": {"a.txt": "x"}})
-    assert not ok and "GITHUB_TOKEN" in msg
+    assert not ok and "github_bridge_token" in msg
     assert ctx.http_calls == []
 
 
@@ -540,7 +540,7 @@ def test_signature_verification(gh):
 
 def test_ingest_fail_closed_no_raw_body(gh, ctx):
     gh.TARELGO.bind(ctx)
-    ctx._secrets["GITHUB_WEBHOOK_SECRET"] = "s"
+    ctx._secrets["github_webhook_secret"] = "s"
     with pytest.raises(PermissionError):
         gh.on_ingest(ctx, {"headers": {"x-github-event": "push",
                                        "x-hub-signature-256": "sha256=0" * 31 + "0"},
@@ -550,7 +550,7 @@ def test_ingest_fail_closed_no_raw_body(gh, ctx):
 
 def test_ingest_bad_signature_rejected(gh, ctx):
     gh.TARELGO.bind(ctx)
-    ctx._secrets["GITHUB_WEBHOOK_SECRET"] = "s"
+    ctx._secrets["github_webhook_secret"] = "s"
     body = json.dumps({"ref": "refs/heads/main"})
     with pytest.raises(PermissionError):
         gh.on_ingest(ctx, {"headers": {"x-github-event": "push",
@@ -560,7 +560,7 @@ def test_ingest_bad_signature_rejected(gh, ctx):
 
 def test_ingest_push_accepted_and_emitted(gh, ctx):
     gh.TARELGO.bind(ctx)
-    ctx._secrets["GITHUB_WEBHOOK_SECRET"] = "s"
+    ctx._secrets["github_webhook_secret"] = "s"
     payload = {"ref": "refs/heads/main", "pusher": {"name": "dev"},
                "commits": [{"message": "fix: x"}],
                "repository": {"full_name": REPO}, "compare": "c"}
@@ -583,7 +583,7 @@ def test_ingest_push_accepted_and_emitted(gh, ctx):
 
 def test_ingest_ping_and_events_feed(gh, ctx):
     gh.TARELGO.bind(ctx)
-    ctx._secrets["GITHUB_WEBHOOK_SECRET"] = "s"
+    ctx._secrets["github_webhook_secret"] = "s"
     ctx._cfg["gh_webhook_require_signature"] = "false"
     gh.on_ingest(ctx, {"headers": {"x-github-event": "ping"},
                        "json": {"zen": "Design for failure.", "hook": {"url": "h"}}})

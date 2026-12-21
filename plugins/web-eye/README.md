@@ -22,9 +22,9 @@ provider vision adapters. Thin kernel, thick plugins — the kernel stays untouc
 | Provider | `we_provider` | Secrets | What it does |
 | --- | --- | --- | --- |
 | Tesseract on the bridge (default, no keys) | `bridge-tesseract` | — | OCR |
-| Google Vision | `google-vision` | `google_vision_key` | OCR + labels (`we_describe`) |
-| Yandex Vision (Russia) | `yandex-vision` | `yandex_vision_api_key` | OCR (ru/en) |
-| Baidu OCR (China) | `baidu-ocr` | `baidu_ocr_api_key`, `baidu_ocr_secret_key` | OCR |
+| Google Vision | `google-vision` | `webeye_google_vision_key` | OCR + labels (`we_describe`) |
+| Yandex Vision (Russia) | `yandex-vision` | `webeye_yandex_vision_key` | OCR (ru/en) |
+| Baidu OCR (China) | `baidu-ocr` | `webeye_baidu_ocr_api_key`, `webeye_baidu_ocr_secret_key` | OCR |
 
 ## Security — fail-closed at every step
 

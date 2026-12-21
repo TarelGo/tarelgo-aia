@@ -155,7 +155,7 @@ def test_ocr_via_bridge_tesseract(eye, ctx):
 
 def test_ocr_google_vision_needs_key_and_uses_allowlisted_host(eye, ctx):
     ctx._cfg["we_provider"] = "google-vision"
-    ctx._secrets["GOOGLE_VISION_KEY"] = "gkey"
+    ctx._secrets["webeye_google_vision_key"] = "gkey"
     ctx.queue({"ok": True, "status": 200,
                "text": json.dumps({"responses": [{"fullTextAnnotation": {"text": "TOTAL 42"}}]})})
     ok, card = eye.we_ocr({"image_url": "https://shop.example.com/receipt.png"})
@@ -172,7 +172,7 @@ def test_ocr_missing_secret_is_a_clean_error(eye, ctx):
 
 def test_ocr_yandex_vision(eye, ctx):
     ctx._cfg["we_provider"] = "yandex-vision"
-    ctx._secrets["YANDEX_VISION_API_KEY"] = "ykey"
+    ctx._secrets["webeye_yandex_vision_key"] = "ykey"
     ctx.queue({"ok": True, "status": 200,
                "text": json.dumps({"results": [{"results": [
                    {"textDetection": {"fullText": "Sales receipt"}}]}]})})
@@ -184,8 +184,8 @@ def test_ocr_yandex_vision(eye, ctx):
 
 def test_ocr_baidu_two_step(eye, ctx):
     ctx._cfg["we_provider"] = "baidu-ocr"
-    ctx._secrets["BAIDU_OCR_API_KEY"] = "ak"
-    ctx._secrets["BAIDU_OCR_SECRET_KEY"] = "sk"
+    ctx._secrets["webeye_baidu_ocr_api_key"] = "ak"
+    ctx._secrets["webeye_baidu_ocr_secret_key"] = "sk"
     ctx.queue({"ok": True, "status": 200,
                "text": json.dumps({"access_token": "btok"})})
     ctx.queue({"ok": True, "status": 200,

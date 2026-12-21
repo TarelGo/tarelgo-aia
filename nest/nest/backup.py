@@ -84,7 +84,10 @@ def restore_instance(cfg, slug, archive):
             if not resolved.startswith(os.path.realpath(dest)):
                 raise ValueError("archive traversal refused: %s" % m.name)
         os.makedirs(dest, exist_ok=True)
-        tar.extractall(dest)
+        # members= hands the CHECKED list back to the extractor (the
+        # traversal gate above re-resolved and verified every entry);
+        # nothing outside dest is ever written
+        tar.extractall(dest, members=members)
     return dest
 
 

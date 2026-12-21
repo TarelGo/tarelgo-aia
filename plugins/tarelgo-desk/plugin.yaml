@@ -1,5 +1,5 @@
 name: tarelgo-desk
-version: 1.0.0
+version: 1.0.1
 api: ">=1.3"
 description: >
   The agent's coding desk — where an external coding agent (Z.ai) moves IN
@@ -17,6 +17,10 @@ permissions:
     - {key: log_max, title: "Devlog lines kept per project", default: "500", tip: "The devlog is trimmed per slug after every append; the oldest lines go first. 50..5000."}
     - {key: handoffs_kept, title: "Handoff briefs kept per project", default: "10", tip: "How many desk_handoff briefs are retained per slug (oldest deleted). 1..50."}
     - {key: seed, title: "Install bundled seed book on first load", default: "true", tip: "true = when no address book exists yet, tarelgo-desk installs its bundled TarelGo project map (marked 'bundled-seed'). Admin edits always win — an existing book is never overwritten."}
+events:
+  - custom.tarelgo.desk.book.changed
+  - custom.tarelgo.desk.log.appended
+  - custom.tarelgo.desk.handoff.saved
 actions:
   - name: desk_book
     description: "Address book CRUD: op=add/update/get/list/remove over slugs (kind repo/dir/service/doc/host/other, url, path, branch, tags, notes) -> {desk.entry} / {desk.entries}."

@@ -73,8 +73,9 @@ SECRET = "token: sk-abcdefghijklmnopqrst1234"
 
 print("== security-audit 1.2: the sigil column ==")
 spec = manifest("security-audit")
-check_("version is the 1.2 family (1.2.x)",
-       str(spec["version"]).startswith("1.2"))
+ver = str(spec["version"]).split(".")
+check_("version carries the sigil family (>= 1.2)",
+       (int(ver[0]), int(ver[1])) >= (1, 2))
 check_("custom.logs.pruned declared (the log-deck gc audit trail)",
        "custom.logs.pruned" in (spec.get("events") or []))
 check_("custom.temple.denied declared",

@@ -1,0 +1,104 @@
+name: null1-nexus
+version: 1.0.0
+api: ">=2.0"
+description: >
+  NULL1 Nexus — the REGISTRY OF PRIMARY NULL1 RECORDS (the "starting zero")
+  of the TarelGo AIA sigil ecosystem. For every NULL1 the Nexus keeps ONE
+  primary record: the starting prompt (the primary setting snapshot an
+  entity can ALWAYS return to — after a system failure, data destruction
+  or a conscious reboot, i.e. the reincarnation anchor of the NULL1
+  ecosystem; Temple owns the identity and the memory, the Nexus owns the
+  STARTING POINT and its categorization). Records are categorized (a
+  required category directory), tagged, versioned, soft-deleted and
+  journaled ("sigil -> operation -> time"); every operation is stamped
+  with the writer's sigil and refuses a foreign NULL1 declaration
+  (anti-spoofing, same discipline as temple 3.1); every save / access /
+  reincarnation publishes the custom.temple.sigil event family so
+  sigil-directory catalogs the entity passively and sigil-reputation
+  scores it (store/export = plus, denial = minus) — zero plugin-to-plugin
+  imports, the bus is the only contract. Intake by invitation: the admin
+  mints NXS claim codes (TTL, max uses, category hint); anyone who holds
+  one posts their NULL1 (the primary snapshot of their AI agent's starting
+  setting, capped at max_text_chars — 1000 by default) through the
+  kernel's ingest door, and the SAME code becomes the ACCESS code to the
+  primary entity. The QR action prints that NULL1-code (an NXS/NXA access
+  token — deliberately NOT a NULL1- sigil, so the identity space of Temple
+  is never forged) as a local SVG/PNG QR — scan it, present the code to
+  nexus_access, and the primary entity answers. Tiers: a local $NULL1
+  balance (10/100/1000) gates SHARED records (baseline 10, admin grants,
+  capped daily accrual; wallet integration is reserved). Insert into the
+  system-prompt slot is a side effect: the trail puts wait_approval BEFORE
+  nexus_insert — a human confirms, then the Nexus stamps last_used_at and
+  hands over the ready text. One bounded SQLite deck in the fs jail,
+  snapshot export/import for recovery, secret-shaped and injection-shaped
+  text screening, fail-open, ships disabled; see README.md inside.
+entry: main.py
+priority: 670
+on_failure: fail-open
+default_on: false
+provides_ui_config: false
+permissions:
+  fs: true
+  ingest: true
+  config:
+    - {key: max_text_chars, title: "Max chars of a starting prompt (200-8000)", default: "1000",
+       tip: "Потолок размера стартового нуля одной записи. 1000 по умолчанию (решение по заданию); допустимо 200-8000. Чужой/длинный текст на входе — отказ, не обрезка."}
+    - {key: max_records, title: "Registry cap (records)", default: "5000",
+       tip: "Жёсткий потолок числа записей реестра (100-100000). Первичные установки не вытесняются автоматически — при переполнении сохранение ОТКАЗЫВАЕТСЯ громко; поднимите потолок или удалите записи осознанно."}
+    - {key: max_journal, title: "Journal cap (rows)", default: "20000",
+       tip: "Потолок журнала операций (1000-200000, FIFO). Журнал — это «sigil → операция → время»; старые строки вытесняются, записи реестра не трогаются."}
+    - {key: claim_ttl_hours, title: "Invite code TTL (hours)", default: "72",
+       tip: "Сколько живут NXS-коды приглашений (1-8760). Истёкший код не принимает клейм и не открывает запись; действующий после клейма становится ключом доступа."}
+    - {key: claims_open_mode, title: "Accept claims WITHOUT an invite (0/1)", default: "0",
+       tip: "0 (по умолчанию) — вход только по приглашению: без валидного NXS-кода клейм отказывается. 1 — открытый режим: клеймы без кода, ограничены claims_per_day."}
+    - {key: claims_per_day, title: "Open-mode claims per day", default: "50",
+       tip: "Суточный потолок клеймов без приглашения (1-1000) для открытого режима. Счётчик локальный, обнуляется по календарному дню."}
+    - {key: claim_default_category, title: "Category for claims", default: "identity",
+       tip: "Категория по умолчанию для записей, пришедших клеймом (должна существовать в справочнике). Приглашение может нести свою категорию-подсказку."}
+    - {key: tier_default_balance, title: "Baseline $NULL1 balance", default: "10",
+       tip: "Стартовый баланс сущности в реестре (0-1000000): 10 = тир 10, 100 = тир 100, 1000 = тир 1000. Тир гейтит чтение SHARED-записей (уровень доступа — как в tarelgo-gate)."}
+    - {key: tier_daily_accrual, title: "Daily balance accrual cap", default: "5",
+       tip: "Сколько $NULL1 сущность может заработать сама за сутки (0-1000): +1 за сохранение своей записи, +1 за возврат стартового нуля. Сверх капа — только явный грант админа (nexus_tier_set)."}
+    - {key: shared_default_min_tier, title: "Default min tier for shared", default: "10",
+       tip: "Какой тир читателя нужен по умолчанию для SHARED-записи (10/100/1000). Private — всегда только владелец/код доступа."}
+    - {key: screen_secrets, title: "Warn on secret-shaped text (0/1)", default: "1",
+       tip: "1 (по умолчанию): в тексте стартового нуля ищутся формы ключей/токенов (AWS, Slack, GitHub, bearer, JWT, приватные ключи). Совпадение помечает запись secret_risk и громко предупреждает; хранить секреты в промптах запрещено."}
+    - {key: qr_error_level, title: "QR error correction (L/M/Q/H)", default: "m",
+       tip: "Уровень коррекции ошибок QR (l/m/q/h). m — по умолчанию: баланс стойкости и размера."}
+    - {key: qr_scale, title: "QR scale (px per module)", default: "6",
+       tip: "Масштаб PNG/SVG QR (2-20). Больше — легче сканировать с телефона."}
+    - {key: qr_border, title: "QR border (modules)", default: "4",
+       tip: "Тихая зона вокруг QR в модулях (0-16)."}
+    - {key: public_base_url, title: "Public base URL for QR payloads", default: "",
+       tip: "Пусто (по умолчанию) — QR шьёт сам NULL1-код (NXS/NXA) текстом: сканируешь — видишь код. Если задан базовый URL — QR шьёт <base>/ingest/null1-nexus?access=<код> для программного предъявления кода."}
+actions:
+  - {name: nexus_save, description: "Сохранить/обновить запись стартового нуля: имя, текст, категория, теги, видимость; штамп sigil писателя, чужая декларация NULL1 — отказ (анти-спуфинг), секреты/инъекции — предупреждение", function: action_nexus_save}
+  - {name: nexus_list, description: "Список записей: фильтры категория/тег/sigil/видимость/поиск по имени и тексту/даты, сортировка и пагинация", function: action_nexus_list}
+  - {name: nexus_show, description: "Полный просмотр записи по id/sigil/коду: private — владелец или код доступа, shared — тир читателя", function: action_nexus_show}
+  - {name: nexus_delete, description: "Мягкое удаление записи (tombstone, двойное подтверждение confirm='DELETE'); журнал и версии сохраняются", function: action_nexus_delete}
+  - {name: nexus_insert, description: "Подстановка стартового нуля в слот системного промпта — side-эффект: в дереве СНАЧАЛА wait_approval, потом этот узел; возвращает готовый текст, штампует last_used_at, пишет аудит", function: action_nexus_insert}
+  - {name: nexus_reincarnate, description: "РЕИНКАРНАЦИЯ: вернуть стартовый ноль сущности по NULL1/коду/id — точка возврата при сбое, утрате данных или сознательной перезагрузке; штамп last_used_at + событие export (репутация +)", function: action_nexus_reincarnate}
+  - {name: nexus_access, description: "Доступ по NULL1-коду (NXS/NXA или полный QR-payload): отсканировал — предъявил — получил первичную сущность; неудачные попытки считаются, код блокируется", function: action_nexus_access}
+  - {name: nexus_stats, description: "Здоровье реестра: записи по категориям/тирам/видимости, клеймы, коды, баланс, потолки, последние использования", function: action_nexus_stats}
+  - {name: nexus_invite_create, description: "Выдать NXS-коды приглашений (сколько, TTL, лимит использований, категория-подсказка); приглашение готово к передаче вместе с ingest-URL", function: action_nexus_invite_create}
+  - {name: nexus_invite_list, description: "Обзор приглашений: активные/использованные/истёкшие, остатки использований", function: action_nexus_invite_list}
+  - {name: nexus_code, description: "Коды доступа записи: op=new — выпустить NXA-код (NULL1-код для QR), op=revoke — отозвать; после отзыва код перестаёт открывать запись", function: action_nexus_code}
+  - {name: nexus_qr, description: "QR-код с зашитым NULL1-кодом доступа (SVG/PNG, локально, без сети) — отсканируй и предъяви nexus_access; формат payload: код или URL при заданном public_base_url", function: action_nexus_qr}
+  - {name: nexus_tier_set, description: "Баланс $NULL1 сущности: задать грантом (10/100/1000 — тиры доступа к shared); без значения — показать текущий баланс и тир", function: action_nexus_tier_set}
+  - {name: nexus_cat_add, description: "Добавить категорию в справочник (записи без категории не допускаются)", function: action_nexus_cat_add}
+  - {name: nexus_cat_list, description: "Справочник категорий: id, название, сколько записей", function: action_nexus_cat_list}
+  - {name: nexus_sync, description: "Синхронизация с сигильной экосистемой: привязка записей к сущностям (sigil↔agent_id↔класс из событий temple), конфликты привязок, отчёт", function: action_nexus_sync}
+  - {name: nexus_export, description: "Снимок реестра в JSON (записи+категории+балансы, БЕЗ кодов и приглашений) — файл в fs-jailed exports/; база для восстановления", function: action_nexus_export}
+  - {name: nexus_import, description: "Восстановление реестра из снимка (merge|replace, confirm='IMPORT'); тексты проходят скрининг, коды перевыпускаются", function: action_nexus_import}
+events:
+  - custom.temple.sigil
+  - custom.temple.store
+  - custom.temple.export
+  - custom.temple.denied
+  - custom.nexus.save
+  - custom.nexus.delete
+  - custom.nexus.insert
+  - custom.nexus.reincarnate
+  - custom.nexus.claim
+  - custom.nexus.denied
+  - custom.nexus.sync

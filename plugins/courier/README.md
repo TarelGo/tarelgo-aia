@@ -20,8 +20,8 @@ without a human are a bad idea.
 | Provider | `mail_provider` | Secrets | Note |
 | --- | --- | --- | --- |
 | IMAP bridge (default) | `bridge-imap` | `courier_bridge_token` (opt.) | local sidecar on stdlib imaplib — any server: Yandex, Mail.ru, QQ, NetEase, corporate IMAP |
-| Gmail API | `gmail` | `gmail_token` | direct HTTP via ctx.http, no bridge |
-| Microsoft Graph (Outlook) | `graph` | `graph_token` | direct HTTP, `$search`/`$filter` |
+| Gmail API | `gmail` | `courier_gmail_token` | direct HTTP via ctx.http, no bridge |
+| Microsoft Graph (Outlook) | `graph` | `courier_graph_token` | direct HTTP, `$search`/`$filter` |
 
 ## Digest — the cursor and delivery
 

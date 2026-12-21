@@ -4,6 +4,53 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.9-pack] — the composition wave merge (bundled pack + Nest argv gate)
+
+The **bundled pack** (`plugins/`) is refreshed from
+[tarelgo-aia-plugins](https://github.com/TarelGo/tarelgo-aia-plugins)
+**v1.3.9**: six new opt-in plugins (slack-adapter, broadcast,
+feedback-loop, oauth-token-manager, eval-runner, mobile-bridge) plus
+the earlier null1-nexus that the bundled copy was still missing —
+the catalog drift-guard story stays ONE truth:
+**README + PLUGINS.md == 79 manifests on disk**. The kernel itself is
+NOT touched (stays **1.3.3**).
+
+- **Pack hygiene** lands with the merge: `gh_search` → `gh_code_search`
+  in tarelgo-github 1.0.1 (github-bridge owns `gh_search`; the two
+  plugins could never be enabled together before), tarelgo-desk 1.0.1
+  declares its three `custom.*` events, and the five bridge plugins
+  move to 1.0.2 with plugin-namespaced secret keys
+  (`courier_gmail_token`, `github_bridge_token`, `pridecall_openai_key`,
+  `scribe_*`, `webeye_*`) — rename each secret once after pulling.
+- **Nest — the Critical CodeQL finding closed**
+  (`py/command-line-injection`, CWE-78/88, `nest/nest/instances.py`):
+  every string reaching a subprocess argv passes an explicit gate
+  first — a hard systemctl-verb whitelist and strict `re.fullmatch`
+  gates for slug, unit prefix, the composed unit name, the `ws_<slug>`
+  OS user and the venv/pip paths (`_gate_unit()` is the single choke
+  point; `assert`s replaced by hard gates). On top: `op()` / `status()`
+  / `delete()` rebind the slug to the canonical DB row value (the
+  request string is only the lookup key), the invite page escapes
+  every interpolated value (`py/reflective-xss`), the six
+  exception-into-response handlers return stable public messages with
+  the detail in the audit journal (`py/stack-trace-exposure` ×6), and
+  the backup restore hands the CHECKED member list to the extractor
+  (`py/tarslip`). The whole `nest/` tree is at **0 findings** on the
+  extended CodeQL security suite — in BOTH repos.
+- **null1-nexus — the QR-payload bug (found by the battery, 12% of
+  codes)**: the mod-37 check alphabet has 5 URL-hostile symbols
+  (`*~$=U`) and ~12% of minted NXS/NXA codes carried one — the scanned
+  QR payload lost its check character and `nexus_access` refused.
+  `_code_new` rerolls until the check character is URL-safe; the
+  payload parser percent-decodes and accepts the full check alphabet.
+- **memory-guard**: the misnamed `secret` history key (it held only
+  the masked SHAPE) renamed to `secret_shape` — the name was itself
+  the CodeQL `py/clear-text-storage-sensitive-data` trigger.
+- **Docs**: PLUGINS.md gets the Cross-publishing & feedback and
+  Credentials & quality sections; the catalog counts move 72 → 79
+  everywhere (README docs map, panel screenshots captions,
+  MAINTAINERS.md).
+
 ## [1.3.3] — the sandbox wave (per-NULL1 budgets + graceful degradation)
 
 Kernel **1.3.2 → 1.3.3** — additive only, no breaking change: in-process

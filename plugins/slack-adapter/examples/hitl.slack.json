@@ -1,0 +1,29 @@
+{
+  "_comment": "Example Slack HITL card produced by the announcer / slack_hitl. The plugin posts this via chat.postMessage; buttons carry tarelgo-prefixed payloads parsed by extract_interaction().",
+  "channel": "C0123456789",
+  "text": "tarelgo AIA - decision needed\n#12 | mango | run #34\n\nPublish the drafted post to 5 platforms?\n\nexpires: 2026-12-21T09:00:00Z",
+  "blocks": [
+    {
+      "type": "section",
+      "text": {"type": "mrkdwn", "text": "tarelgo AIA - decision needed\n#12 | mango | run #34\n\nPublish the drafted post to 5 platforms?\n\nexpires: 2026-12-21T09:00:00Z"}
+    },
+    {
+      "type": "actions",
+      "elements": [
+        {"type": "button", "style": "primary", "action_id": "tarelgo_verdict",
+         "text": {"type": "plain_text", "text": "Approve"}, "value": "tarelgo:approve:12"},
+        {"type": "button", "style": "danger", "action_id": "tarelgo_verdict",
+         "text": {"type": "plain_text", "text": "Reject"}, "value": "tarelgo:reject:12"}
+      ]
+    }
+  ],
+  "_interactive_payload_example": {
+    "type": "block_actions",
+    "user": {"id": "U0123ABCDEF"},
+    "channel": {"id": "C0123456789"},
+    "message": {"ts": "1766000000.000100"},
+    "actions": [
+      {"action_id": "tarelgo_verdict", "value": "tarelgo:approve:12"}
+    ]
+  }
+}

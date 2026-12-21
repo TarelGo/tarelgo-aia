@@ -27,9 +27,27 @@ class PermissionDenied(Exception):
 
 
 def load_module(plugin_name: str, module_id: str):
-    """Load a plugin's plugin.py the way the kernel does (no package
-    import, plain spec loader)."""
-    path = PLUGINS / plugin_name / "plugin.py"
+    """Load a plugin's entry module the way the kernel does (no package
+    import, plain spec loader). The entry FILE comes from the manifest
+    (plugin.yaml `entry` — temple/null1-nexus use main.py, most plugins
+    plugin.py), falling back to plugin.py."""
+    try:
+        entry = manifest(plugin_name).get("entry") or "plugin.py"
+    except Exception:
+        entry = "plugin.py"
+    path = PLUGINS / plugin_name / entry
+    spec = importlib.util.spec_from_file_location(module_id, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def load_entry(plugin_name: str, module_id: str):
+    """Load a plugin's ENTRY MODULE (from the manifest `entry:` field) the
+    way the kernel does — supports main.py as well as plugin.py."""
+    spec_data = manifest(plugin_name)
+    entry = str(spec_data.get("entry") or "plugin.py")
+    path = PLUGINS / plugin_name / entry
     spec = importlib.util.spec_from_file_location(module_id, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -73,10 +91,17 @@ class FakeCtx:
         self.base.mkdir(parents=True, exist_ok=True)
         self.approvals = []          # rows for approvals_pending()
         self.resolved = []           # (id, approved, by)
+        self.approval_resolve_ok = True  # queued verdict for approval_resolve
+        self.pride = []              # rows for pride_list()
         self.events = []             # (event, data) from event_emit
         self.subscribed = []         # event names via on_event
         self.tasks = []              # (agent_id, name, tree)
+        self.task_results = []       # queued (ok, detail) answers for tasks_submit
         self.logs = []               # (level, message)
+        self.http_calls = []         # recorded ctx.http() calls
+        self.http_responses = []     # queued {"ok","status","text","error"}
+        self.requests = []           # approval_request(prompt, ttl_hours)
+        self.approval_results = {}   # approval_id -> pending/approved/rejected
 
     # ------------------------------------------------------------ fs jail
     def data_path(self, rel: str = ""):
@@ -133,12 +158,50 @@ class FakeCtx:
         for row in self.approvals:
             if row["id"] == approval_id:
                 row["status"] = "resolved"
+        if not self.approval_resolve_ok:
+            return False, "kernel says no: approval already resolved"
         return True, (f"approval #{approval_id} "
                       f"{'APPROVED' if approved else 'REJECTED'} by {by}")
 
+    def pride_list(self) -> list[dict]:
+        return list(self.pride)
+
     def tasks_submit(self, agent_id, name: str, tree: dict) -> tuple[bool, str]:
         self.tasks.append((agent_id, name, tree))
+        if self.task_results:
+            return self.task_results.pop(0)
         return True, f"task '{name}' submitted"
+
+
+    # ------------------------------------------------------------- http
+    def http(self, method: str, url: str, headers=None, body=None,
+             timeout=None) -> dict:
+        """Recorded fake transport: queued answers, default 200 ok."""
+        self.http_calls.append({"method": method, "url": url,
+                                "headers": headers, "body": body,
+                                "timeout": timeout})
+        if self.http_responses:
+            return self.http_responses.pop(0)
+        return {"ok": True, "status": 200, "text": "{}", "error": ""}
+
+    # --------------------------------------------------- approvals/tasks API 2.0
+    def approval_request(self, prompt, ttl_hours=24) -> int:
+        """next id continues after the highest pending row."""
+        next_id = 1 + max([int(r.get("id") or 0) for r in self.approvals]
+                          + list(self.approval_results.keys()) or [0])
+        self.requests.append({"id": next_id, "prompt": prompt,
+                              "ttl_hours": ttl_hours})
+        self.approvals.append({"id": next_id, "prompt": prompt,
+                               "status": "pending", "agent_name": "",
+                               "run_id": None, "expires_at": ""})
+        self.approval_results.setdefault(next_id, "pending")
+        return next_id
+
+    def approval_result(self, approval_id) -> str:
+        return self.approval_results.get(int(approval_id), "missing")
+
+    def tasks_status(self, task_id, limit=5):
+        return []
 
 
 # -------------------------------------------------------------- utilities

@@ -392,7 +392,7 @@ def _vision_ocr(params: dict) -> dict:
         return {"provider": prov, "text": _clip(data.get("text"), EXTRACT_MAX),
                 "confidence": data.get("confidence")}
     if prov == "google-vision":
-        key = TARELGO.secret("google_vision_key")
+        key = TARELGO.secret("webeye_google_vision_key")
         body = {"requests": [{"image": ({"source": {"imageUri": image_url}}
                                        if image_url else
                                        {"content": image_b64.split(",")[-1]}),
@@ -405,7 +405,7 @@ def _vision_ocr(params: dict) -> dict:
         ann = (json.loads(resp.get("text") or "{}").get("responses") or [{}])[0]
         return {"provider": prov, "text": _clip(ann.get("fullTextAnnotation", {}).get("text", ""), EXTRACT_MAX)}
     if prov == "yandex-vision":
-        key = TARELGO.secret("yandex_vision_api_key")
+        key = TARELGO.secret("webeye_yandex_vision_key")
         body = {"analyzeSpecs": [{"content": (image_b64.split(",")[-1] if image_b64 else ""),
                                   "features": [{"type": "TEXT_DETECTION",
                                                 "textDetectionConfig": {"languageCodes": ["ru", "en"]}}]}]}
@@ -418,8 +418,8 @@ def _vision_ocr(params: dict) -> dict:
         text = " ".join(p.get("textDetection", {}).get("fullText", "") for p in pages)
         return {"provider": prov, "text": _clip(text, EXTRACT_MAX)}
     if prov == "baidu-ocr":
-        ak = TARELGO.secret("baidu_ocr_api_key")
-        sk = TARELGO.secret("baidu_ocr_secret_key")
+        ak = TARELGO.secret("webeye_baidu_ocr_api_key")
+        sk = TARELGO.secret("webeye_baidu_ocr_secret_key")
         token_resp = TARELGO.ctx.http(
             "POST", f"https://aip.baidubce.com/oauth/2.0/token?grant_type=client_credentials"
                     f"&client_id={ak}&client_secret={sk}", timeout=15)

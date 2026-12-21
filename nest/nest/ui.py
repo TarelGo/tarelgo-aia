@@ -2,6 +2,8 @@
 no frameworks, no build step. One fetch layer over the Nest API, CSRF
 header on every mutation, polling every 10 s for statuses.
 """
+import html
+import json
 
 _CSS = """
 :root{--bg:#0b0f14;--card:#111823;--line:#1d2635;--tx:#dbe4f0;--dim:#8194ab;
@@ -401,6 +403,9 @@ document.addEventListener('DOMContentLoaded', boot);"""
 
 
 def invite_page(token, slug, cls):
+    # every value interpolated into HTML/JS is escaped — the invite URL is
+    # attacker-craftable up to the token check, nothing raw ever lands in
+    # the page (CodeQL py/reflective-xss barrier)
     body = """<div class="wrap center"><div class="card">
 <h1>🪺 Инвайт в TarelGo Nest</h1>
 <p class="dim">Экземпляр: <b>%s</b> · класс NULL1: <b>%s</b></p>
@@ -412,9 +417,10 @@ def invite_page(token, slug, cls):
  style="width:100%%"></p>
 <button onclick="doAccept()" style="width:100%%">Создать логин и экземпляр</button>
 </div><div class="card" id="done" style="display:none"></div></div>""" % (
-        slug, cls, slug, cls)
+        html.escape(str(slug)), html.escape(str(cls)),
+        html.escape(str(slug)), html.escape(str(cls)))
     js = (r"""
-const TOKEN = %r;
+const TOKEN = %s;
 async function doAccept(){
   document.getElementById('err').textContent = '';
   try{
@@ -436,7 +442,7 @@ async function doAccept(){
       + '<br>SAVE the panel path — it is never shown again.</p>';
     window.scrollTo(0, document.body.scrollHeight);
   }catch(e){ document.getElementById('err').textContent = e.message; }
-}""" % (str(token),))
+}""" % (json.dumps(html.escape(str(token))),))
     return _shell("invite", body, js)
 
 

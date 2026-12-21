@@ -176,17 +176,17 @@ def before_tool_call(payload: dict) -> dict:
         raw_value = f"<path:{params.get('path')}>"
     value = str(raw_value or "")[:VALUE_CAP]
     hits = _scan(value)
-    secret = _secret_shape(value)
+    shape = _secret_shape(value)
     _append_history({"ts": datetime.now().isoformat(timespec="seconds"),
                      "var": var, "value": value[:VALUE_CAP],
                      "run_id": meta.get("run_id"),
                      "agent": meta.get("agent_name", ""),
-                     "findings": hits, "secret": secret})
+                     "findings": hits, "secret_shape": shape})
     if not hits:
         return allow()
     meta["security"] = dict(meta.get("security") or {}) | {
         "memory": {"flagged": True, "var": var, "patterns": hits,
-                   "secret_shape": secret}}
+                   "secret_shape": shape}}
     _record("flagged" if _mode() == "observe" else "blocked", var,
             ",".join(hits))
     _emit({"var": var, "patterns": hits, "mode": _mode()}, meta)

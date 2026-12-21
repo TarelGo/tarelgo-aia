@@ -104,7 +104,7 @@ def pc():
 
 @pytest.fixture()
 def ctx(pc):
-    fake = FakeCtx(secrets={"TWILIO_ACCOUNT_SID": "AC123", "TWILIO_AUTH_TOKEN": "tok"})
+    fake = FakeCtx(secrets={"twilio_account_sid": "AC123", "twilio_auth_token": "tok"})
     fake._cfg["pc_caller_id"] = "+74950000000"
     pc.TARELGO.bind(fake)
     pc.TARELGO.load_stores()

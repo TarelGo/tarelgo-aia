@@ -97,6 +97,6 @@ def cr():
 
 @pytest.fixture()
 def ctx(cr):
-    fake = FakeCtx(secrets={"COURIER_BRIDGE_TOKEN": "btok"})
+    fake = FakeCtx(secrets={"courier_bridge_token": "btok"})
     cr.TARELGO.bind(fake)
     return fake

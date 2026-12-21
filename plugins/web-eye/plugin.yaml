@@ -1,5 +1,5 @@
 name: web-eye
-version: 1.0.1
+version: 1.0.2
 api: ">=2.0"
 description: >
   Official TarelGo Development plugin for TarelGo AIA — the eyes and hands of the pride.
@@ -27,10 +27,10 @@ permissions:
     - aip.baidubce.com
   secrets:
     - webeye_bridge_token
-    - google_vision_key
-    - yandex_vision_api_key
-    - baidu_ocr_api_key
-    - baidu_ocr_secret_key
+    - webeye_google_vision_key
+    - webeye_yandex_vision_key
+    - webeye_baidu_ocr_api_key
+    - webeye_baidu_ocr_secret_key
   fs: true
   approvals: true
   config:

@@ -107,7 +107,7 @@ def test_unknown_provider_is_a_clean_error(pc, ctx):
 
 def test_voximplant_template_adapter(pc, ctx):
     ctx._cfg["pc_tel_provider"] = "voximplant"
-    ctx._secrets.update({"VOXIMPLANT_ACCOUNT_ID": "42", "VOXIMPLANT_API_KEY": "vk"})
+    ctx._secrets.update({"voximplant_account_id": "42", "voximplant_api_key": "vk"})
     ctx.queue({"ok": True, "status": 200, "text": json.dumps({"result": True})})
     ok, card = pc.pc_call({"to": "rule:222", "message": "hello", "hitl": False})
     assert ok is True and card["provider"] == "voximplant"
@@ -117,7 +117,7 @@ def test_voximplant_template_adapter(pc, ctx):
 
 def test_zadarma_signature_header(pc, ctx):
     ctx._cfg["pc_tel_provider"] = "zadarma"
-    ctx._secrets.update({"ZADARMA_KEY": "zk", "ZADARMA_SECRET": "zs"})
+    ctx._secrets.update({"zadarma_key": "zk", "zadarma_secret": "zs"})
     ctx.queue({"ok": True, "status": 200, "text": json.dumps({"id": "zd1"})})
     ok, card = pc.pc_call({"to": "+79001234567", "message": "from Zadarma", "hitl": False})
     assert ok is True and card["provider"] == "zadarma"
@@ -128,7 +128,7 @@ def test_zadarma_signature_header(pc, ctx):
 def test_sip_webhook_carries_json(pc, ctx):
     ctx._cfg["pc_tel_provider"] = "sip-webhook"
     ctx._cfg["pc_sip_webhook_url"] = "http://127.0.0.1:8797/call"
-    ctx._secrets["SIP_WEBHOOK_TOKEN"] = "stok"
+    ctx._secrets["sip_webhook_token"] = "stok"
     ctx.queue({"ok": True, "status": 200, "text": json.dumps({"call_id": "sip1"})})
     ok, card = pc.pc_call({"to": "201", "message": "line busy", "hitl": False})
     assert ok is True and card["call_id"] == "sip1"
@@ -165,7 +165,7 @@ def test_tts_piper_bridge(pc, ctx):
 
 def test_tts_elevenlabs_stores_audio(pc, ctx):
     ctx._cfg["pc_tts_provider"] = "elevenlabs"
-    ctx._secrets["ELEVENLABS_KEY"] = "elkey"
+    ctx._secrets["elevenlabs_key"] = "elkey"
     ctx.queue({"ok": True, "status": 200, "text": "RIFF-audio-bytes"})
     ok, card = pc.pc_tts({"text": "word"})
     assert ok is True and card["provider"] == "elevenlabs"
@@ -177,12 +177,12 @@ def test_tts_elevenlabs_stores_audio(pc, ctx):
 
 def test_tts_openai_and_yandex(pc, ctx):
     ctx._cfg["pc_tts_provider"] = "openai"
-    ctx._secrets["OPENAI_KEY"] = "okey"
+    ctx._secrets["pridecall_openai_key"] = "okey"
     ctx.queue({"ok": True, "status": 200, "text": "OGG"})
     ok, card = pc.pc_tts({"text": "one"})
     assert ok is True and card["provider"] == "openai"
     ctx._cfg["pc_tts_provider"] = "yandex-speechkit"
-    ctx._secrets.update({"YANDEX_SPEECHKIT_API_KEY": "ykey", "YANDEX_FOLDER_ID": "f1"})
+    ctx._secrets.update({"yandex_speechkit_api_key": "ykey", "yandex_folder_id": "f1"})
     ctx.queue({"ok": True, "status": 200, "text": "LPCM"})
     ok, card = pc.pc_tts({"text": "two"})
     assert ok is True and card["provider"] == "yandex-speechkit"

@@ -1,5 +1,5 @@
 name: pride-call
-version: 1.0.1
+version: 1.0.2
 api: ">=2.0"
 description: >
   Free TarelGo AIA plugin (official TarelGo Development pack) — the voice of
@@ -38,7 +38,7 @@ permissions:
     - zadarma_secret
     - sip_webhook_token
     - elevenlabs_key
-    - openai_key
+    - pridecall_openai_key
     - yandex_speechkit_api_key
     - yandex_folder_id
   fs: true

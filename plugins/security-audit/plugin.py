@@ -96,6 +96,13 @@ EVENTS_SECURITY = [
     # the federation graceful-degradation wave: hub health transitions
     # and revocation signals (fresh -> stale -> unavailable, revoked)
     "federation.stale", "federation.unavailable", "federation.revoked",
+    # the nexus wave (v1.3.1): the registry of PRIMARY NULL1 records —
+    # every save/delete/insert/reincarnate/claim/sync carries the
+    # writer's sigil (top-level column), denials are the anti-spoofing
+    # refusals of the registry door
+    "custom.nexus.save", "custom.nexus.delete", "custom.nexus.insert",
+    "custom.nexus.reincarnate", "custom.nexus.claim",
+    "custom.nexus.denied", "custom.nexus.sync",
 ]
 EVENTS_EXTRA = [   # added in `all` scope
     "llm.call.started", "llm.call.finished",
