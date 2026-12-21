@@ -36,7 +36,7 @@ Part of the **TarelGo** ecosystem — [tarelgo.com](https://tarelgo.com)
 | [QUICKSTART.md](QUICKSTART.md) | From zero to your first useful agent in 15 minutes |
 | [RECIPES.md](RECIPES.md) | 5 real-world Connects recipes (Notion, Google Sheets, Solana, page-watch, Telegram) |
 | [PLAYBOOKS.md](PLAYBOOKS.md) | Full scenario playbooks: forum swarm, outreach, conversation, onboarding, flight recorder |
-| [PLUGINS.md](PLUGINS.md) | Full catalog of 79 bundled plugins |
+| [PLUGINS.md](PLUGINS.md) | Full catalog of 80 bundled plugins |
 | [OPEN_CORE.md](OPEN_CORE.md) | Free vs Pro vs Enterprise matrix + roadmap |
 | [SECURITY.md](SECURITY.md) | Vulnerability reporting policy and OS hardening checklist |
 | [docs/PLUGIN_API.md](docs/PLUGIN_API.md) | Plugin contract (API 2.1) |
@@ -97,9 +97,9 @@ Every page below is a **static preview with sample data** (v1.3.1): same layout,
 
 Snapshots of the running panel — the full-resolution set lives in
 [`docs/screenshots/`](docs/screenshots/), and **every plugin's README embeds
-its own panel card** (all 79 plugins).
+its own panel card** (all 80 plugins).
 
-| Command Deck | Plugins (79 loaded) |
+| Command Deck | Plugins (80 loaded) |
 |---|---|
 | ![Command Deck](docs/screenshots/panel/dashboard.png) | ![Plugins](docs/screenshots/panel/plugins.png) |
 | **Journal** | **Federation** |
@@ -441,7 +441,7 @@ All plugin actions join the same tree.
 See [OPEN_CORE.md](OPEN_CORE.md) for the full free/Pro/Enterprise matrix and roadmap.
 
 **TL;DR:**
-- **Free (MIT):** core orchestrator, Pride/Connects/Trails/Patrol/HITL, all bundled free plugins (79), channels, security suite, MCP, observability.
+- **Free (MIT):** core orchestrator, Pride/Connects/Trails/Patrol/HITL, all bundled free plugins (80), channels, security suite, MCP, observability.
 - **Paid / Enterprise (OCVSAL):** SSO/SAML, RBAC, enterprise audit exports, advanced memory, priority support, Pro plugins (`TarelGo Ways`, `smtp-mailer`, `rss-monitor-pro`).
 - **Managed Cloud:** *TarelGo Cloud* for those who don't want to administer a VPS.
 - **Rules:** free tier stays full-featured; never move free functionality behind a paywall; organizations pay, not individual engineers.

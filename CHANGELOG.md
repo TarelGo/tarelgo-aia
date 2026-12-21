@@ -4,6 +4,30 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.10-pack] — tunnel-keeper + the Windows 10 offline bundle
+
+The **bundled pack** (`plugins/`) is refreshed with **tunnel-keeper 1.0.0**
+from [tarelgo-aia-plugins](https://github.com/tarelgo-aia-plugins)
+**v1.3.10**: the SSH port forwarding supervisor — the domain-free way to
+reach admin panels that live on plain ports (Nest 1.1 port mode 8001-8099,
+Temple Issuer 9100, a second AIA instance). A supervisor daemon thread
+inside the kernel process is the ONLY owner of ssh children; trees and the
+stdlib sidecar panel (`tunnel_board.py`) feed it through one shared SQLite
+ops deck; every value that reaches an ssh argv passes strict fullmatch
+gates (the Nest 1.1 argv-barrier discipline); ssh runs as an argv LIST with
+`BatchMode=yes` + `ExitOnForwardFailure=yes` (key auth only, no passwords
+in the deck, a failed bind is a failed tunnel); remote ends are
+loopback-only until `allow_remote_any=1`; auto_up tunnels restart with
+backoff up to `max_restarts`; surviving ssh children are adopted by pid
+after a hard kernel restart; every forwarded port is TCP-verified; every
+transition is journaled and emitted (`custom.tunnel.*`). Twelve `tunnel_*`
+actions, snapshot export/import, a dark single-page sidecar panel on
+127.0.0.1 with one-click open links
+(`http://127.0.0.1:8001/<panel-path>/`). Ships disabled — enable it on the
+Plugins page. Catalog drift-guard story stays ONE truth:
+**README + PLUGINS.md == 80 manifests on disk**. The kernel itself is NOT
+touched (stays **1.3.3**).
+
 ## [1.3.9-pack] — the composition wave merge (bundled pack + Nest argv gate)
 
 The **bundled pack** (`plugins/`) is refreshed from

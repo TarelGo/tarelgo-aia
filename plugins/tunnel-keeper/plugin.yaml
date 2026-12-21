@@ -1,0 +1,71 @@
+name: tunnel-keeper
+version: 1.0.0
+api: ">=2.0"
+description: >
+  Tunnel Keeper — SSH port forwarding supervisor for TarelGo AIA: the
+  DOMAIN-FREE way to reach admin panels that live on plain ports (Nest
+  port mode 8001-8099, Temple Issuer 9100, a second AIA instance, any
+  server). The admin configures tunnels once (host, user, key identity,
+  local->remote port maps) and the plugin keeps them up: a supervisor
+  thread inside the kernel process is the ONLY owner of ssh children
+  (trees and the sidecar panel never spawn anything — they write ops
+  rows into one shared SQLite deck, the supervisor drains and executes).
+  Every value that reaches an ssh argv passes strict fullmatch gates
+  (the same argv-barrier discipline Nest 1.1 applied to systemctl), ssh
+  runs with BatchMode=yes + ExitOnForwardFailure=yes (key auth only, no
+  hanging prompts, a failed bind is a failed tunnel), and no password
+  ever touches the deck — key files only. Adopt-or-restart: after an AIA
+  restart the keeper re-adopts surviving ssh children by pid, restarts
+  auto_up tunnels with backoff, journals every transition
+  ("ts tunnel op actor detail"), publishes custom.tunnel.* events and
+  TCP-probes the forwarded local ports so "up" is a fact, not a guess.
+  A stdlib sidecar (tunnel_board.py) serves the dark single-page panel
+  (add/edit/delete, up/down/restart/check, one-click open links like
+  http://127.0.0.1:8001/<panel-path>/) on 127.0.0.1 with a token — the
+  exact pattern of the task-composer board. Ships disabled — see
+  README.md inside.
+entry: plugin.py
+priority: 520
+on_failure: fail-open
+default_on: false
+permissions:
+  fs: true
+  config:
+    - {key: ssh_binary, title: "ssh binary (empty = auto-detect)", default: "",
+       tip: "Путь к ssh. Пусто (по умолчанию) — авто-поиск: shutil.which('ssh'), на Windows ещё C:\\Windows\\System32\\OpenSSH\\ssh.exe. Встроенный OpenSSH есть в Windows 10 начиная с 1809."}
+    - {key: supervisor_enabled, title: "Supervisor thread (0/1)", default: "1",
+       tip: "1 (по умолчанию) — поток-супервизор держит туннели: авто-подъём auto_up, рестарт с бэккофом, разбор ops-команд панели. 0 — только ручные tunnel_up/tunnel_down."}
+    - {key: check_interval_sec, title: "Reconcile interval (sec)", default: "15",
+       tip: "Как часто супервизор сверяет желаемое состояние с фактом (5-600). Слишком часто — лишние системные вызовы, слишком редко — дольше замечать падение."}
+    - {key: ops_poll_sec, title: "Panel-ops poll (sec)", default: "1.0",
+       tip: "Как часто супервизор забирает команды панели из очереди ops (0.2-10). В этом же такте живут ручные команды из трейлов."}
+    - {key: bind_local, title: "Local bind address", default: "127.0.0.1",
+       tip: "IP, на котором открываются локальные концы туннелей. 127.0.0.1 (по умолчанию) — доступ только с этой машины. 0.0.0.0 открывает порты в LAN — только осознанно, в журнале будет предупреждение."}
+    - {key: allow_remote_any, title: "Allow remote hosts beyond loopback (0/1)", default: "0",
+       tip: "0 (по умолчанию) — remote-конец туннеля только 127.0.0.1/localhost (админки на VPS слушают loopback). 1 — разрешить любые remote-хосты: для проходных туннелей host-to-host."}
+    - {key: max_tunnels, title: "Tunnel cap", default: "20",
+       tip: "Потолок числа туннелей (1-100). Каждый туннель — один ssh-процесс; 20 с запасом покрывают гнездо из 5 инстансов + issuer + запасные."}
+    - {key: max_mappings, title: "Mappings per tunnel cap", default: "10",
+       tip: "Сколько пробросов портов максимум в одном туннеле (1-25). Один ssh может нести несколько -L сразу."}
+    - {key: restart_backoff_sec, title: "Restart backoff (sec)", default: "30",
+       tip: "Пауза перед повторным подъёмом упавшего auto_up-туннеля (10-3600). Экспоненты нет — фиксированный такт супервизора."}
+    - {key: max_restarts, title: "Auto-restart cap", default: "3",
+       tip: "Сколько раз подряд auto_up-туннель поднимается сам после падений (0-20). Дальше — статус failed и ручной tunnel_up; счетчик сбрасывается при успехе."}
+actions:
+  - {name: tunnel_list, description: "Список туннелей с маппингами и живым состоянием; params.json=true — машиночитаемый JSON в detail", function: action_tunnel_list}
+  - {name: tunnel_add, description: "Добавить туннель: имя, ssh-хост/порт/пользователь, ключ-идентичность, auto_up, маппинги портов [local, remote_host, remote_port, label, open_path]; все значения через argv-гейты", function: action_tunnel_add}
+  - {name: tunnel_edit, description: "Правка туннеля по id/имени: любые поля + полная замена списка маппингов; неизвестные поля игнорируются", function: action_tunnel_edit}
+  - {name: tunnel_remove, description: "Удалить туннель (confirm='DELETE'): остановить процесс, убрать маппинги и состояние, записать журнал", function: action_tunnel_remove}
+  - {name: tunnel_up, description: "Поднять туннель сейчас (params.persist=true — ещё и включить auto_up навсегда); факт проверяется ExitOnForwardFailure и TCP-пробой локального порта", function: action_tunnel_up}
+  - {name: tunnel_down, description: "Остановить туннель: завершить ssh-процесс, статус stopped; auto_up не трогается (чтобы не поднял обратно — выключите в tunnel_edit)", function: action_tunnel_down}
+  - {name: tunnel_restart, description: "Перезапуск: tunnel_down + tunnel_up одним узлом", function: action_tunnel_restart}
+  - {name: tunnel_status, description: "Сводка: статус каждого туннеля (stopped/starting/up/failed/waiting), pid, время с момента, последняя ошибка, счетчик рестартов", function: action_tunnel_status}
+  - {name: tunnel_check, description: "TCP-проба локальных концов: реально ли слушается 127.0.0.1:<port> (2 c таймаут); params.json=true — JSON", function: action_tunnel_check}
+  - {name: tunnel_command, description: "Готовая ssh-команда для копирования (телефон, другая машина, терминал): точный argv, собранный из гейтнутых значений", function: action_tunnel_command}
+  - {name: tunnel_export, description: "Снимок адресной книги туннелей в JSON (туннели+маппинги, БЕЗ состояния и секретов) в fs-jailed exports/", function: action_tunnel_export}
+  - {name: tunnel_import, description: "Импорт снимка (params.snapshot — JSON-строка или объект; merge|replace; confirm='IMPORT'); значения проходят те же argv-гейты", function: action_tunnel_import}
+events:
+  - custom.tunnel.up
+  - custom.tunnel.down
+  - custom.tunnel.failed
+  - custom.tunnel.denied
