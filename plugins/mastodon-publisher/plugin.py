@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — mastodon-publisher: content publishing to Mastodon
 (Plugin API 1.2).
 
@@ -158,7 +160,8 @@ def action_mastodon_post(params: dict, run_ctx: dict) -> tuple[bool, str]:
     reply_to = str(params.get("in_reply_to_id") or "").strip()
     if reply_to:
         body["in_reply_to_id"] = reply_to
-    idem = hashlib.sha1(f"{title}|{status}".encode()).hexdigest()
+    idem = hashlib.sha1(f"{title}|{status}".encode(),
+                 usedforsecurity=False).hexdigest()
     headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": idem,
                "Content-Type": "application/json"}
     try:

@@ -1,5 +1,7 @@
 # diagnostics-station (Station / Radar, Plugin API >= 1.2)
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 An address book of LLM providers and persistent connections in the style of
 a server-browser (CS): a permanent list, statuses, ping, sorting, categories,
 smart economical pings, history and export. Extends `net-doctor` (llm_ping /

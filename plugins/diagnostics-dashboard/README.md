@@ -1,5 +1,7 @@
 # diagnostics-dashboard — the aggregate dashboard for TarelGo AIA
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 Official TarelGo Development plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 **The aggregator**: does not duplicate the logic of `net-doctor` and `tarelgo-logs`
 but calls their ready-made actions through the kernel primitive

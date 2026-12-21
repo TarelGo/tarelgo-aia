@@ -1,5 +1,7 @@
 # slack-adapter
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 **TarelGo AIA adapter for Slack** — the HITL channel for self-hosted teams
 that already live in Slack. Free community plugin, ships disabled.
 

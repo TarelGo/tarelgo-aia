@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — plugin-supply-chain-guard v1.0 (Plugin API 2.0, S4).
 
 The part1 spec (2.2): a malicious or compromised plugin is the vector

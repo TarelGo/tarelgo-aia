@@ -1,5 +1,7 @@
 # telegram-approval (free plugin, Plugin API >= 1.1)
 
+**Version:** 1.1.2 · **License:** MIT · **Author:** TarelGo
+
 Brings the AIA approval queue (`wait_approval`) to a Telegram chat and lets
 you resolve it from your phone. Ships with the `telegram_send` tree action.
 

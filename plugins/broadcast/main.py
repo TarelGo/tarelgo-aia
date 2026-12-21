@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — broadcast: one draft, one verdict, every publisher.
 
 A composer plugin, NOT a transport. It reuses the pack's existing publishers
@@ -299,7 +301,8 @@ def action_broadcast_plan(params, run_ctx) -> tuple[bool, str]:
             if note and not entry.get("enabled", False):
                 skipped.append(name)
 
-        stamp = hashlib.sha1(f"{title}|{body}|{time.time()}".encode()).hexdigest()[:8]
+        stamp = hashlib.sha1(f"{title}|{body}|{time.time()}".encode(),
+                      usedforsecurity=False).hexdigest()[:8]
         plan_id = f"bcast-{stamp}"
         enabled_rows = [r for r in rows if r["enabled"]]
 

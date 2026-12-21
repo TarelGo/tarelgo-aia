@@ -55,7 +55,7 @@ class Ref:
 
     def recall(self, q, limit, ns=None, kind=None):
         rows = self.con.execute("SELECT * FROM mem ORDER BY created_at DESC").fetchall()
-        toks = set(re.findall(r"[a-zа-яё0-9]+", (q or "").lower()))
+        toks = set(re.findall(r"[a-z0-9]+", (q or "").lower()))
         out = []
         for r in rows:
             rec = self._rec(r)
@@ -63,7 +63,7 @@ class Ref:
                 continue
             if kind and rec["meta"].get("kind") != kind:
                 continue
-            if toks and not (toks & set(re.findall(r"[a-zа-яё0-9]+",
+            if toks and not (toks & set(re.findall(r"[a-z0-9]+",
                                                    (rec["content"] or "").lower()))):
                 continue
             out.append(rec)

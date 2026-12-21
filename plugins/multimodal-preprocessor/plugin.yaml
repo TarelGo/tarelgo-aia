@@ -1,6 +1,6 @@
 name: multimodal-preprocessor
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Wave S4 (security finale): pulls the hidden text out of media and
   documents BEFORE it reaches a prompt (part1 spec 2.3): PNG

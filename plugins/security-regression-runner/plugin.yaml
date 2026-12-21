@@ -1,6 +1,6 @@
 name: security-regression-runner
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Wave S3 (security part 2): the proof that protection actually works.
   Keeps a library of known attack scenarios — prompt injection, tool-call

@@ -1,5 +1,7 @@
 # whatsapp-adapter — WhatsApp Cloud API transport for TarelGo AIA
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 Free community plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 Thin kernel, thick plugins: this adapter implements the kernel transport
 contract without touching the kernel.
@@ -78,13 +80,13 @@ python -m pytest tests/ -q
 Tests run fully offline against a fake kernel context (signature checks,
 button/list builders, verdict mapping, 429 backoff).
 
-## Быстрый старт (RU)
+## Quick start
 
-1. Скопируй папку в `plugins/`, **Rescan** → **Enable**.
+1. Copy the folder into `plugins/`, **Rescan** → **Enable**.
 2. Secrets: `waba_access_token`, `waba_app_secret`, `waba_verify_token`.
 3. Config: `waba_number_id`, `waba_hitl_chat_id`, `waba_admin_ids`.
-4. Запусти мост: `python main.py serve` (env `TARELGO_BRIDGE_VERIFY_TOKEN`,
-   `TARELGO_BRIDGE_INGEST_URL` — полный ingest-URL из Plugins page).
-5. В Meta App укажи callback `https://<host>/webhook/whatsapp`, подпишись на `messages`.
-6. В Тропах: `{"act": "wait_approval", "params": {"prompt": "...", "via": "whatsapp"}}` —
-   карточка придёт в WhatsApp, вердикт по кнопке вернёт Тропу к жизни.
+4. Start the bridge: `python main.py serve` (env `TARELGO_BRIDGE_VERIFY_TOKEN`,
+   `TARELGO_BRIDGE_INGEST_URL` — the full ingest URL from the Plugins page).
+5. In the Meta App set the callback `https://<host>/webhook/whatsapp`, subscribe to `messages`.
+6. In Trails: `{"act": "wait_approval", "params": {"prompt": "...", "via": "whatsapp"}}` —
+   the card arrives in WhatsApp, a button verdict brings the Trail back to life.

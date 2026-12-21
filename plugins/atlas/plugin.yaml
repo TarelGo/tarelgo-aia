@@ -1,6 +1,6 @@
 name: atlas
-version: 1.0.1
-api: ">=2.0"
+version: 1.0.2
+api: ">=2.1"
 description: >
   Official TarelGo Development plugin for TarelGo AIA — the mapreader of the
   pride. "Show New Year fairs/ice rinks on the map", "Find a flower bouquet

@@ -1,6 +1,6 @@
 name: tarelgo-desk
-version: 1.0.1
-api: ">=1.3"
+version: 1.0.2
+api: ">=2.1"
 description: >
   The agent's coding desk — where an external coding agent (Z.ai) moves IN
   and keeps its place: the address book (repos, paths, services — slugs

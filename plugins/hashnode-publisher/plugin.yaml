@@ -1,6 +1,6 @@
 name: hashnode-publisher
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Hashnode Publisher — articles through the Hashnode GraphQL API with a Personal Access Token (publication by id, markdown body, tags by slug, canonical URLs); host fixed to gql.hashnode.com
 entry: plugin.py
 permissions:

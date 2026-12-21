@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — tunnel-keeper (official TarelGo Development pack).
 
 SSH port forwarding supervisor: the DOMAIN-FREE way to reach admin panels

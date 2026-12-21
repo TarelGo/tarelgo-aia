@@ -1,6 +1,6 @@
 name: diagnostics-dashboard
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Official TarelGo Development plugin (free) — the aggregator. Does not
   duplicate the logic of net-doctor and tarelgo-logs but calls their

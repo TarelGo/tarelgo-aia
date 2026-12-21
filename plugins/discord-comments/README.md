@@ -1,5 +1,7 @@
 # discord-comments (social.comment → `discord_comment`)
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 Replies to Discord messages through the **Bot API** (`POST
 https://discord.com/api/v10/channels/{id}/messages` with a
 `message_reference`). The API host is fixed to `discord.com`.

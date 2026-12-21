@@ -1,5 +1,7 @@
 # text-guard (free, Plugin API >= 1.2)
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 The pride's immune system: a **local, dependency-free content filter** that
 screens a text before it is published or proposed. Zero network calls, zero
 third-party dependencies — pure regex work inside the kernel's plugin

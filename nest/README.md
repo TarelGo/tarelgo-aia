@@ -113,7 +113,7 @@ covered by `tests/test_nest_port_mode.py` (17 checks).
 ## SSO — how it actually works (kernel untouched)
 
 The AIA kernel has no plugin route extension and no session API (checked
-against PLUGIN_API 2.x), so the ТЗ's variant A lands like this:
+against PLUGIN_API 2.x), so the spec's variant A lands like this:
 
 1. **Open** → Nest mints `JWT` (HS256, `sub/slug/null1/exp=60s/jti`) and
    redirects to `https://<slug>.nest.domain/sso?token=…`.

@@ -1,182 +1,189 @@
-# Temple 3.1.0 — память, Храм и реинкарнация
+# Temple 3.1.0 — memory, the Temple and reincarnation
 
-**Temple — плагин памяти и реинкарнации TarelGo AIA.** В 3.0 Discourse
-скрещен с Храмом по максимуму — строго через API: форум — долговременная
-каноническая память («Храм»), локальный SQLite+FTS5 — мгновенный кэш и
-индекс, а очередь write-behind делает запись быстрой и неубиваемой.
-Каждая сущность получает один глобальный NULL1-сигил. Ядро не тронуто.
+**Version:** 3.2.1 · **License:** MIT · **Author:** TarelGo
 
-> Носители по-прежнему на выбор: **sqlite** (по умолчанию, ноль внешних
-> зависимостей), **discourse** (v3 построена вокруг него) и **remote**
-> (ваш эндпоинт по `TEMPLE_REMOTE_API.md`, fail-closed).
+**Temple — the memory & reincarnation plugin of TarelGo AIA.** In 3.0
+Discourse is crossed with the Temple to the maximum — strictly over the API:
+the forum is the durable canonical memory (the "Temple"), the local
+SQLite+FTS5 is the instant cache and index, and a write-behind queue makes
+stores fast and outage-proof. Every entity gets ONE global NULL1 sigil.
+The kernel is untouched.
 
----
-
-## Что нового в 3.1 (THE SIGIL ECOSYSTEM — экосистема сигила)
-
-### 0. Конвенция именования NULL1 — зафиксирована для всего пака
-
-**Внутри — `sigil`, снаружи — NULL1.** Поле в коде, API, БД, действиях
-(`temple_sigil_*`, таблица `sigils`, `payload.meta.sigil`) — `sigil`;
-значение — всегда `NULL1-…`. Всё, что видит человек — панель, ошибки,
-отчёты, документация — говорит **NULL1**: «Неверный NULL1: проверьте
-формат NULL1-XXXXX-…», «unknown NULL1: …» — никогда «invalid sigil».
-Имена машинных ошибок в аудите — тоже с null1: `null1_mismatch`,
-`invalid_null1_*`. Прежнее имя поля v3.0 (`agent_sigil`) читается и
-маппится в `sigil` на лету — старые данные не теряются.
-
-### 1. Анти-спуфинг: декларация NULL1 писца
-
-`temple_store` / `temple_put` принимают декларацию `sigil` — и ОТКАЗЫВАЮТ
-чужой NULL1: никто не пишет память под чужой идентичностью. Отказ —
-громкий: аудит с именем ошибки `null1_mismatch` + событие шины
-**`custom.temple.denied`** (его забирает security-audit 1.2). Ключевое:
-каждое событие шины `custom.temple.*` теперь несёт поле `sigil` (значение
-NULL1 писца) — на нём строится вся экосистема ниже.
-
-### 2. Экосистема: dlp-redaction 1.1, security-audit 1.2, новые плагины
-
-- **dlp-redaction 1.1** — per-sigil DLP-политики: конфиг `sigil_policies`
-  (`{"NULL1-…": {"mode": "strict", "block_threshold": "3"}}`) — пол
-  режима/порог для конкретного NULL1 по его декларации; битая декларация
-  громко падает в глобальную политику («invalid NULL1»), Temple её всё
-  равно отклонит.
-- **security-audit 1.2** — колонка `sigil` в каждой строке security-журнала
-  (NULL1 поднимается наверх — поиск/фильтр/хэш-цепочка без разворачивания
-  data) + подписка на `custom.temple.denied`.
-- **sigil-directory** (новый плагин) — белые страницы: каталог сущностей
-  (sigil ↔ agent_id ↔ класс, счётчики store/denial, first/last seen)
-  ПАССИВНО из событий шины — ноль поллинга, ноль лишних вызовов.
-- **sigil-reputation** (новый плагин) — реестр доверия: good (store/export)
-  против bad (quarantine/leak/denied) → вердикты clean/watch/flagged/trusted
-  + полураспад для патруля. Наблюдает и никогда не решает.
+> Carriers are still a choice: **sqlite** (default, zero external
+> dependencies), **discourse** (v3 is built around it) and **remote**
+> (your own endpoint per `TEMPLE_REMOTE_API.md`, fail-closed).
 
 ---
 
-## Что нового в 3.0 (THE DISCOURSE SYNTHESIS)
+## What's new in 3.1 (THE SIGIL ECOSYSTEM)
 
-### 1. NULL1-сигилы — слой идентичности
+### 0. The NULL1 naming convention — fixed for the whole pack
 
-`NULL1-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-C` — 25 символов Crockford Base32
-+ контрольный символ (mod-37, веса 2ⁱ). Выдаётся **один раз** на сущность,
-идемпотентно; класс определяется породой агента из ядра: **AIA → PRM,
-AIKI → HNT, NEURO → ADV**, остальное — `sigil_class_default` (EXT).
-Сущности не плодятся: сигил — «псевдоним» поверх реального `agent_id`.
+**Inside — `sigil`, outside — NULL1.** The field in code, API, DB, actions
+(`temple_sigil_*`, the `sigils` table, `payload.meta.sigil`) — `sigil`;
+the value is always `NULL1-…`. Everything a human sees — panel, errors,
+reports, docs — says **NULL1**: "invalid NULL1: check the
+NULL1-XXXXX-… format", "unknown NULL1: …" — never "invalid sigil".
+Machine error names in the audit also lead with null1: `null1_mismatch`,
+`invalid_null1_*`. The old v3.0 field name (`agent_sigil`) is read and
+mapped to `sigil` on the fly — old data is not lost.
 
-| Действие | Что делает |
+### 1. Anti-spoofing: the writer's NULL1 declaration
+
+`temple_store` / `temple_put` accept a `sigil` declaration — and REFUSE a
+foreign NULL1: nobody writes memory under somebody else's identity. The
+refusal is loud: an audit record with the error name `null1_mismatch` +
+the **`custom.temple.denied`** bus event (picked up by security-audit 1.2).
+The key part: every `custom.temple.*` bus event now carries a `sigil` field
+(the writer's NULL1 value) — the whole ecosystem below keys on it.
+
+### 2. The ecosystem: dlp-redaction 1.1, security-audit 1.2, new plugins
+
+- **dlp-redaction 1.1** — per-sigil DLP policies: the `sigil_policies`
+  config (`{"NULL1-…": {"mode": "strict", "block_threshold": "3"}}`) — a
+  mode floor / threshold for a specific NULL1 via its declaration; a broken
+  declaration falls loudly to the global policy ("invalid NULL1"), and
+  Temple refuses it anyway.
+- **security-audit 1.2** — a `sigil` column on every security-journal line
+  (the NULL1 lifted to the top — search/filter/hash-chain without unpacking
+  data) + a subscription to `custom.temple.denied`.
+- **sigil-directory** (a new plugin) — the white pages: a catalog of
+  entities (sigil ↔ agent_id ↔ class, store/denial counters, first/last
+  seen) built PASSIVELY from bus events — zero polling, zero extra calls.
+- **sigil-reputation** (a new plugin) — the trust ledger: good
+  (store/export) versus bad (quarantine/leak/denied) → clean/watch/flagged/
+  trusted verdicts + a half-life for the patrol. It observes, never decides.
+
+---
+
+## What's new in 3.0 (THE DISCOURSE SYNTHESIS)
+
+### 1. NULL1 sigils — the identity layer
+
+`NULL1-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-C` — 25 Crockford Base32 symbols
++ a check character (mod-37, weights 2ⁱ). Issued **once** per entity,
+idempotently; the class follows the agent's breed from the kernel:
+**AIA → PRM, AIKI → HNT, NEURO → ADV**, the rest — `sigil_class_default`
+(EXT). No new entities are spawned: the sigil is an "alias" over the real
+`agent_id`.
+
+| Action | What it does |
 |---|---|
-| `temple_sigil_issue` | выдать сигил (agent_id + класс; повторный вызов вернёт тот же) |
+| `temple_sigil_issue` | issue a sigil (agent_id + class; a repeat call returns the same one) |
 | `temple_sigil_resolve` | agent_id → NULL1 |
-| `temple_sigil_lookup` | NULL1 → agent_id, класс, узел (TGA) |
-| `temple_sigil_validate` | формат + контрольный символ (offline) |
+| `temple_sigil_lookup` | NULL1 → agent_id, class, node (TGA) |
+| `temple_sigil_validate` | format + check character (offline) |
 
-Сигил путешествует везде: `payload.meta.sigil` в каждом фрагменте (в v3.0
-поле называлось `agent_sigil` — при чтении маппится), поле `sigil` в
-каждом recall-хите, `sigil` в каждой записи аудита и в каждом событии
-шины, и в **заголовке темы агента** в Discourse:
-`Храм памяти: <agent> · NULL1-…` (легаси-фраза «Храм памяти: <agent>»
-остаётся подстрокой — старые phrase-поиски продолжают находить v3-темы).
+The sigil travels everywhere: `payload.meta.sigil` in every fragment (v3.0
+called the field `agent_sigil` — mapped on read), a `sigil` field in every
+recall hit, `sigil` in every audit record and bus event, and in the **title
+of the agent's topic** on Discourse:
+`Memory Temple: <agent> · NULL1-…` (the legacy phrase "Memory Temple:
+<agent>" stays a substring — old phrase-searches keep finding v3 topics).
 
-### 2. Два уровня хранения — и Discourse побеждает
+### 2. Two storage tiers — and Discourse wins
 
-| Уровень | Что | Роль | Источник истины |
+| Tier | What | Role | Source of truth |
 |---|---|---|---|
-| Discourse | категория Храма, тема на агента (реальные теги Discourse), посты-фрагменты | долговременный «Храм», переживает переезды | да |
-| SQLite | `temple_index.db` (горячий FTS5-индекс) + `temple.db` (канонические конверты при driver=sqlite) | кэш + мгновенный recall | нет — производный |
+| Discourse | the Temple category, a topic per agent (real Discourse tags), post-fragments | durable "Temple", survives moves | yes |
+| SQLite | `temple_index.db` (the hot FTS5 index) + `temple.db` (canonical envelopes when driver=sqlite) | cache + instant recall | no — derived |
 
-- Тема агента создаётся с **реальными тегами Discourse** (`temple`,
-  `agent-…`, `class-…`, `null1-…`); если тегинг на форуме выключен — тихий
-  повтор без тегов.
-- `auto_provision_category=true` — Temple **создаст категорию Храма сам**
-  через `POST /categories.json` (когда category_id пуст).
-- `temple_ping` проверяет здоровье Храма по API: существование Хранителя
-  (`GET /u/:username.json`) и категории (`GET /c/:id/show.json`).
-- Приватность: private — PM Хранителю; shared — только явный opt-in
-  с DLP + HITL. При расхождении побеждает Discourse, кэш переписывается.
+- The agent's topic is created with **real Discourse tags** (`temple`,
+  `agent-…`, `class-…`, `null1-…`); when tagging is off on the forum — a
+  quiet retry without tags.
+- `auto_provision_category=true` — Temple **creates the Temple category
+  itself** via `POST /categories.json` (when category_id is empty).
+- `temple_ping` checks Temple health over the API: the keeper's existence
+  (`GET /u/:username.json`) and the category's (`GET /c/:id/show.json`).
+- Privacy: private — a PM to the keeper; shared — explicit opt-in only,
+  with DLP + HITL. On a conflict Discourse wins, the cache is rewritten.
 
-### 3. Очередь синхронизации (write-behind) — скорость и живучесть
+### 3. The sync queue (write-behind) — speed and resilience
 
-- `temple_put/store` пишет в локальный индекс **мгновенно** и сразу везёт
-  конверт в Discourse; transient-сбой (транспорт, 429, 5xx — после
-  встроенных ретраев с backoff) кладёт конверт в **sync_queue**, и действие
-  отвечает ok («queued») — запись не потеряна.
-- Доставка: `temple_sync {direction: push}` или просто **temple_patrol**
-  (ретрай в Patrol); бюджет за проход — `sync_flush_budget` (10),
-  экспоненциальный backoff 30 с × 2^attempts (cap 1 ч), устойчивый 4xx —
-  честный **dead-letter** (виден в `temple_sync_status`).
-- `temple_sync_status` — pending/dead, ближайший ретрай, последняя
-  доставка, сэмпл ошибок.
-- `async_write=false` возвращает поведение v2 (сбой форума = громкий отказ).
-- Чтение: recall отвечает из FTS5 мгновенно; у агента с пустым кэшем —
-  TTL-страж (`cache_ttl_sec`, 300 с) пропускает ресинк темы из Храма,
-  результат кэшируется обратно.
+- `temple_put/store` writes into the local index **instantly** and right
+  away carries the envelope to Discourse; a transient failure (transport,
+  429, 5xx — after the built-in backoff retries) parks the envelope in the
+  **sync_queue** and the action answers ok ("queued") — the write is not
+  lost.
+- Delivery: `temple_sync {direction: push}` or simply **temple_patrol**
+  (the retry in Patrol); the budget per pass — `sync_flush_budget` (10),
+  exponential backoff 30 s × 2^attempts (cap 1 h), a hard 4xx — an honest
+  **dead-letter** (visible in `temple_sync_status`).
+- `temple_sync_status` — pending/dead, the next retry, the last delivery,
+  an error sample.
+- `async_write=false` restores v2 behavior (a forum failure = a loud
+  refusal).
+- Reading: recall answers from FTS5 instantly; for an agent with an empty
+  cache a TTL guard (`cache_ttl_sec`, 300 s) gates the topic resync from
+  the Temple, and the result is cached back.
 
-### 4. Анти-утечки
+### 4. Leak prevention
 
-- **DLP+PII перед записью**: секреты (ключи, токены, `Bearer …`) и PII
-  (email, телефоны, Telegram-ники, приватные IP, номера карт с проверкой
-  Luhn) вырезаются до отправки в ЛЮБОЙ носитель. `redact_pii` — тумблер
-  PII; секретная редакция не отключается.
-- **Leak-guard — финальная сеть перед egress**: собственные креды плагина
-  (`discourse_api_key`, `remote_token`) и приватные ключи не попадут в
-  Храм ни в каком виде — срабатывание громко отказывает записи и падает в
-  аудит + событие `custom.temple.leak`.
-- Секреты живут только в Fernet-сторе ядра (расшифровка на вызове) — в
-  память идут ссылки, никогда значения.
-- Checksum SHA-256 каждого фрагмента: несовпадение при чтении/ресинке →
-  **карантин**, не память. Инъекция-скрининг shared-фрагментов + рамка
-  UNTRUSTED_DATA при выдаче чужого.
-- HITL: export, запись в shared, replace-импорт, Pyre, Reincarnate, UNBIND
-  — молчание = REJECT.
-- **Аудит**: каждое store/forget/export/import/quarantine/sync/leak —
-  JSONL-журнал + событие шины; `security-audit` (с 3.0) подписан на все
-  `custom.temple.*` и пишет их в свой security-журнал (кто, сигил,
-  topic_id/post_id, результат).
+- **DLP+PII before the write**: secrets (keys, tokens, `Bearer …`) and PII
+  (emails, phone numbers, Telegram handles, private IPs, card numbers with
+  a Luhn check) are scrubbed before they reach ANY carrier. `redact_pii` is
+  the PII toggle; secrets redaction never turns off.
+- **The leak guard — the final net before egress**: the plugin's own
+  credentials (`discourse_api_key`, `remote_token`) and private keys never
+  reach the Temple in any form — a trip loudly refuses the write and lands
+  in the audit + the `custom.temple.leak` event.
+- Secrets live only in the kernel's Fernet store (decrypted per call) —
+  memory carries references, never values.
+- A SHA-256 checksum of every fragment: a mismatch on read/resync →
+  **quarantine**, not memory. Injection screening of shared fragments + the
+  UNTRUSTED_DATA frame around foreign output.
+- HITL: export, shared writes, the replace import, the Pyre, Reincarnate,
+  UNBIND — silence = REJECT.
+- **Audit**: every store/forget/export/import/quarantine/sync/leak —
+  a JSONL journal + a bus event; `security-audit` (since 3.0) subscribes to
+  all `custom.temple.*` and writes them into its security journal (who,
+  sigil, topic_id/post_id, outcome).
 
-### 5. Ритуалы — всё на месте (v2 → без изменений по контракту)
+### 5. The rituals — all in place (v2 → unchanged by contract)
 
-Vow (неизменяемые фрагменты), Pyre (безопасное стирание), Chronicle
-(история версий), Confession, Invocation, Offering, Lineage, Repentance,
-Vigil, Wanderer (TTL), Patrol (домашнее хозяйство), Snapshot (ледник
-PRIMARY-памяти с checksum-манифестом и TGID), **Reincarnate** — сброс
-агента до первичной памяти; `all_aiki:true` — весь прайд AIKI под вожаком
-AIA одним одобренным вызовом. На чистом инстансе снимок сначала тянется
-из Храма (Discourse) — реинкарнация переживает переезд ВПС.
-
----
-
-## Минимальный footprint на ВПС
-
-Один SQLite-файл, стриминговые JSONL-журналы, bounded LIMIT-ы, бюджетная
-очередь с кулдауном. **Никаких потоков, демонов и фоновых процессов** —
-бюджет RAM ядра AIA (150–200 МБ) не трогается. Паузы между постами и
-TTL-кэши берегут rate-limit Discourse и CPU.
-
-## Совместимость с TarelGo Gate / Gate AI
-
-Проверено и зафиксировано: **ортогонально**. TarelGo Gate — token-gated
-доступ (JWT, уровни по балансу $TARELGO); Gate AI (роадмап Gate) —
-OAuth 2.0 SSO для Discourse, слой **браузерных** сессий. Temple работает
-серверными API-ключами (`Api-Key`/`User-Api-Key`) — SSO-слой Gate не
-пересекается с ним: оба могут стоять на одном форуме. Точка будущей
-интеграции: JWT-claim Gate AI может нести NULL1-сигил — контракт Temple
-менять не придётся.
+The Vow (immutable fragments), the Pyre (secure erase), the Chronicle
+(version history), Confession, Invocation, Offering, Lineage, Repentance,
+Vigil, the Wanderer (TTL), Patrol (housekeeping), Snapshot (the glacier of
+PRIMARY memory with a checksummed manifest and a TGID), **Reincarnate** —
+reset the agent to its primary memory; `all_aiki:true` — the whole AIKI
+pride under an AIA leader in one approved call. On a fresh instance the
+snapshot is pulled from the Temple (Discourse) first — reincarnation
+survives a VPS move.
 
 ---
 
-## Конфиг (plugin.yaml, ключевые)
+## Minimal VPS footprint
+
+One SQLite file, streaming JSONL journals, bounded LIMITs, a budgeted queue
+with a cooldown. **No threads, daemons or background processes** — the AIA
+kernel RAM budget (150–200 MB) is untouched. Pauses between posts and TTL
+caches keep the Discourse rate-limit and CPU happy.
+
+## Compatibility with TarelGo Gate / Gate AI
+
+Checked and settled: **orthogonal**. TarelGo Gate — token-gated access
+(JWT, tiers by $TARELGO balance); Gate AI (on Gate's roadmap) — OAuth 2.0
+SSO for Discourse, a **browser** session layer. Temple works with
+server-side API keys (`Api-Key`/`User-Api-Key`) — Gate's SSO layer does not
+cross it: both can sit on the same forum. A future integration point: a
+Gate AI JWT claim can carry the NULL1 sigil — the Temple contract will not
+need to change.
+
+---
+
+## Config (plugin.yaml, the key ones)
 
 `driver` (sqlite | discourse | remote) · `sigils` · `sigil_class_default` ·
 `async_write` · `sync_flush_budget` · `sync_cooldown_sec` · `cache_ttl_sec` ·
 `redaction` · `redact_pii` · `leak_guard` · `auto_provision_category` ·
 `temple_category_name` · `base_url` · `auth_mode` · `category_id` ·
-`keeper_username` · `mode` · лимиты (`max_fragment_kb`,
+`keeper_username` · `mode` · limits (`max_fragment_kb`,
 `max_fragments_per_agent`, `batch_size`, `max_import_items`).
 
-Смена ИСПОЛЬЗУЕМОГО носителя на лету запрещена — единственная дверь:
-`temple_migrate {to: …, purge?: true}` (ids/версии/checksums сохраняются).
+Switching an ALREADY USED carrier on the fly is forbidden — the only door:
+`temple_migrate {to: …, purge?: true}` (ids/versions/checksums kept).
 
-## Быстрый старт (tree)
+## Quick start (tree)
 
 ```json
 {
@@ -192,35 +199,35 @@ OAuth 2.0 SSO для Discourse, слой **браузерных** сессий. 
 }
 ```
 
-Примеры: `examples/temple-sync-and-sigils.json` (v3-синхронизация и
-сигилы), `examples/temple-reincarnation.json`, `examples/temple-night-sleep.json`.
+Examples: `examples/temple-sync-and-sigils.json` (v3 sync and sigils),
+`examples/temple-reincarnation.json`, `examples/temple-night-sleep.json`.
 
-## События шины
+## Bus events
 
 `custom.temple.store` · `.forget` · `.export` · `.import` · `.quarantine`
 · `.consolidate` · **`.sync`** · **`.leak`** · **`.sigil`** ·
-**`.denied`** (3.1 — отказ записи: чужая декларация NULL1, чужая память)
-— все с 3.0 забирает security-audit в security-журнал; `sigil` (NULL1
-писца) едет в payload каждого события.
+**`.denied`** (3.1 — a refused write: a foreign NULL1 declaration, foreign
+memory) — since 3.0 security-audit picks all of them into its security
+journal; the `sigil` (the writer's NULL1) rides in every event payload.
 
-## Тесты
+## Tests
 
 ```bash
-PYTHONPATH=<клон tarelgo-aia> python3 -m pytest plugins/temple/tests/ -q
-# 71 passed: легаси v1-поведение, драйверная волна v2, синтез v3,
-# конвенция NULL1 и анти-спуфинг v3.1
+PYTHONPATH=<a tarelgo-aia clone> python3 -m pytest plugins/temple/tests/ -q
+# 71 passed: legacy v1 behavior, the v2 driver wave, the v3 synthesis,
+# the NULL1 convention and v3.1 anti-spoofing
 ```
 
-Интеграционный прогон с РЕАЛЬНЫМ Discourse (полный цикл: put → пост в
-категории Храма → recall из Discourse → forget → snapshot → reincarnate
-на чистом инстансе; write-behind: недоступен → pending → доставлено;
-checksum; NULL1 в тегах; журнал security-audit без секретов) — одна
-команда:
+An integration run against REAL Discourse (the full cycle: put → a post in
+the Temple category → recall from Discourse → forget → snapshot →
+reincarnate on a clean instance; write-behind: down → pending → delivered;
+checksums; NULL1 in tags; a security-audit journal without secrets) — one
+command:
 
 ```bash
 docker compose -f docker-compose.test.yml up --abort-on-container-exit test
 ```
 
-Compose-стек и сценарий: `docker-compose.test.yml` в корне репозитория +
-`tests/test_temple_integration_discourse.py` (без env аккуратно SKIP,
-CI-джоб `integration-discourse` — continue-on-error).
+Compose stack and scenario: `docker-compose.test.yml` at the repository root
++ `tests/test_temple_integration_discourse.py` (without env it SKIPs
+politely; the CI job `integration-discourse` — continue-on-error).

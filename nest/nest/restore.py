@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """python3 -m nest.restore <slug> <archive.tar.gz> — restore one instance
-data_dir from a Nest backup (ТЗ 3.11: backup -> restore on a clean host)."""
+data_dir from a Nest backup (spec 3.11: backup -> restore on a clean host)."""
 import os
 import sys
 

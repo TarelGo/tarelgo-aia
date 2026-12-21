@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """tarelgo-hub — TarelGo Hub / Federation actions for Action Trees (v1.2.1).
 
 Thin read-mostly bridge: the federation + hub logic lives in the kernel

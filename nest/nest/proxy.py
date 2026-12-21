@@ -1,4 +1,4 @@
-"""nest/proxy.py — reverse-proxy fragments (ТЗ 3.7).
+"""nest/proxy.py — reverse-proxy fragments (spec 3.7).
 
 Nest writes ONE Caddyfile fragment per instance into proxy_dir; the main
 Caddyfile imports the whole directory, so creating/deleting an instance

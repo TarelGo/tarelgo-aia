@@ -1,6 +1,6 @@
 name: diagnostics-station
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: "Station / Radar — an address book of LLM providers and persistent connections in a server-browser style: list, statuses, smart economical pings, categories, history, export. Extends net-doctor + tarelgo-logs without breaking diagnostics-dashboard."
 entry: plugin.py
 permissions:

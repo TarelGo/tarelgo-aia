@@ -1,6 +1,6 @@
 name: pride-call
-version: 1.0.2
-api: ">=2.0"
+version: 1.0.3
+api: ">=2.1"
 description: >
   Free TarelGo AIA plugin (official TarelGo Development pack) — the voice of
   the pride. "Call me as soon as the meeting is over" / "Call and remind me"

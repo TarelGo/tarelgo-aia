@@ -1,6 +1,6 @@
 name: prompt-injection-guard
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   The default-on, free security plugin of TarelGo AIA (OWASP LLM01/LLM02/LLM07).
   Layer 1 wraps every untrusted chunk into spotlighting delimiters; layer 2

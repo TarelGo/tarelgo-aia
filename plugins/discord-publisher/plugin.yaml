@@ -1,6 +1,6 @@
 name: discord-publisher
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Discord Publisher — content publishing into server channels through one incoming webhook (name/avatar override, thread targeting); ops alerts stay with notify-hub
 entry: plugin.py
 permissions:

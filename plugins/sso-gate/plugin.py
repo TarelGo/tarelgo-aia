@@ -1,6 +1,8 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """sso-gate — the instance-side receiver of the Nest single sign-on.
 
-Flow (ТЗ Nest 3.6, variant A, kernel untouched):
+Flow (Nest 3.6 spec, variant A, kernel untouched):
 
   Nest dashboard "Open" -> JWT (HS256, 60 s, one-time jti)
         -> redirect https://<slug>.nest.domain/sso?token=...

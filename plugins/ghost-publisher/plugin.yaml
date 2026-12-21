@@ -1,6 +1,6 @@
 name: ghost-publisher
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Ghost Publisher — posts through the Ghost Admin API with a staff access token (std-lib HS256 JWT, draft-first, tags by name, slugs, excerpts); admin host locked to allowed_hosts
 entry: plugin.py
 permissions:

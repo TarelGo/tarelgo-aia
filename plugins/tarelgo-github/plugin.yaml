@@ -1,6 +1,6 @@
 name: tarelgo-github
-version: 1.0.1
-api: ">=1.4"
+version: 1.0.2
+api: ">=2.1"
 description: GitHub integration for the pride — repos, file reads, branches, commits (push), pull requests, issues, releases and search; signed webhooks hand off into real kernel tasks
 entry: plugin.py
 permissions:

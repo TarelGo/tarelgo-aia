@@ -1,6 +1,6 @@
 name: memory-guard
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Wave S4 (security finale): the long-term memory guard. The pride's
   memory plane is the `store` action — values the agent keeps for later

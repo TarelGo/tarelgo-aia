@@ -1,5 +1,7 @@
 # mobile-bridge — the schema-driven UI bridge for TarelGo Mobile
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 **Official TarelGo Development plugin (free pack).**
 
 TarelGo Mobile (the native Flutter app) must not ship a wall of 70+

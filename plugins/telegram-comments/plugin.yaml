@@ -1,6 +1,6 @@
 name: telegram-comments
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Telegram Comments — replies in a channel's linked discussion group via the Bot API (sendMessage + reply_to_message_id, deleted targets fail loudly, no allow_sending_without_reply); fixed host api.telegram.org, self-hosting via allowed_hosts only
 entry: plugin.py
 permissions:

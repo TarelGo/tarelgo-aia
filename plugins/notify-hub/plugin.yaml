@@ -1,6 +1,6 @@
 name: notify-hub
-version: 1.0.0
-api: ">=1.3"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Notify Hub — one queued dispatcher for Telegram, Discord, email and Discourse DMs with retries and stats
 entry: plugin.py
 permissions:

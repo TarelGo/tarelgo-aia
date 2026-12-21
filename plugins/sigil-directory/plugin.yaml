@@ -1,6 +1,6 @@
 name: sigil-directory
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   NULL1 Directory — the white pages of the TarelGo AIA sigil ecosystem.
   Temple 3.1 issues ONE NULL1-XXXXX-...-C identifier per entity; this plugin
@@ -21,13 +21,13 @@ provides_ui_config: false
 permissions:
   fs: true
   config:
-    - {key: max_entries, title: "Catalog cap (entries)", default: "5000", tip: "Максимум записей каталога (10-100000). Переполнение вытесняет сначала тихие записи без сигналов, потом самые старые по last_seen. Уникальность NULL1 живёт в Temple — вытеснение строки каталога ничего не забывает."}
+    - {key: max_entries, title: "Catalog cap (entries)", default: "5000", tip: "Catalog capacity (10-100000). On overflow, quiet entries without signals are evicted first, then the oldest by last_seen. NULL1 uniqueness lives in Temple — evicting a catalog row forgets nothing."}
 actions:
-  - {name: sigil_dir_list, description: "Каталог NULL1-сущностей: фильтры class (PRM|HNT|ADV|EXT|SQD|TRL) и q (по agent_id/NULL1), сортировка по последней активности", function: action_sigil_dir_list}
-  - {name: sigil_dir_show, description: "Одна запись каталога: по NULL1 или agent_id — класс, счётчики store/denial, first/last seen", function: action_sigil_dir_show}
-  - {name: sigil_dir_stats, description: "Здоровье каталога: всего NULL1, по классам, суммы store/denial/import, cap", function: action_sigil_dir_stats}
-  - {name: sigil_dir_forget, description: "Скрыть запись каталога (confirm='FORGET'); NULL1 остаётся у Temple, скрывается только строка наблюдателя", function: action_sigil_dir_forget}
-  - {name: sigil_dir_export, description: "Снимок каталога в JSON (ключ sigil, значение NULL1-...) в exports/", function: action_sigil_dir_export}
+  - {name: sigil_dir_list, description: "Catalog of NULL1 entities: filters class (PRM|HNT|ADV|EXT|SQD|TRL) and q (by agent_id/NULL1), sorted by last activity", function: action_sigil_dir_list}
+  - {name: sigil_dir_show, description: "One catalog entry: by NULL1 or agent_id — class, store/denial counters, first/last seen", function: action_sigil_dir_show}
+  - {name: sigil_dir_stats, description: "Catalog health: total NULL1s, by class, store/denial/import sums, cap", function: action_sigil_dir_stats}
+  - {name: sigil_dir_forget, description: "Hide a catalog entry (confirm='FORGET'); the NULL1 stays with Temple, only the observer row is hidden", function: action_sigil_dir_forget}
+  - {name: sigil_dir_export, description: "JSON snapshot of the catalog (key sigil, value NULL1-...) into exports/", function: action_sigil_dir_export}
 events:
   - custom.temple.sigil
   - custom.temple.store

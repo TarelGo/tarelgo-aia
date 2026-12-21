@@ -1,7 +1,7 @@
 """issuer.db — the ONE registry of NULL1 sigils (SQLite, WAL, bounded).
 
-Schema follows the Nest ТЗ verbatim (sigils) plus two support tables the
-ТЗ implies: ``audit`` (sigil_issued / sigil_resolved / sigil_lookup /
+Schema follows the Nest spec verbatim (sigils) plus two support tables the
+spec implies: ``audit`` (sigil_issued / sigil_resolved / sigil_lookup /
 sigil_validate / …) and the idempotency key that makes POST /issue
 safe to retry: a repeated issue with the same (issuer, workspace,
 agent_id) returns the SAME sigil (UNIQUE index + INSERT OR IGNORE).

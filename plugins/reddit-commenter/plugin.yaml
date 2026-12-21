@@ -1,6 +1,6 @@
 name: reddit-commenter
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Reddit Commenter — comments via the official Reddit OAuth API (POST /api/comment on the fixed oauth.reddit.com, thing_id t3_/t1_ targeting, script-app password grant, in-memory token cache with a clean 401 re-mint)
 entry: plugin.py
 permissions:

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — tarelgo-desk: the agent's coding desk.
 
 The thick plugin an external coding agent (Z.ai) moves into: everything a

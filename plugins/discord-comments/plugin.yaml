@@ -1,6 +1,6 @@
 name: discord-comments
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Discord Comments — replies via the Discord Bot API (POST /v10/channels/{id}/messages with message_reference, bot identity, deleted targets fail loudly); fixed host discord.com, token in a Fernet secret
 entry: plugin.py
 permissions:

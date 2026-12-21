@@ -1,5 +1,7 @@
 # sigil-reputation — NULL1 Reputation (the trust ledger of the pride)
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 Temple 3.1 stamps every memory movement with the writer's NULL1 and refuses
 a foreign declaration (anti-spoofing). The reputation ledger turns those
 bus events into one honest answer: **which NULL1s behave, which are worth a
@@ -65,3 +67,18 @@ Admin panel → **Settings → Plugins** → enable `sigil-reputation`. Works ou
 of the box next to temple 3.1 (no keys, no endpoints). For a weekly patrol:
 `sigil_rep_flagged` → `sigil_rep_decay` → publish the summary where your
 humans read it.
+
+## Example
+
+Call `sigil_rep_show` from a Trail node (the action description: Ledger of one NULL1: good/bad, verdict clean|watch|flagged|trusted, last refusal reason).
+Accepts a params object — every accepted key is listed in the manifest
+and on the Plugins page:
+
+```json
+{"act": "sigil_rep_show", "params": {}}
+```
+
+The action answers in the pack-wide contract shape
+`(ok: bool, detail: str)` — a refusal is a data response, never a
+crash. See `plugin.yaml` for all 5 action(s) and
+`CHANGELOG.md` for the version history.

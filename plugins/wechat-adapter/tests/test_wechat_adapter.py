@@ -86,12 +86,12 @@ def test_send_text_action(wx, ctx):
     ctx._secrets["wx_appid"] = "wxid"
     ctx._secrets["wx_appsecret"] = "sec"
     ctx._cfg["wx_hitl_openid"] = "oU1"
-    ok, detail = wa_or_wx_send(wx, {"to": "oU2", "text": "привет"})
+    ok, detail = wa_or_wx_send(wx, {"to": "oU2", "text": "hello"})
     assert ok
     call = ctx.http_calls[-1]
     assert call["url"].startswith("https://api.weixin.qq.com/cgi-bin/message/custom/send?access_token=")
     body = json.loads(call["body"])
-    assert body == {"touser": "oU2", "msgtype": "text", "text": {"content": "привет"}}
+    assert body == {"touser": "oU2", "msgtype": "text", "text": {"content": "hello"}}
 
 
 def wa_or_wx_send(wx, params):
@@ -99,8 +99,8 @@ def wa_or_wx_send(wx, params):
 
 
 def test_msgmenu_builder(wx):
-    payload, err = wx.build_msgmenu_payload("oU1", "head", [{"id": 1, "content": "✅ Одобрить"},
-                                                            {"id": 2, "content": "❌ Отклонить"}], "tail")
+    payload, err = wx.build_msgmenu_payload("oU1", "head", [{"id": 1, "content": "✅ Approve"},
+                                                            {"id": 2, "content": "❌ Reject"}], "tail")
     assert err is None
     assert payload["msgmenu"]["list"][0]["id"] == 1
     payload, err = wx.build_msgmenu_payload("oU1", "head", [{"id": 0, "content": "x"}])
@@ -223,7 +223,7 @@ def test_hitl_action_creates_and_announces(wx, ctx):
     assert ok and "#42" in detail
     last = json.loads(ctx.http_calls[-1]["body"])
     assert last["msgtype"] == "msgmenu"
-    assert last["msgmenu"]["list"][0]["content"] == "✅ Одобрить"
+    assert last["msgmenu"]["list"][0]["content"] == "✅ Approve"
 
 
 def test_transport_announces_and_prunes(wx, ctx):

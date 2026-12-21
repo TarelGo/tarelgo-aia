@@ -1,6 +1,6 @@
 name: linkedin-publisher
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo LinkedIn Publisher — feed posts via the versioned Posts API (POST /rest/posts, member access token, pinned LinkedIn-Version header, MAIN_FEED distribution, 3000-char commentary guard); fixed host api.linkedin.com
 entry: plugin.py
 permissions:

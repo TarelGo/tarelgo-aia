@@ -1,6 +1,6 @@
 {
-  "name": "web-eye: заказать и проверить",
-  "description": "Тропа: открыть страницу бронирования, вычитать текст, человек смотрит карточку, заполняем форму, HITL перед submit, чек читаем обратно через OCR как доказательство.",
+  "name": "web-eye: book and verify",
+  "description": "Trail: open the booking page, read out the text, a human reviews the card, we fill the form, HITL before submit, the receipt is read back via OCR as proof.",
   "tree": {
     "op": "THEN",
     "steps": [
@@ -19,7 +19,7 @@
         "act": "wait_approval",
         "params": {
           "via": "max",
-          "prompt": "Страница бронирования открыта, поля сейчас заполнятся и УЙДУТ на сервер — подтвердить submit?"
+          "prompt": "The booking page is open; the fields will now be filled and SENT to the server — confirm submit?"
         }
       },
       {
@@ -29,10 +29,10 @@
           "page_id": "from:we_open.page_id",
           "submit": true,
           "fields": {
-            "#name": "Володимир",
+            "#name": "Volodymyr",
             "#guests": "4",
             "#time": "19:30",
-            "#phone": "+7 ••• (в секретах ядра)"
+            "#phone": "+7 ••• (in kernel secrets)"
           }
         }
       },

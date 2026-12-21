@@ -1,6 +1,6 @@
 name: webhook-hub
-version: 1.1.0
-api: ">=1.4"
+version: 1.1.1
+api: ">=2.1"
 description: Universal inbound webhook receiver — HMAC-SHA256 verification REQUIRED by default (a hook without a secret is refused and audited), IP allowlists, dedupe, and webhook-to-task triggering; running without HMAC is an explicit per-hook opt-out loudly recorded in the security audit
 entry: plugin.py
 permissions:

@@ -1,6 +1,6 @@
 name: discourse-lead-tracker
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Discourse Lead Tracker — the lead.capture contract over your own forum's JSON API (GET /t/{id}.json with Api-Key, per-author post counts, new participants journaled as lead rows {source/contact/intent/payload}, min_posts filter); loopback default http://127.0.0.1:8800, remote hosts via allowed_hosts
 entry: plugin.py
 permissions:

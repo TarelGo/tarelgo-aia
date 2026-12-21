@@ -1,5 +1,7 @@
 # wordpress-publisher
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 **TarelGo WordPress Publisher** — posts and pages through the
 WordPress REST API with **Application Passwords** (no OAuth, revocable
 in one click, write-only): draft-first by default, slugs, excerpts, and

@@ -1,6 +1,6 @@
 name: null1-core
-version: 1.1.0
-api: ">=2.0"
+version: 1.1.1
+api: ">=2.1"
 description: >
   NULL1 Core — the entity-centric flight deck of the pack's logs: the
   VIEWER and RETENTION MANAGER around the tarelgo-logs recorder. It rides
@@ -43,45 +43,45 @@ provides_ui_config: false
 permissions:
   fs: true
   config:
-    - {key: retention_by_class, title: "TTL по классам (JSON)", default: '{"CORE": {"debug": "7d", "info": "30d", "warn": "90d", "error": "365d"}, "PLUGIN": {"debug": "3d", "info": "14d", "warn": "30d", "error": "90d"}, "OTHER": {"debug": "1d", "info": "3d", "warn": "7d", "error": "14d"}}',
-       tip: "Политики ретеншна по классу сущности и уровню: CORE — ядро и породы стада (PRM/HNT/ADV, живут дольше всех), PLUGIN — семейство расширений (EXT/SQD/TRL), OTHER — неопознанные сущности (истекают быстро). Форматы: '7d', '12h', '2w', 'never'."}
-    - {key: max_log_mb_per_sigil, title: "Квота логов на сущность, MB (JSON по классам)", default: '{"CORE": 512, "PLUGIN": 128, "OTHER": 32}',
-       tip: "Сколько мегабайт логов может занимать ОДНА сущность (по её классу). При превышении null1_gc удаляет старые debug/info первыми (FIFO), error — последним; защищённые kind'ы не трогает."}
-    - {key: classes_core, title: "Породы класса CORE", default: "PRM,HNT,ADV",
-       tip: "NULL1-классы, которые живут по политике CORE: PRM (AIA), HNT (AIKI), ADV (NEURO). Менять имеет смысл только при появлении новой породы."}
-    - {key: classes_plugin, title: "Классы семейства PLUGIN", default: "EXT,SQD,TRL",
-       tip: "NULL1-классы расширений: EXT (внешние), SQD (отряды), TRL (инструменты) — политика PLUGIN, средний ретеншн."}
-    - {key: max_events, title: "Кап деки (записей)", default: "200000",
-       tip: "Жёсткий потолок размера деки (1000-2000000). Переполнение вытесняет самые старые незащищённые записи; защищённые kind'ы не вытесняются никогда."}
-    - {key: max_events_per_sigil, title: "Кап на одну сущность (записей)", default: "50000",
-       tip: "Сколько записей одного NULL1 может лежать в деке между проходами gc. Лишнее вытесняется FIFO, исключая защищённые kind'ы."}
-    - {key: never_delete_kinds, title: "Неприкосновенные kind'ы", default: "security_audit,compliance_evidence",
-       tip: "Записи этих kind'ов НИКОГДА не удаляются ни TTL, ни квотой, ни вытеснением — только архивируются в archive/<дата>/<сущность>.jsonl.gz. Попытка force_protected=true отказывает громко."}
-    - {key: archive_keep_days, title: "Дни хранения .gz-архива (0 = вечно)", default: "0",
-       tip: "0 (по умолчанию) = архив живёт вечно. Положительное число — осознанный административный лимит (применяется следующими проходами gc)."}
-    - {key: gc_default_dry_run, title: "null1_gc планирует по умолчанию (0/1)", default: "1",
-       tip: "1 (по умолчанию) = null1_gc показывает план и ничего не трогает. Для реальной чистки — apply=true И dry_run=false явно: два флага, без случайностей."}
-    - {key: gc_schedule, title: "Когда Патруль должен звать null1_gc (cron, справочно)", default: "0 3 * * *",
-       tip: "Рекомендуемое ежедневное время (03:00). У плагина нет потоков и cron — направьте дерево Патруля на null1_gc раз в день; поле фиксирует замысел."}
-    - {key: enforcement, title: "Бюджеты NULL1: off | soft | hard", default: "soft",
-       tip: "soft — алерт один раз за период (custom.null1.limit_exceeded + журнал); hard — resource-limiter БЛОКИРУЕТ следующий llm/tool вызов сущности с denied_by_null1_budget (fail-closed, в самом ядре); off — только учёт."}
-    - {key: limit_defaults, title: "Дефолтные лимиты по классам (JSON)", default: '{}',
-       tip: '{"CORE": {"tokens_per_day": 0, "cost_per_month": 0, "tool_calls_per_min": 0}, ...} — 0 = лимит выключен. Пакет не блокирует ничего, пока вы не записали потолок. Оверрайды по NULL1 — действием null1_limit_set.'}
-    - {key: provider_prices, title: "Цены провайдеров (USD за 1M токенов, JSON)", default: '{}',
-       tip: '{"gemini": 0.30, "openrouter": 1.05} — стоимость используется для cost_per_month. Незаполненный провайдер стоит 0 (честный ноль, а не догадка).'}
+    - {key: retention_by_class, title: "Per-class TTL (JSON)", default: '{"CORE": {"debug": "7d", "info": "30d", "warn": "90d", "error": "365d"}, "PLUGIN": {"debug": "3d", "info": "14d", "warn": "30d", "error": "90d"}, "OTHER": {"debug": "1d", "info": "3d", "warn": "7d", "error": "14d"}}',
+       tip: "Retention policies per entity class and level: CORE — the kernel and the pride's breeds (PRM/HNT/ADV, live longest), PLUGIN — the extension family (EXT/SQD/TRL), OTHER — unidentified entities (expire fast). Formats: '7d', '12h', '2w', 'never'."}
+    - {key: max_log_mb_per_sigil, title: "Log quota per entity, MB (JSON by class)", default: '{"CORE": 512, "PLUGIN": 128, "OTHER": 32}',
+       tip: "How many megabytes of logs ONE entity may occupy (by its class). When over, null1_gc deletes the oldest debug/info first (FIFO), error last; protected kinds are untouched."}
+    - {key: classes_core, title: "Breeds of the CORE class", default: "PRM,HNT,ADV",
+       tip: "NULL1 classes that live by the CORE policy: PRM (AIA), HNT (AIKI), ADV (NEURO). Change it only when a new breed appears."}
+    - {key: classes_plugin, title: "Classes of the PLUGIN family", default: "EXT,SQD,TRL",
+       tip: "The extension NULL1 classes: EXT (external), SQD (squads), TRL (tools) — the PLUGIN policy, mid retention."}
+    - {key: max_events, title: "Deck cap (records)", default: "200000",
+       tip: "Hard cap on the deck size (1000-2000000). Overflow evicts the oldest unprotected rows; protected kinds are never evicted."}
+    - {key: max_events_per_sigil, title: "Cap per entity (records)", default: "50000",
+       tip: "How many records of one NULL1 may sit in the deck between gc passes. The excess is evicted FIFO, protected kinds excluded."}
+    - {key: never_delete_kinds, title: "Never-delete kinds", default: "security_audit,compliance_evidence",
+       tip: "Records of these kinds are NEVER deleted — not by TTL, not by quota, not by eviction — only archived into archive/<date>/<entity>.jsonl.gz. A force_protected=true attempt refuses loudly."}
+    - {key: archive_keep_days, title: "Days to keep the .gz archive (0 = forever)", default: "0",
+       tip: "0 (default) = the archive lives forever. A positive number is a deliberate admin limit (enforced by the next gc passes)."}
+    - {key: gc_default_dry_run, title: "null1_gc plans by default (0/1)", default: "1",
+       tip: "1 (default) = null1_gc shows the plan and touches nothing. For a real cleanup — apply=true AND dry_run=false explicitly: two flags, no accidents."}
+    - {key: gc_schedule, title: "When Patrol should call null1_gc (cron, informational)", default: "0 3 * * *",
+       tip: "The recommended daily time (03:00). The plugin has no threads or cron — point a daily Patrol tree at null1_gc; the field records the intent."}
+    - {key: enforcement, title: "NULL1 budgets: off | soft | hard", default: "soft",
+       tip: "soft — one alert per period (custom.null1.limit_exceeded + a journal warn); hard — resource-limiter BLOCKS the entity's next llm/tool call with denied_by_null1_budget (fail-closed, at the kernel); off — accounting only."}
+    - {key: limit_defaults, title: "Default limits per class (JSON)", default: '{}',
+       tip: '{"CORE": {"tokens_per_day": 0, "cost_per_month": 0, "tool_calls_per_min": 0}, ...} — 0 = the limit is off. The pack blocks nothing until you write a ceiling. Per-NULL1 overrides — via the null1_limit_set action.'}
+    - {key: provider_prices, title: "Provider prices (USD per 1M tokens, JSON)", default: '{}',
+       tip: '{"gemini": 0.30, "openrouter": 1.05} — the cost feeds cost_per_month. An unpriced provider costs 0 (an honest zero, not a guess).'}
 actions:
-  - {name: null1_logs, description: "Логи конкретной сущности по её NULL1 (или agent_id): фильтры level/kind/период/q/корреляция, пагинация limit/offset, дерево «сущность → день → события» и лента записей; без sigil — обзор всех сущностей деки", function: action_null1_logs}
-  - {name: null1_logs_tail, description: "Последние N записей сущности — компактная лента для быстрого взгляда", function: action_null1_logs_tail}
-  - {name: null1_logs_summary, description: "Сводка по сущности за период: ошибки, tool-call'ы, топ ошибок, доля warn/error, по дням, последняя активность", function: action_null1_logs_summary}
-  - {name: null1_logs_export, description: "Выгрузка логов сущности в jsonl|md (капсулы уже без секретов — чисто по построению) в fs-jailed exports/", function: action_null1_logs_export}
-  - {name: null1_gc, description: "Чистка деки: TTL по классам, квоты per-NULL1 (старые debug/info первыми), защищённые kind'ы — только архив. dry_run по умолчанию; apply=true + dry_run=false явно; каждая чистка → logs_pruned", function: action_null1_gc}
-  - {name: null1_gc_status, description: "Здоровье деки: сколько места, что просрочено, нарушители квот, архив, последняя чистка, жив ли источник (tarelgo-logs)", function: action_null1_gc_status}
-  - {name: null1_limit_set, description: "Задать лимит сущности (sigil) или класса (class=CORE|PLUGIN|OTHER): tokens_per_day, cost_per_month (USD), tool_calls_per_min; 0 = выключен; действует сразу", function: action_null1_limit_set}
-  - {name: null1_limit_get, description: "Действующие лимиты (override → класс → дефолт) и потребление сущности; без sigil — вся таблица: дефолты по классам, оверрайды, цены", function: action_null1_limit_get}
-  - {name: null1_limit_check, description: "«Прошёл бы вызов сейчас?» — потребление vs лимиты, headroom, would_deny, вердикт (ok / alerted (soft) / BLOCKED (hard))", function: action_null1_limit_check}
-  - {name: null1_usage, description: "Расход сущности или классов за период (day|week|month): tokens, cost_usd, llm/tool/hitl счётчики", function: action_null1_usage}
-  - {name: null1_report, description: "Сводный отчёт по бюджетам: кто сколько потратил, у кого лимиты нарушены, кто заблокирован прямо сейчас (hard)", function: action_null1_report}
-  - {name: null1_top, description: "Топ потребителей за период по метрике tokens|cost|tool|hitl|llm", function: action_null1_top}
+  - {name: null1_logs, description: "The logs of a specific entity by its NULL1 (or agent_id): filters level/kind/period/q/correlation, limit/offset pagination, the entity → day → events tree and a record feed; without sigil — an overview of all deck entities", function: action_null1_logs}
+  - {name: null1_logs_tail, description: "The entity's last N records — a compact feed for a quick look", function: action_null1_logs_tail}
+  - {name: null1_logs_summary, description: "A per-entity summary over a period: errors, tool-calls, top errors, the warn/error share, by day, last activity", function: action_null1_logs_summary}
+  - {name: null1_logs_export, description: "Export an entity's logs to jsonl|md (capsules are already secret-free — clean by construction) into the fs-jailed exports/", function: action_null1_logs_export}
+  - {name: null1_gc, description: "Deck cleanup: TTL per class, per-NULL1 quotas (oldest debug/info first), protected kinds only archived. dry_run by default; apply=true + dry_run=false explicitly; every pass → logs_pruned", function: action_null1_gc}
+  - {name: null1_gc_status, description: "Deck health: space used, what is expired, quota offenders, the archive, the last cleanup, whether the source (tarelgo-logs) is alive", function: action_null1_gc_status}
+  - {name: null1_limit_set, description: "Set a limit for an entity (sigil) or a class (class=CORE|PLUGIN|OTHER): tokens_per_day, cost_per_month (USD), tool_calls_per_min; 0 = off; effective immediately", function: action_null1_limit_set}
+  - {name: null1_limit_get, description: "The effective limits (override → class → default) and the entity's usage; without sigil — the whole table: class defaults, overrides, prices", function: action_null1_limit_get}
+  - {name: null1_limit_check, description: "\"Would the call pass right now?\" — usage vs limits, headroom, would_deny, the verdict (ok / alerted (soft) / BLOCKED (hard))", function: action_null1_limit_check}
+  - {name: null1_usage, description: "The spend of an entity or the classes over a period (day|week|month): tokens, cost_usd, llm/tool/hitl counters", function: action_null1_usage}
+  - {name: null1_report, description: "The budget summary: who spent how much, whose limits are breached, who is blocked right now (hard)", function: action_null1_report}
+  - {name: null1_top, description: "The top consumers over a period by metric tokens|cost|tool|hitl|llm", function: action_null1_top}
 events:
   - llm.call.started
   - llm.call.finished

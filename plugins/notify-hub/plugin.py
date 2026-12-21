@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — notify-hub: TarelGo Notify Hub (Plugin API 1.3).
 
 The pride's single notification dispatcher. One queue, four channels:
@@ -192,7 +194,8 @@ def _init_db() -> None:
 
 def _enqueue(channel: dict, title: str, text: str, tag: str, dedupe: str) -> tuple[bool, str]:
     h = hashlib.sha1(
-        f"{channel['id']}|{title}|{text}|{dedupe}".encode()).hexdigest()
+        f"{channel['id']}|{title}|{text}|{dedupe}".encode(),
+        usedforsecurity=False).hexdigest()
     window_cut = time.strftime(
         "%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - DEDUPE_WINDOW_H * 3600))
     with closing(_db()) as con, con:

@@ -1,6 +1,6 @@
 name: wechat-adapter
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Free TarelGo AIA adapter (community pack): WeChat Official / Service Account
   transport for the kernel contract message.send / hitl.request / chat.read —
@@ -24,7 +24,7 @@ permissions:
   approvals: true
   ingest: true
   config:
-    - {key: wx_hitl_openid, title: "Openid that receives HITL cards (客服 messages)", default: "", tip: "Openid of the admin user who receives pending-approval cards with Одобрить/Отклонить menu items. The user must have messaged the account within 48h."}
+    - {key: wx_hitl_openid, title: "Openid that receives HITL cards (客服 messages)", default: "", tip: "Openid of the admin user who receives pending-approval cards with Approve/Reject menu items. The user must have messaged the account within 48h."}
     - {key: wx_admin_openids, title: "Openids allowed to verdict, comma-separated", default: "", tip: "Openids allowed to click menus / send approve-reject text. Empty = nobody (fail-closed)."}
     - {key: wx_api_base, title: "WeChat API base URL", default: "https://api.weixin.qq.com", tip: "Leave default for the global endpoint; change only for regional gateways."}
     - {key: poll_interval, title: "Approvals scan interval, seconds", default: "5", tip: "How often the transport thread polls the kernel for pending approvals."}

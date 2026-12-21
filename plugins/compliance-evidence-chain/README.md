@@ -1,5 +1,7 @@
 # compliance-evidence-chain — the tamper-evident twin journal
 
+**Version:** 1.1.1 · **License:** MIT · **Author:** TarelGo
+
 security-audit answers *what happened*. The next question is harder:
 **PROVE nothing was edited afterwards.** This plugin keeps an append-only,
 hash-chained JSONL journal where every tool call and every LLM call lands:

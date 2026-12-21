@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — null1-nexus v1.0 (Plugin API 2.0+, opt-in).
 
 NULL1 Nexus — the REGISTRY OF PRIMARY NULL1 RECORDS, the "starting zero"
@@ -440,12 +442,12 @@ def _readable(rec, reader_sigil="", code=""):
     if rec["visibility"] == "private":
         if rec["sigil"] and reader_sigil and reader_sigil == rec["sigil"]:
             return True, "owner"
-        return False, ("private record — нужен sigil владельца или код "
-                       "доступа (NXA/NXS)")
+        return False, ("private record — the owner's sigil or an access "
+                       "code (NXA/NXS) is required")
     tier = _tier_of_sigil(reader_sigil) if reader_sigil else 0
     if tier >= (rec["min_tier"] or 10):
         return True, "tier %d" % tier
-    return False, ("shared record — тир читателя %d ниже min_tier %d"
+    return False, ("shared record — reader tier %d is below min_tier %d"
                    % (tier, rec["min_tier"] or 10))
 
 
@@ -604,25 +606,27 @@ def _save_record(p, source="panel", require_category=False):
     name = str(p.get("name") or "").strip()
     text = str(p.get("text") or "").strip()
     if not name or len(name) > 100:
-        return False, "name обязателен (1-100 символов)", None
+        return False, "name is required (1-100 chars)", None
     if not text:
-        return False, "text обязателен — это и есть стартовый ноль", None
+        return False, "text is required — it IS the starting zero", None
     if len(text) > max_chars:
-        return False, ("text превышает потолок: %d > max_text_chars=%d "
-                       "(поставьте больше в настройках, если нужно)"
+        return False, ("text exceeds the cap: %d > max_text_chars=%d "
+                       "(raise it in the settings if needed)"
                        % (len(text), max_chars)), None
     if require_category and not str(p.get("category") or "").strip():
-        return False, ("category обязателен — записи без категории не "
-                       "допускаются (справочник: nexus_cat_list)"), None
+        return False, ("category is required — records without a "
+                       "category are refused (directory: "
+                       "nexus_cat_list)"), None
     category = str(p.get("category") or _cfg("claim_default_category",
                                              "identity")).strip()
     if not _cat_exists(category):
-        return False, ("unknown category '%s' — добавьте через nexus_cat_add "
-                       "(записи без категории не допускаются)" % category), None
+        return False, ("unknown category '%s' — add it via nexus_cat_add "
+                       "(records without a category are refused)"
+                       % category), None
     tags = _norm_tags(p.get("tags"))
     if tags is None:
-        return False, ("tags: до 10 меток по 32 символа "
-                       "(строкой через запятую или списком)"), None
+        return False, ("tags: up to 10 tags of 32 chars each "
+                       "(a comma-separated string or a list)"), None
     visibility = str(p.get("visibility") or "private").strip().lower()
     if visibility not in ("private", "shared"):
         return False, "visibility: private | shared", None
@@ -640,7 +644,7 @@ def _save_record(p, source="panel", require_category=False):
                                       "reason": why, "error": "null1_mismatch"})
         _emit("custom.temple.denied", {"sigil": sigil, "reason": why,
                                        "error": "null1_mismatch"})
-        return False, "анти-спуфинг: %s" % why, None
+        return False, "anti-spoofing: %s" % why, None
 
     secret_risk, injection_risk, hits = _screen_text(text)
     flags = {"secret_risk": secret_risk, "injection_risk": injection_risk}
@@ -648,11 +652,11 @@ def _save_record(p, source="panel", require_category=False):
         flags["hits"] = hits
     warn = ""
     if secret_risk and str(_cfg("screen_secrets", "1")) not in ("0", "false"):
-        warn = (" ВНИМАНИЕ: в тексте узнаны формы ключей/токенов — хранить "
-                "секреты в стартовом нуле запрещено.")
+        warn = (" WARNING: key/token shapes recognized in the text — "
+                "storing secrets in the starting zero is forbidden.")
     if injection_risk:
-        warn += (" ВНИМАНИЕ: текст пахнет prompt-инъекцией — запись помечена, "
-                 "перед вставкой прогоните через guard.")
+        warn += (" WARNING: the text smells like a prompt injection — the "
+                 "record is flagged; run it through a guard before inserting.")
 
     now = _now()
     rec_id = str(p.get("record_id") or "").strip()
@@ -662,8 +666,9 @@ def _save_record(p, source="panel", require_category=False):
         if not prev:
             return False, "unknown record_id: %s" % rec_id, None
         if prev["sigil"] and sigil and prev["sigil"] != sigil:
-            return False, ("анти-спуфинг: запись принадлежит другому NULL1 "
-                           "(%s, заявлен %s)" % (prev["sigil"], sigil)), None
+            return False, ("anti-spoofing: the record belongs to another "
+                           "NULL1 (%s, declared %s)"
+                           % (prev["sigil"], sigil)), None
         if prev["sigil"] and not sigil:
             sigil = prev["sigil"]
         version = prev["version"] + 1
@@ -681,8 +686,8 @@ def _save_record(p, source="panel", require_category=False):
         n = _q("SELECT COUNT(*) c FROM records WHERE deleted=0", (),
                "one")["c"]
         if n >= max_records:
-            return False, ("реестр полон: %d записей (max_records=%d) — "
-                           "первичные установки не вытесняются автоматически"
+            return False, ("registry full: %d records (max_records=%d) — "
+                           "primary settings are never evicted automatically"
                            % (n, max_records)), None
         rec_id = str(uuid.uuid4())
         version = 1
@@ -782,13 +787,13 @@ def on_ingest(ctx, event):
             raise ValueError("claim refused: invitation uses exhausted")
     else:
         if str(_cfg("claims_open_mode", "0")) not in ("1", "true", "yes"):
-            raise ValueError("claim refused: вход только по приглашению "
-                             "(NXS-код); открытый режим выключен")
+            raise ValueError("claim refused: entrance by invitation only "
+                             "(an NXS code); open mode is off")
         allowed, n = _bump_counter("claims_open", 
                                    _cfg_int("claims_per_day", 1, 1000, 50))
         if not allowed:
-            raise ValueError("claim refused: дневной потолок открытых "
-                             "клеймов исчерпан (%d)" % n)
+            raise ValueError("claim refused: the daily cap of open claims "
+                             "is exhausted (%d)" % n)
 
     params = dict(data)
     params["source"] = "claim"
@@ -839,14 +844,14 @@ def _observe(envelope):
         _identity_upsert(data.get("sigil"), data.get("agent_id"),
                          data.get("class"))
     except Exception:
-        pass  # наблюдатель молчит — шина не должна его заметить
+        pass  # the observer stays silent — the bus must not notice it
 
 
 # ---------------------------------------------------------------- actions
 
 def action_nexus_save(params, run_ctx):
-    """nexus_save: создать/обновить запись стартового нуля (штамп sigil,
-    анти-спуфинг, категория обязательна, скрининг секретов/инъекций)."""
+    """nexus_save: create/update a starting-zero record (sigil stamp,
+    anti-spoofing, category required, secret/injection screening)."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -858,8 +863,8 @@ def action_nexus_save(params, run_ctx):
 
 
 def action_nexus_list(params, run_ctx):
-    """nexus_list: список записей (метаданные, без текстов) — фильтры
-    category/tag/sigil/visibility/q/since/until, сортировка, пагинация."""
+    """nexus_list: list records (metadata, no texts) — filters
+    category/tag/sigil/visibility/q/since/until, sorting, pagination."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -914,7 +919,7 @@ def action_nexus_list(params, run_ctx):
         return True, json.dumps({
             "count": len(rows), "total": total,
             "entries": [_record_public(r, with_text=False) for r in rows],
-            "note": "метаданные без текстов — тексты через nexus_show / "
+            "note": "metadata only, no texts — get texts via nexus_show / "
                     "nexus_access / nexus_reincarnate",
         }, ensure_ascii=False)
     except Exception as e:
@@ -922,8 +927,8 @@ def action_nexus_list(params, run_ctx):
 
 
 def action_nexus_show(params, run_ctx):
-    """nexus_show: полный просмотр записи — private только владельцу или
-    по коду доступа, shared по тиру читателя."""
+    """nexus_show: full view of a record — private: the owner or an
+    access code only; shared: the reader's tier."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -931,8 +936,8 @@ def action_nexus_show(params, run_ctx):
         rec = _record_by(record_id=p.get("record_id"), sigil=p.get("sigil"),
                          code=p.get("code"))
         if not rec:
-            return False, ("запись не найдена (record_id / sigil / код "
-                           "доступа)")
+            return False, ("record not found (record_id / sigil / access "
+                           "code)")
         ok, why = _readable(rec, p.get("reader_sigil") or p.get("sigil"),
                             p.get("code"))
         if not ok:
@@ -946,23 +951,23 @@ def action_nexus_show(params, run_ctx):
 
 
 def action_nexus_delete(params, run_ctx):
-    """nexus_delete: мягкое удаление (tombstone) с двойным подтверждением.
-    История и журнал остаются; вернуть можно импортом снимка."""
+    """nexus_delete: soft delete (tombstone) with double confirmation.
+    History and the journal remain; restore via snapshot import."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
         p = params or {}
         if str(p.get("confirm") or "").strip().upper() != "DELETE":
-            return False, ("двойное подтверждение: confirm='DELETE' — без "
-                           "него реестр ничего не удаляет")
+            return False, ("double confirmation: confirm='DELETE' — "
+                           "without it the registry deletes nothing")
         rec = _record_by(record_id=p.get("record_id"), sigil=p.get("sigil"),
                          code=p.get("code"))
         if not rec:
-            return False, "запись не найдена"
+            return False, "record not found"
         sigil = str(p.get("sigil") or rec["sigil"] or "").strip().upper()
         if rec["sigil"] and sigil != rec["sigil"]:
-            return False, ("анти-спуфинг: запись принадлежит %s, заявлен %s"
-                           % (rec["sigil"], sigil))
+            return False, ("anti-spoofing: the record belongs to %s, "
+                           "declared %s" % (rec["sigil"], sigil))
         _exec("UPDATE records SET deleted=1, updated_at=? WHERE id=?",
               (_now(), rec["id"]))
         _exec("UPDATE codes SET active=0 WHERE record_id=?", (rec["id"],))
@@ -970,28 +975,28 @@ def action_nexus_delete(params, run_ctx):
                  "tombstone")
         _emit("custom.nexus.delete", {"record_id": rec["id"],
                                       "sigil": rec["sigil"]})
-        return True, "запись %s помечена удалённой (мягко; журнал цел)" % rec["id"][:8]
+        return True, "record %s marked deleted (soft; journal intact)" % rec["id"][:8]
     except Exception as e:
         return False, "nexus_delete failed: %s" % e
 
 
 def action_nexus_insert(params, run_ctx):
-    """nexus_insert: подстановка стартового нуля в слот системного промпта
-    — SIDE-EFFECT: в дереве сначала wait_approval (человек подтверждает),
-    потом этот узел. Возвращает готовый текст, штампует last_used_at,
-    пишет аудит (custom.nexus.insert с sigil-колонкой)."""
+    """nexus_insert: place the starting zero into the system-prompt slot
+    — SIDE-EFFECT: the tree puts wait_approval first (a human confirms),
+    then this node. Returns the ready text, stamps last_used_at,
+    writes the audit (custom.nexus.insert with the sigil column)."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
         p = params or {}
         if str(p.get("confirm") or "").strip().upper() != "INSERT":
-            return False, ("side-эффект требует подтверждения: в дереве "
-                           "поставьте wait_approval ПЕРЕД nexus_insert, а "
-                           "здесь confirm='INSERT'")
+            return False, ("the side effect requires confirmation: put "
+                           "wait_approval BEFORE nexus_insert in the tree, "
+                           "and confirm='INSERT' here")
         rec = _record_by(record_id=p.get("record_id"), sigil=p.get("sigil"),
                          code=p.get("code"))
         if not rec:
-            return False, "запись не найдена"
+            return False, "record not found"
         ok, why = _readable(rec, p.get("reader_sigil") or p.get("sigil"),
                             p.get("code"))
         if not ok:
@@ -1009,18 +1014,18 @@ def action_nexus_insert(params, run_ctx):
             "record_id": rec["id"], "name": rec["name"],
             "category": rec["category"], "version": rec["version"],
             "sigil": rec["sigil"], "text": rec["text"],
-            "note": "текст готов для слота системного промпта агента %s"
-                    % (p.get("agent_id") or "(укажите agent_id)"),
+            "note": "the text is ready for the system-prompt slot of "
+                    "agent %s" % (p.get("agent_id") or "(set agent_id)"),
         }, ensure_ascii=False)
     except Exception as e:
         return False, "nexus_insert failed: %s" % e
 
 
 def action_nexus_reincarnate(params, run_ctx):
-    """nexus_reincarnate: РЕИНКАРНАЦИЯ — вернуть стартовый ноль сущности
-    (по NULL1 / коду доступа / record_id). Точка возврата при сбое,
-    утрате данных или сознательной перезагрузке. Memory восстанавливает
-    temple_reincarnate; здесь восстанавливается НАЧАЛЬНАЯ УСТАНОВКА."""
+    """nexus_reincarnate: REINCARNATION — return the entity's starting
+    zero (by NULL1 / access code / record_id). The return point after
+    a failure, data loss or a conscious reboot. temple_reincarnate
+    restores the memory; here the STARTING SETTING is restored."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -1028,8 +1033,8 @@ def action_nexus_reincarnate(params, run_ctx):
         rec = _record_by(record_id=p.get("record_id"), sigil=p.get("sigil"),
                          code=p.get("code"))
         if not rec:
-            return False, ("первичная запись не найдена: дайте NULL1, код "
-                           "доступа или record_id")
+            return False, ("primary record not found: provide a NULL1, an "
+                           "access code or a record_id")
         ok, why = _readable(rec, p.get("reader_sigil") or p.get("sigil"),
                             p.get("code"))
         if not ok:
@@ -1051,25 +1056,25 @@ def action_nexus_reincarnate(params, run_ctx):
             "sigil": rec["sigil"], "category": rec["category"],
             "version": rec["version"], "text": rec["text"],
             "updated_at": rec["updated_at"],
-            "note": "стартовый ноль возвращён — сущность может продолжить "
-                    "с первичной установки (советуем запустить "
-                    "temple_reincarnate отдельно для памяти)",
+            "note": "the starting zero is returned — the entity can "
+                    "continue from the primary setting (we advise running "
+                    "temple_reincarnate separately for memory)",
         }, ensure_ascii=False)
     except Exception as e:
         return False, "nexus_reincarnate failed: %s" % e
 
 
 def action_nexus_access(params, run_ctx):
-    """nexus_access: доступ по NULL1-коду (NXS/NXA или полный QR-payload).
-    Отсканировал — предъявил — получил первичную сущность. Неудачные
-    попытки считаются; после 25 подряд код блокируется (locked)."""
+    """nexus_access: access by NULL1-code (NXS/NXA or a full QR-payload).
+    Scan it — present it — the primary entity answers. Failed attempts
+    count; after 25 in a row the code is locked (locked)."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
         p = params or {}
         raw = str(p.get("code") or p.get("payload") or "").strip()
         if not raw:
-            return False, "покажите код: NXS-/NXA-… или QR-payload"
+            return False, "show the code: NXS-/NXA-… or a QR-payload"
         # a full QR URL payload carries ?access=NXS-…; extract it.
         # QR scanners may percent-encode the value and legacy codes may
         # carry one of the 5 non-Crockford check symbols — unquote first
@@ -1085,19 +1090,19 @@ def action_nexus_access(params, run_ctx):
                 if ok else None)
         if link and link["locked"]:
             _journal("access_locked", link["record_id"], "", "", code)
-            return False, "код заблокирован после серии неудачных попыток"
+            return False, "code locked after a series of failed attempts"
         if not ok:
             if link is None:
                 _fail_code(code)
             return False, why
         if not link or not link["active"]:
             _fail_code(code)
-            return False, ("неизвестный или отозванный код доступа "
+            return False, ("unknown or revoked access code "
                            "(%s-…)" % code[:4])
         rec = _q("SELECT * FROM records WHERE id=? AND deleted=0",
                  (link["record_id"],), "one")
         if not rec:
-            return False, "запись под этим кодом больше не существует"
+            return False, "the record behind this code no longer exists"
         _exec("UPDATE codes SET fails=0, last_used_at=? WHERE code=?",
               (_now(), code))
         _touch_used(rec["id"])
@@ -1116,7 +1121,7 @@ def action_nexus_access(params, run_ctx):
             "sigil": rec["sigil"], "category": rec["category"],
             "version": rec["version"], "text": rec["text"],
             "updated_at": rec["updated_at"],
-            "note": "NULL1-код принят: первичная сущность открыта",
+            "note": "NULL1-code accepted: the primary entity is open",
         }, ensure_ascii=False)
     except Exception as e:
         return False, "nexus_access failed: %s" % e
@@ -1134,8 +1139,8 @@ def _fail_code(code):
 
 
 def action_nexus_stats(params, run_ctx):
-    """nexus_stats: здоровье реестра — записи по категориям/классам/
-    видимости, клеймы, коды, балансы, потолки, последние использования."""
+    """nexus_stats: registry health — records by category/class/
+    visibility, claims, codes, balances, caps, recent uses."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -1181,9 +1186,9 @@ def action_nexus_stats(params, run_ctx):
 
 
 def action_nexus_invite_create(params, run_ctx):
-    """nexus_invite_create: выдать NXS-коды приглашений (TTL, лимит
-    использований, категория-подсказка). Приглашение = код + ingest-URL
-    (ключ двери — на странице Plugins) + шаблон тела."""
+    """nexus_invite_create: mint NXS invitation codes (TTL, max uses,
+    category hint). An invitation = code + ingest URL (the door key is
+    on the Plugins page) + a body template."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -1194,8 +1199,8 @@ def action_nexus_invite_create(params, run_ctx):
         max_uses = _clamp_int(p.get("max_uses"), 1, 1000, 1)
         hint = str(p.get("category") or "").strip()
         if hint and not _cat_exists(hint):
-            return False, ("category hint '%s' не существует — сначала "
-                           "nexus_cat_add" % hint)
+            return False, ("category hint '%s' does not exist — run "
+                           "nexus_cat_add first" % hint)
         note = str(p.get("note") or "").strip()[:200]
         ttl_until = time.strftime("%Y-%m-%dT%H:%M:%SZ",
                                   time.gmtime(time.time() + ttl_h * 3600))
@@ -1212,20 +1217,21 @@ def action_nexus_invite_create(params, run_ctx):
             "count": len(codes), "codes": codes, "ttl_until": ttl_until,
             "max_uses": max_uses, "category_hint": hint,
             "invitation": (
-                "Передайте держателю: 1) ingest-URL плагина null1-nexus "
-                "(страница Plugins, дверь /ingest/null1-nexus с ключом); "
-                "2) NXS-код; 3) тело POST JSON: {\"claim\": \"<NXS-код>\", "
-                "\"name\": \"имя сущности\", \"text\": \"<стартовый ноль, "
-                "до max_text_chars знаков>\", \"agent_ref\": \"кто\"}. "
-                "После клейма этот же код станет ключом доступа к записи."),
+                "Pass to the holder: 1) the null1-nexus ingest URL "
+                "(Plugins page, the /ingest/null1-nexus door with its "
+                "key); 2) the NXS code; 3) the POST JSON body: "
+                "{\"claim\": \"<NXS code>\", \"name\": \"entity name\", "
+                "\"text\": \"<the starting zero, up to max_text_chars "
+                "chars>\", \"agent_ref\": \"who\"}. After the claim the "
+                "same code becomes the access key to the record."),
         }, ensure_ascii=False)
     except Exception as e:
         return False, "nexus_invite_create failed: %s" % e
 
 
 def action_nexus_invite_list(params, run_ctx):
-    """nexus_invite_list: обзор приглашений — активные/использованные/
-    истёкшие, остатки использований."""
+    """nexus_invite_list: invitations overview — active/used/expired,
+    remaining uses."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -1253,8 +1259,8 @@ def action_nexus_invite_list(params, run_ctx):
 
 
 def action_nexus_code(params, run_ctx):
-    """nexus_code: op=new — выпустить NXA-код доступа записи (тот самый
-    NULL1-код для QR); op=revoke — отозвать код."""
+    """nexus_code: op=new — mint an NXA access code of a record (the
+    very NULL1-code for the QR); op=revoke — revoke a code."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -1264,20 +1270,20 @@ def action_nexus_code(params, run_ctx):
             rec = _record_by(record_id=p.get("record_id"),
                              sigil=p.get("sigil"))
             if not rec:
-                return False, "запись не найдена (record_id / sigil)"
+                return False, "record not found (record_id / sigil)"
             if rec["sigil"]:
                 sigil = str(p.get("sigil") or rec["sigil"]).upper()
                 if sigil != rec["sigil"]:
-                    return False, ("анти-спуфинг: запись принадлежит %s"
-                                   % rec["sigil"])
+                    return False, ("anti-spoofing: the record belongs "
+                                   "to %s" % rec["sigil"])
             code = _code_new("NXA")
             _exec("INSERT INTO codes (code, record_id, kind, active, locked,"
                   " fails, created_at) VALUES (?,?,?,1,0,0,?)",
                   (code, rec["id"], "access", _now()))
             _journal("code_new", rec["id"], rec["sigil"], "", code)
             return True, json.dumps({"record_id": rec["id"], "code": code,
-                                     "note": "NULL1-код доступа; QR — "
-                                             "nexus_qr"},
+                                     "note": "NULL1 access code; for the "
+                                             "QR — nexus_qr"},
                                     ensure_ascii=False)
         if op == "revoke":
             code = str(p.get("code") or "").strip().upper()
@@ -1286,19 +1292,20 @@ def action_nexus_code(params, run_ctx):
                 return False, why
             link = _q("SELECT * FROM codes WHERE code=?", (code,), "one")
             if not link:
-                return False, "неизвестный код"
+                return False, "unknown code"
             _exec("UPDATE codes SET active=0 WHERE code=?", (code,))
             _journal("code_revoke", link["record_id"], "", "", code)
-            return True, "код %s… отозван" % code[:8]
+            return True, "code %s… revoked" % code[:8]
         return False, "op: new | revoke"
     except Exception as e:
         return False, "nexus_code failed: %s" % e
 
 
 def action_nexus_qr(params, run_ctx):
-    """nexus_qr: QR-код с зашитым NULL1-кодом доступа (SVG/PNG, локально,
-    без сети). Payload по умолчанию — сам код; при заданном public_base_url
-    — <base>/ingest/null1-nexus?access=<код>. Файлы в fs-jailed exports/."""
+    """nexus_qr: a QR carrying the NULL1 access code (SVG/PNG, local,
+    offline). The default payload is the code itself; with
+    public_base_url set — <base>/ingest/null1-nexus?access=<code>.
+    Files land in the fs-jailed exports/."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -1310,7 +1317,7 @@ def action_nexus_qr(params, run_ctx):
                      " AND locked=0 AND kind='access' ORDER BY created_at"
                      " DESC LIMIT 1", (rec["id"],), "one") if rec else None
             if not row:
-                return False, ("не нашлось активного кода доступа — "
+                return False, ("no active access code found — "
                                "nexus_code op=new")
             code = row["code"]
         else:
@@ -1320,7 +1327,7 @@ def action_nexus_qr(params, run_ctx):
             link = _q("SELECT record_id FROM codes WHERE code=? AND active=1",
                       (code,), "one")
             if not link:
-                return False, "код неактивен или неизвестен"
+                return False, "the code is inactive or unknown"
             rec = _q("SELECT * FROM records WHERE id=?", (link["record_id"],),
                      "one")
         fmt = str(p.get("format") or "svg").strip().lower()
@@ -1331,9 +1338,9 @@ def action_nexus_qr(params, run_ctx):
                    if base else code)
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         try:
-            import _segno  # vendored, BSD — см. заголовок файла
+            import _segno  # vendored, BSD — see the file header
         except Exception as e:
-            return False, "QR-кодировщик недоступен: %s" % e
+            return False, "the QR encoder is unavailable: %s" % e
         ecl = str(_cfg("qr_error_level", "m")).strip().lower() or "m"
         if ecl not in ("l", "m", "q", "h"):
             ecl = "m"
@@ -1355,30 +1362,31 @@ def action_nexus_qr(params, run_ctx):
             "sigil": rec["sigil"] if rec else "",
             "code": code, "payload": payload, "format": fmt,
             "file": fname, "version": qr.version,
-            "note": "отсканируйте QR — внутри NULL1-код; предъявите его "
-                    "nexus_access, чтобы открыть первичную сущность",
+            "note": "scan the QR — a NULL1-code is inside; present it to "
+                    "nexus_access to open the primary entity",
         }, ensure_ascii=False)
     except Exception as e:
         return False, "nexus_qr failed: %s" % e
 
 
 def action_nexus_tier_set(params, run_ctx):
-    """nexus_tier_set: баланс $NULL1 сущности. С значением — грант админа;
-    без — показать текущий баланс и тир (10/100/1000)."""
+    """nexus_tier_set: the entity's $NULL1 balance. With a value — an
+    admin grant; without — show the current balance and tier
+    (10/100/1000)."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
         p = params or {}
         sigil = str(p.get("sigil") or "").strip().upper()
         if not sigil:
-            return False, "укажите sigil (NULL1-…)"
+            return False, "provide a sigil (NULL1-…)"
         ok, why, _serial = _sigil_validate(sigil)
         if not ok:
             return False, why
         if p.get("balance") is not None and str(p.get("balance")).strip() != "":
             bal = _clamp_int(p.get("balance"), 0, 1000000, None)
             if bal is None:
-                return False, "balance: целое 0-1000000"
+                return False, "balance: an integer 0-1000000"
             _exec("INSERT INTO balances (sigil, balance, updated_at, day,"
                   " day_accrued) VALUES (?,?,?,'',-1)"
                   " ON CONFLICT(sigil) DO UPDATE SET balance=excluded.balance,"
@@ -1399,8 +1407,8 @@ def action_nexus_tier_set(params, run_ctx):
 
 
 def action_nexus_cat_add(params, run_ctx):
-    """nexus_cat_add: добавить категорию в справочник (id 2-32 символов
-    [a-z0-9_-], название 1-64)."""
+    """nexus_cat_add: add a category to the directory (id 2-32 chars
+    [a-z0-9_-], name 1-64)."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -1408,20 +1416,20 @@ def action_nexus_cat_add(params, run_ctx):
         cid = str(p.get("id") or "").strip().lower()
         name = str(p.get("name") or "").strip()
         if not re.match(r"^[a-z0-9_-]{2,32}$", cid):
-            return False, "id категории: 2-32 символа из a-z0-9_-"
+            return False, "category id: 2-32 chars from a-z0-9_-"
         if not name or len(name) > 64:
-            return False, "name категории: 1-64 символа"
+            return False, "category name: 1-64 chars"
         if _cat_exists(cid):
-            return True, "категория '%s' уже есть" % cid
+            return True, "category '%s' already exists" % cid
         _exec("INSERT INTO categories (id, name) VALUES (?,?)", (cid, name))
         _journal("cat_add", sigil="", detail=cid)
-        return True, "категория '%s' (%s) добавлена" % (cid, name)
+        return True, "category '%s' (%s) added" % (cid, name)
     except Exception as e:
         return False, "nexus_cat_add failed: %s" % e
 
 
 def action_nexus_cat_list(params, run_ctx):
-    """nexus_cat_list: справочник категорий с числом живых записей."""
+    """nexus_cat_list: the category directory with live record counts."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -1436,9 +1444,9 @@ def action_nexus_cat_list(params, run_ctx):
 
 
 def action_nexus_sync(params, run_ctx):
-    """nexus_sync: синхронизация с сигильной экосистемой — привязка
-    записей к сущностям по кэшу identity (sigil↔agent_id↔класс из
-    custom.temple.sigil), разметка конфликтов, отчёт."""
+    """nexus_sync: sync with the sigil ecosystem — bind records to
+    entities via the identity cache (sigil↔agent_id↔class from
+    custom.temple.sigil), flag conflicts, report."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -1478,9 +1486,10 @@ def action_nexus_sync(params, run_ctx):
 
 
 def action_nexus_export(params, run_ctx):
-    """nexus_export: снимок реестра в JSON (записи + категории + балансы;
-    коды и приглашения НЕ выгружаются — они перевыпускаются). Файл в
-    fs-jailed exports/ — база восстановления при повреждённой деке."""
+    """nexus_export: a JSON snapshot of the registry (records +
+    categories + balances; codes and invitations are NOT exported —
+    they are re-minted). The file lands in the fs-jailed exports/ —
+    the recovery base for a corrupted deck."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
@@ -1503,22 +1512,22 @@ def action_nexus_export(params, run_ctx):
         }, ensure_ascii=False, indent=1), encoding="utf-8")
         _journal("export", sigil="", detail="%d records -> %s"
                  % (len(records), fname))
-        return True, "снимок реестра: %d записей -> %s" % (len(records),
-                                                           fname)
+        return True, ("registry snapshot: %d records -> %s"
+                      % (len(records), fname))
     except Exception as e:
         return False, "nexus_export failed: %s" % e
 
 
 def action_nexus_import(params, run_ctx):
-    """nexus_import: восстановление реестра из снимка (merge|replace,
-    confirm='IMPORT'). Тексты проходят скрининг (учёт memory-guard),
-    created_at сохраняются, коды перевыпускаются заново."""
+    """nexus_import: restore the registry from a snapshot (merge|replace,
+    confirm='IMPORT'). Texts are re-screened (the memory-guard duty),
+    created_at is preserved, codes are re-minted fresh."""
     try:
         if not _ready():
             return False, "null1-nexus is not loaded (on_load did not run)"
         p = params or {}
         if str(p.get("confirm") or "").strip().upper() != "IMPORT":
-            return False, "двойное подтверждение: confirm='IMPORT'"
+            return False, "double confirmation: confirm='IMPORT'"
         mode = str(p.get("mode") or "merge").strip().lower()
         if mode not in ("merge", "replace"):
             return False, "mode: merge | replace"
@@ -1527,11 +1536,11 @@ def action_nexus_import(params, run_ctx):
             snap = json.loads(snap)
         if not isinstance(snap, dict) or \
                 "tarelgo-null1-nexus-snapshot" not in str(snap.get("format")):
-            return False, ("нужен снимок nexus_export "
-                           "(tarelgo-null1-nexus-snapshot/1.0): передайте "
-                           "объект snapshot или путь file")
+            return False, ("a nexus_export snapshot is required "
+                           "(tarelgo-null1-nexus-snapshot/1.0): pass the "
+                           "snapshot object or a file path")
         if not snap.get("records"):
-            return False, "в снимке нет записей"
+            return False, "the snapshot has no records"
         if mode == "replace":
             _exec("DELETE FROM codes")
             _exec("DELETE FROM records")
@@ -1595,11 +1604,11 @@ def action_nexus_import(params, run_ctx):
                  % (imported, mode, flagged))
         _emit("custom.nexus.save", {"op": "import", "mode": mode,
                                     "imported": imported, "flagged": flagged})
-        return True, ("восстановлено записей: %d (%s); помечено скринингом: "
-                      "%d; коды доступа перевыпустите через nexus_code op=new"
+        return True, ("restored records: %d (%s); flagged by screening: "
+                      "%d; re-mint access codes via nexus_code op=new"
                       % (imported, mode, flagged))
     except ValueError as e:
-        return False, "nexus_import: снимок не разобран (%s)" % e
+        return False, "nexus_import: the snapshot failed to parse (%s)" % e
     except Exception as e:
         return False, "nexus_import failed: %s" % e
 

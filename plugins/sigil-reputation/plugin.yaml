@@ -1,6 +1,6 @@
 name: sigil-reputation
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   NULL1 Reputation — the trust ledger of the TarelGo AIA sigil ecosystem.
   Temple 3.1 stamps every memory movement with the writer's NULL1 and
@@ -22,16 +22,16 @@ provides_ui_config: false
 permissions:
   fs: true
   config:
-    - {key: watch_after_bad, title: "Watch verdict after N bad signals", default: "1", tip: "Первый же отказ (чужая декларация NULL1, карантин, утечка) переводит сущность в watch. 1-100."}
-    - {key: flag_after_bad, title: "Flagged verdict after N bad signals", default: "3", tip: "Повторные сигналы переводят сущность в flagged — статус для взгляда человека и патрульных деревьев. Плагин ничего не блокирует — только честно показывает."}
-    - {key: trust_after_good, title: "Trusted verdict after N clean good signals", default: "100", tip: "Сколько чистых сигналов (store/export) при нуле плохих дают verdict=trusted. 10-100000."}
-    - {key: max_entries, title: "Ledger cap (entries)", default: "5000", tip: "Максимум строк реестра (10-100000). Переполнение вытесняет сначала пустые строки, потом чистые/под наблюдением по старшинству. Уникальность NULL1 живёт в Temple."}
+    - {key: watch_after_bad, title: "Watch verdict after N bad signals", default: "1", tip: "The very first refusal (a foreign NULL1 declaration, quarantine, leak) puts the entity on watch. 1-100."}
+    - {key: flag_after_bad, title: "Flagged verdict after N bad signals", default: "3", tip: "Repeat signals put the entity on flagged — a status for the human eye and patrol trees. The plugin blocks nothing — it only reports honestly."}
+    - {key: trust_after_good, title: "Trusted verdict after N clean good signals", default: "100", tip: "How many clean signals (store/export) with zero bad ones yield verdict=trusted. 10-100000."}
+    - {key: max_entries, title: "Ledger cap (entries)", default: "5000", tip: "Ledger capacity (10-100000). On overflow, empty rows are evicted first, then clean/watch rows, oldest first. NULL1 uniqueness lives in Temple."}
 actions:
-  - {name: sigil_rep_show, description: "Реестр одной NULL1: good/bad, вердикт clean|watch|flagged|trusted, последняя причина отказа", function: action_sigil_rep_show}
-  - {name: sigil_rep_top, description: "Лучшие NULL1 (trusted/clean) по good — кому можно доверять больше", function: action_sigil_rep_top}
-  - {name: sigil_rep_flagged, description: "Проблемные NULL1 (flagged/watch) по bad — для патрульных деревьев", function: action_sigil_rep_flagged}
-  - {name: sigil_rep_decay, description: "Полураспад счётчиков (factor 0..1, default 0.5) с пересчётом вердиктов — для patrol-деревьев", function: action_sigil_rep_decay}
-  - {name: sigil_rep_stats, description: "Здоровье реестра: сколько NULL1 по вердиктам, суммы сигналов, пороги", function: action_sigil_rep_stats}
+  - {name: sigil_rep_show, description: "Ledger of one NULL1: good/bad, verdict clean|watch|flagged|trusted, last refusal reason", function: action_sigil_rep_show}
+  - {name: sigil_rep_top, description: "Best NULL1s (trusted/clean) by good — who deserves more trust", function: action_sigil_rep_top}
+  - {name: sigil_rep_flagged, description: "Problem NULL1s (flagged/watch) by bad — for patrol trees", function: action_sigil_rep_flagged}
+  - {name: sigil_rep_decay, description: "Half-life decay of the counters (factor 0..1, default 0.5) with verdict re-evaluation — for patrol trees", function: action_sigil_rep_decay}
+  - {name: sigil_rep_stats, description: "Ledger health: NULL1 counts per verdict, signal sums, thresholds", function: action_sigil_rep_stats}
 events:
   - custom.temple.sigil
   - custom.temple.store

@@ -1,6 +1,6 @@
 name: session-isolation-guard
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Wave S4 (security finale): the cross-session leak detector (part2
   spec 2.2). On a shared instance (several NEURO chats, several AIKI

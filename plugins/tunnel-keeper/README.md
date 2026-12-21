@@ -1,5 +1,7 @@
 # tunnel-keeper — SSH port forwarding supervisor for TarelGo AIA
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 Official TarelGo Development plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 
 The **domain-free way to reach admin panels that live on plain ports**. Nest 1.1

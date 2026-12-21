@@ -1,6 +1,6 @@
 name: rss-reader
-version: 1.0.0
-api: ">=1.3"
+version: 1.0.1
+api: ">=2.1"
 description: RSS/Atom feeds as events — scheduled poller, stdlib parser, journal, and per-feed triggers that submit real kernel tasks
 entry: plugin.py
 permissions:

@@ -1,5 +1,7 @@
 # feedback-loop
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 **TarelGo AIA analytics** — closes the loop «published → what came back».
 The pack already publishes; until now nothing measured the response. Free
 plugin, ships disabled.

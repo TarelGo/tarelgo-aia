@@ -1,5 +1,7 @@
 # discord-approval (free plugin, Plugin API >= 1.1)
 
+**Version:** 1.1.2 · **License:** MIT · **Author:** TarelGo
+
 Brings the AIA approval queue (`wait_approval`) to a Discord channel and
 lets you resolve it from anywhere. Ships with the `discord_send` tree
 action.

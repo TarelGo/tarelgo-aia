@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """diagnostics-station — Station / Radar (v1.0.0, Plugin API >= 1.2).
 
 An address book of LLM providers and persistent connections in the style of

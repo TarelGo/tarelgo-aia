@@ -1,5 +1,7 @@
 # x-publisher (content.publish → `x_post`)
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 Posts tweets through the **X API v2** (`POST https://api.x.com/2/tweets`)
 with an OAuth 2.0 **user-context** access token. The API host is fixed to
 `api.x.com` — the adapter cannot be aimed anywhere else, so a

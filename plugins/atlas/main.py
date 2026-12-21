@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — atlas plugin v1.0.0 (Plugin API 2.x, free pack).
 
 The mapreader of the pride. "Show New Year fairs on the map", "Find a
@@ -194,7 +196,7 @@ class TarelgoHub:
 
     def cache_key(self, provider: str, op: str, params: dict) -> str:
         blob = json.dumps(params, sort_keys=True, ensure_ascii=False)
-        return f"{provider}:{op}:{hashlib.sha1(blob.encode()).hexdigest()[:16]}"
+        return f"{provider}:{op}:{hashlib.sha1(blob.encode(), usedforsecurity=False).hexdigest()[:16]}"
 
     # -- the quota limiter ------------------------------------------------------
     def rate_check(self, provider: str) -> None:

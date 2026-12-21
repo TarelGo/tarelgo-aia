@@ -1,5 +1,7 @@
 # broadcast
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 **TarelGo AIA composer** — one draft, one plan, **ONE HITL verdict**, every
 publisher. Free plugin, ships disabled.
 

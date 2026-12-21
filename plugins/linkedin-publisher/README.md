@@ -1,5 +1,7 @@
 # linkedin-publisher (content.publish → `linkedin_post`)
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 Publishes feed posts through the **versioned Posts API** (`POST
 https://api.linkedin.com/rest/posts`) with a member access token.
 Host fixed, version pinned — the adapter cannot be aimed anywhere else.

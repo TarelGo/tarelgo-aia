@@ -162,7 +162,7 @@ class BoardHandler(BaseHTTPRequestHandler):
                 body = fh.read()
         except OSError:
             return self._json(500, {"error": "ui/board.html is missing"})
-        etag = '"tarelgo-board-page-' + hashlib.sha1(body).hexdigest()[:12] + '"'
+        etag = '"tarelgo-board-page-' + hashlib.sha1(body, usedforsecurity=False).hexdigest()[:12] + '"'
         if self.headers.get("If-None-Match", "") == etag:
             return self._send(304, b"", "text/html",
                               {"ETag": etag,

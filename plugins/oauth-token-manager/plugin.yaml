@@ -1,6 +1,6 @@
 name: oauth-token-manager
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Free TarelGo AIA plugin: the token-keeper for the pride. Registers OAuth2
   clients (endpoints/grants/scopes) UNDER AN ADMIN APPROVAL (fail-closed:

@@ -1,37 +1,54 @@
-# ТЗ: wechat-adapter (P0)
+# Spec: wechat-adapter (P0)
 
-> Исходное ТЗ заказчика (без изменений). Реализация — `plugins/wechat-adapter/`.
+> Original customer spec (unchanged). Implementation — `plugins/wechat-adapter/`.
 
-Цель: дать AIKI-агентам отправлять сообщения и запрашивать подтверждение в WeChat через Official Account / Service Account API.
+Goal: let AIKI agents send messages and request approval in WeChat via the
+Official Account / Service Account API.
 
-Стек и зависимости: Python, httpx; XML-парсер для входящих вебхуков.
+Stack and dependencies: Python, httpx; an XML parser for incoming webhooks.
 
-Авторизация: двухшаговая — AppID + AppSecret → access_token (TTL 7200 с), затем access_token передаётся query-параметром в каждом вызове.
+Authorization: two-step — AppID + AppSecret → access_token (TTL 7200 s),
+then access_token is passed as a query parameter in every call.
 
-Вебхук: GET-запрос с echostr — вернуть его as-is для подтверждения; входящие события приходят в XML.
+Webhook: a GET request with echostr — return it as-is for confirmation;
+incoming events arrive as XML.
 
-Отправка сообщений:
+Sending messages:
 
-- Пассивный ответ (в течение 5 секунд на входящее сообщение) — текст, меню.
-- 客服消息 (customer service message) — проактивные сообщения в окне 48 часов.
-- Шаблонные сообщения — для уведомлений; шаблон должен быть предварительно настроен в консоли.
+- Passive reply (within 5 seconds of an incoming message) — text, menu.
+- Customer service messages (客服消息) — proactive messages within the
+  48-hour window.
+- Template messages — for notifications; the template must be pre-configured
+  in the console.
 
-Интерактивность: кнопки меню и msgmenu в 客服-сообщениях; клик по меню приходит как событие с EventKey.
+Interactivity: menu buttons and msgmenu in customer service (客服) messages;
+a menu click arrives as an event with EventKey.
 
-HITL-интеграция: действие hitl.request → адаптер отправляет меню/шаблон → ждёт событие клика → возвращает вердикт в ядро.
+HITL integration: the hitl.request action → the adapter sends a menu/template
+→ waits for the click event → returns the verdict to the kernel.
 
-Лимиты (важно):
+Limits (important):
 
-- access_token — 2000 вызовов/день (для верифицированных аккаунтов; у тестовых — 200).
-- 客服消息 — 500 000/день (тестовый аккаунт — 50 000).
-- При превышении — errcode 45009; нужен backoff и мониторинг квот.
+- access_token — 2000 calls/day (verified accounts; test accounts get 200).
+- Customer service messages (客服消息) — 500,000/day (test account — 50,000).
+- On exceed — errcode 45009; backoff and quota monitoring are needed.
 
-Тестирование: тестовый Official Account с ограниченными квотами (до 100 подписчиков). Для продакшена требуется верифицированный аккаунт (китайское юрлицо).
+Testing: a test Official Account with limited quotas (up to 100 followers).
+Production requires a verified account (Chinese legal entity).
 
-Deliverables: plugin.yaml, main.py (вебхук + отправка), тесты на XML-события и меню, пример Тропы hitl.wechat.
+Deliverables: plugin.yaml, main.py (webhook + sending), tests for XML events
+and menus, a Trail example hitl.wechat.
 
-## Отклонения реализации от ТЗ (осознанные)
+## Deliberate deviations of the implementation from the spec
 
-- GET-верификация `echostr` требует вернуть его as-is — ingest-дверь ядра отвечает только JSON, поэтому поднимается FastAPI-мост (`python main.py serve`), который echo-верифицирует и форвардит XML в ingest-дверь с query-подписью.
-- Пассивный ответ «за 5 секунд» невозможен в out-of-band архитектуре плагина (ядро вызывает действия асинхронно) — все отправки идут через 客服 API / шаблоны; пассивный путь оставлен мосту (v1 возвращает `success`).
-- msgmenu item id — целое число, поэтому реестр `id → (approval, verdict)` персистится в `menu_map.json` (72 ч), клики по EventKey резолвятся через него; дублирует текстовые команды `approve N` / `reject N`.
+- GET verification of `echostr` requires returning it as-is — the kernel's
+  ingest door answers JSON only, so a FastAPI bridge is brought up
+  (`python main.py serve`) that echo-verifies and forwards XML into the ingest
+  door with a query signature.
+- The "within 5 seconds" passive reply is impossible in the plugin's
+  out-of-band architecture (the kernel calls actions asynchronously) — all
+  sends go through the customer service (客服) API / templates; the passive
+  path is left to the bridge (v1 returns `success`).
+- A msgmenu item id is an integer, so the `id → (approval, verdict)` registry
+  is persisted in `menu_map.json` (72 h) and clicks on EventKey are resolved
+  through it; it duplicates the text commands `approve N` / `reject N`.

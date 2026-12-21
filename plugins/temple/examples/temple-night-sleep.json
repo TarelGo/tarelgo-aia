@@ -1,5 +1,5 @@
 {
-  "_comment": "Temple: ночной сон агента — эпизоды памяти отдаются на суммаризацию LLM, сводка пишется в Храм (summary_key=night-YYYYMMDD), эпизоды архивируются. HITL сработает автоматически, если mode=shared.",
+  "_comment": "Temple: the agent's night sleep — memory episodes are handed to the LLM for summarization, the digest is written into the Temple (summary_key=night-YYYYMMDD) and the episodes are archived. HITL fires automatically when mode=shared.",
   "op": "THEN",
   "items": [
     {"act": "temple_consolidate", "params": {
@@ -7,7 +7,7 @@
       "max_items": "50"
     }},
     {"act": "generate_text", "params": {
-      "prompt": "Суммаризируй эпизоды памяти агента одним абзацем, выдели устойчивые факты и предпочтения:\n{text}"
+      "prompt": "Summarize the agent's memory episodes in one paragraph; call out the stable facts and preferences:\n{text}"
     }},
     {"act": "temple_store", "params": {
       "kind": "summary",

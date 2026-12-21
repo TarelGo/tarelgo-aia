@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — oauth-token-manager: the token-keeper for the pride.
 
 Every publisher used to pull its own refresh/rotation; onboard_verify only

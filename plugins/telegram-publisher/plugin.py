@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — telegram-publisher: content publishing via the Bot API
 (Plugin API 1.2).
 

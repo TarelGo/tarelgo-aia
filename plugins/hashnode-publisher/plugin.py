@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — hashnode-publisher: articles through the Hashnode
 GraphQL API (Plugin API 1.2).
 

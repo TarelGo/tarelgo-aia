@@ -1,6 +1,6 @@
 name: tarelgo-logs
-version: 1.3.0
-api: ">=2.0"
+version: 1.3.1
+api: ">=2.1"
 description: >
   TarelGo Logs v1.3 — the pride's flight recorder with a search engine and
   a cleaning crew. Everything in ONE greppable JSONL place: explicit tree

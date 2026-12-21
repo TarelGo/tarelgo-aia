@@ -1,38 +1,52 @@
-# ТЗ: whatsapp-adapter (P0)
+# Spec: whatsapp-adapter (P0)
 
-> Исходное ТЗ заказчика (без изменений). Реализация — `plugins/whatsapp-adapter/`.
+> Original customer spec (unchanged). Implementation — `plugins/whatsapp-adapter/`.
 
-Цель: дать AIKI-агентам отправлять сообщения и запрашивать HITL-подтверждение в WhatsApp через официальный Cloud API.
+Goal: let AIKI agents send messages and request HITL approval in WhatsApp
+via the official Cloud API.
 
-Стек и зависимости: Python, waba-sdk (async SDK для Cloud API) или httpx + собственные модели; FastAPI для вебхука.
+Stack and dependencies: Python, waba-sdk (async SDK for the Cloud API) or
+httpx + own models; FastAPI for the webhook.
 
-Авторизация: waba_access_token (постоянный токен системного пользователя), WABA_NUMBER_ID, WABA_API_VERSION (по умолчанию v21.0).
+Authorization: waba_access_token (permanent system-user token),
+WABA_NUMBER_ID, WABA_API_VERSION (default v21.0).
 
-Вебхук: GET-запрос с hub.mode, hub.verify_token, hub.challenge. При совпадении токена вернуть hub.challenge со статусом 200.
+Webhook: a GET request with hub.mode, hub.verify_token, hub.challenge.
+On token match, return hub.challenge with status 200.
 
-Отправка сообщений:
+Sending messages:
 
-- Текст, изображения, документы.
-- Интерактивные кнопки: до 3 кнопок, заголовок кнопки — до 20 символов, id — до 256.
-- Списки: до 10 секций, по 10 строк, общий лимит строк — 10.
-- Шаблоны (templates): обязательны для проактивных сообщений вне 24-часового окна.
+- Text, images, documents.
+- Interactive buttons: up to 3 buttons, button title up to 20 chars, id up to 256.
+- Lists: up to 10 sections of 10 rows each, 10 rows in total.
+- Templates: required for proactive messages outside the 24-hour window.
 
-Обработка ответов: вебхук присылает button_reply с id и title; плагин возвращает в ядро approve / reject / custom:<id>.
+Handling responses: the webhook delivers button_reply with id and title;
+the plugin returns approve / reject / custom:<id> to the kernel.
 
-HITL-интеграция: действие hitl.request в ядре формирует запрос, адаптер отправляет кнопки, ждёт button_reply, резюмирует Тропу.
+HITL integration: the kernel's hitl.request action forms the request, the
+adapter sends the buttons, waits for button_reply, resumes the Trail.
 
-Лимиты и безопасность:
+Limits and security:
 
-- 429 — уважать Retry-After, экспоненциальный backoff.
-- Секреты — только в secrets-хранилище, не в логах.
-- Валидация входящих вебхуков по подписи Meta (если включена).
+- 429 — respect Retry-After, exponential backoff.
+- Secrets — only in the secrets store, never in logs.
+- Validate incoming webhooks against Meta's signature (when enabled).
 
-Тестирование: бесплатный тестовый номер Meta (+1 555…) и sandbox; временный токен для быстрого старта, постоянный — для продакшена.
+Testing: Meta's free test number (+1 555…) and the sandbox; a temporary
+token for a quick start, a permanent one for production.
 
-Deliverables: plugin.yaml, main.py (FastAPI-роутер + отправка), тесты на вебхук и кнопки, пример Тропы hitl.whatsapp.
+Deliverables: plugin.yaml, main.py (FastAPI router + sending), tests for the
+webhook and buttons, a Trail example hitl.whatsapp.
 
-## Отклонения реализации от ТЗ (осознанные)
+## Deliberate deviations of the implementation from the spec
 
-- Вебхук-верификация GET требует вернуть `hub.challenge` телом ответа — ingest-дверь ядра отвечает только JSON. Поэтому `main.py` dual-режим: ядро импортирует модуль как плагин, а `python main.py serve` поднимает FastAPI-мост (echo-верификация + форвард в ingest-дверь).
-- `ctx.http` не отдаёт заголовки ответа, поэтому `Retry-After` недоступен — вместо него экспоненциальная лестница 1/2/4/8 с.
-- Cloud API не отдаёт историю чата — `wa_chat_read` возвращает кэш входящих адаптера.
+- Webhook GET verification requires returning `hub.challenge` as the response
+  body — the kernel's ingest door answers JSON only. Therefore `main.py` is
+  dual-mode: the kernel imports the module as a plugin, while
+  `python main.py serve` brings up a FastAPI bridge (echo verification +
+  forward into the ingest door).
+- `ctx.http` does not expose response headers, so `Retry-After` is unavailable
+  — instead there is an exponential ladder of 1/2/4/8 s.
+- The Cloud API does not expose chat history — `wa_chat_read` returns the
+  adapter's cache of inbound messages.

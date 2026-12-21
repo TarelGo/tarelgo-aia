@@ -1,7 +1,7 @@
 # Temple Issuer 1.0 — the unified NULL1 registry
 
 The single source of truth for NULL1 sigils of the whole Nest (the Nest
-ТЗ section 2). Nest issues owner sigils here; every instance's Temple in
+spec section 2). Nest issues owner sigils here; every instance's Temple in
 `issuer_mode=remote` issues agent sigils here and keeps only a disposable
 local cache. **No NULL1 exists until this service says so.**
 
@@ -33,7 +33,7 @@ beyond any collision concern.
 | GET | `/audit` | `?limit=&action=` | the audit tail |
 | GET | `/health` | — | liveness (no key) |
 
-Classes: `CORE | PLUGIN | OTHER` (the Nest ТЗ set) plus the temple breeds
+Classes: `CORE | PLUGIN | OTHER` (the Nest spec set) plus the temple breeds
 `PRM | HNT | ADV | EXT | SQD | TRL` (instances register their agents).
 
 ## Run

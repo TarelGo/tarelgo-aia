@@ -2,7 +2,7 @@
 
 A tiny FastAPI service (target ~20-30 MB RAM): SQLite registry + flat
 single-line logs + Bearer-key auth + full audit. Every POST is idempotent
-where the ТЗ demands it; nothing is ever issued twice.
+where the spec demands it; nothing is ever issued twice.
 
 Endpoints (all JSON, key-authed unless noted):
   POST /issue    {agent_id?, class, owner_null1?, workspace?, tga?, issuer}
@@ -15,7 +15,7 @@ Endpoints (all JSON, key-authed unless noted):
   GET  /health   liveness, no key needed
   GET  /audit    the audit tail (key-authed)
 
-Security posture (ТЗ 2.5): internal-network only (never expose to the
+Security posture (spec 2.5): internal-network only (never expose to the
 internet; Nest and instances reach it over loopback), Bearer API key,
 audit on every mutation, and NO secrets stored — keys live in the env
 of the caller, never in the registry.
@@ -31,7 +31,7 @@ from . import db as dbmod
 from . import null1
 from .logutil import ev, new_req, setup_logger
 
-DEFAULT_CLASSES = ("CORE", "PLUGIN", "OTHER",       # the Nest ТЗ set
+DEFAULT_CLASSES = ("CORE", "PLUGIN", "OTHER",       # the Nest spec set
                    "PRM", "HNT", "ADV", "EXT", "SQD", "TRL")  # temple breeds
 MAX_BODY = 4096
 

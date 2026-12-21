@@ -1,6 +1,6 @@
 name: feedback-loop
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Free TarelGo AIA plugin: closes the loop "published -> what came back".
   Level 1: utm_make builds trackable short links (own redirector on

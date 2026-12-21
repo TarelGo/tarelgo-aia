@@ -1,5 +1,7 @@
 # session-isolation-guard — the cross-session leak detector
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 On a shared instance (several NEURO chats, several AIKI workers, public
 ingest doors) the leak shape is **correlation**: content that belonged to
 session A resurfacing inside session B's prompt — fingerprinting, probing, a
@@ -40,3 +42,18 @@ session.
 
 Ships **default on** (Wave S4 security finale). The detector for the leak
 class that per-session filters cannot see.
+
+## Example
+
+Call `session_report` from a Trail node (the action description: The isolation view: sessions tracked, overlap findings of the recent window -> facts.session_report).
+Accepts a params object — every accepted key is listed in the manifest
+and on the Plugins page:
+
+```json
+{"act": "session_report", "params": {}}
+```
+
+The action answers in the pack-wide contract shape
+`(ok: bool, detail: str)` — a refusal is a data response, never a
+crash. See `plugin.yaml` for all 1 action(s) and
+`CHANGELOG.md` for the version history.

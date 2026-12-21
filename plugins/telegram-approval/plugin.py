@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — telegram-approval transport plugin (Plugin API 1.1).
 
 Free plugin. Brings the HITL approval queue to a Telegram chat:

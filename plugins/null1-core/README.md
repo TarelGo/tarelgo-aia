@@ -1,5 +1,7 @@
 # null1-core — the NULL1 flight deck (the entity-centric log viewer)
 
+**Version:** 1.1.1 · **License:** MIT · **Author:** TarelGo
+
 Every entity of TarelGo AIA carries ONE global identifier — its NULL1
 (`NULL1-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-C`, issued exactly once by
 [temple](../temple)). And everything the pride does lands in
@@ -10,7 +12,7 @@ viewer and the retention manager. It answers the questions a human
 actually asks at 3 AM:
 
 - *what did NULL1-K7M2Q-… do today?* — `null1_logs` (the records + the
-  «сущность → день → события» tree: entity → day → event kinds)
+  "entity → day → events" tree: entity → day → event kinds)
 - *what is it doing right now?* — `null1_logs_tail` (the last records)
 - *how sick is it?* — `null1_logs_summary` (errors, tool-calls, top
   errors, warn/error share, last activity)
@@ -46,7 +48,7 @@ temple announces its NULL1.
 
 Inside the code/API/DB the field is `sigil` and the value is always
 `NULL1-…`. Everything a human sees — action output, errors, reports —
-says NULL1 (`неверный формат NULL1: проверьте формат
+says NULL1 (`invalid NULL1 format: check the format
 NULL1-XXXXX-…`, never "invalid sigil"). The action names keep the stable
 `null1_*` family.
 
@@ -102,7 +104,7 @@ Every answer carries `health`: `{sources: {tarelgo-logs: up|down|failed|unknown}
 [
   {"act": "null1_logs_summary", "params": {"sigil": "NULL1-K7M2Q-K7M2Q-K7M2Q-K7M2Q-K7M2Q-3", "period": "24h"}},
   {"act": "notify_send", "params": {"channel": "telegram",
-          "text": "NULL1-K7M2Q… за 24ч: ошибок {null1}/tool {tool_calls}"}}
+          "text": "NULL1-K7M2Q… over 24h: errors {null1}/tool {tool_calls}"}}
 ]
 ```
 

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — github-bridge (official TarelGo Development plugin).
 
 Gives AIKI hands on GitHub through the REST API (api.github.com). Not a

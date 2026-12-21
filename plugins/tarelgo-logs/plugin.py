@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — tarelgo-logs v1.3: the pride's flight recorder, now with
 a search engine and a cleaning crew.
 

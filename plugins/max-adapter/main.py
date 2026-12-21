@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — max-adapter (free community plugin).
 
 TarelGo AIA adapter for the MAX messenger Bot API (platform-api2.max.ru).
@@ -48,7 +50,7 @@ PER_ROW_LINK_MAX = 3                   # rows containing link/open_app/request_*
 UPDATE_TYPES = ["message_created", "message_callback", "bot_started"]
 
 VERDICT_RE = re.compile(r"^tarelgo:(approve|reject|custom):(.+)$", re.IGNORECASE)
-COMMAND_RE = re.compile(r"^(approve|reject|одобрить|отклонить)\s+(\d+)$", re.IGNORECASE)
+COMMAND_RE = re.compile(r"^(approve|reject)\s+(\d+)$", re.IGNORECASE)
 
 BACKOFF_S = (1.0, 2.0, 4.0, 8.0)       # exponential ladder for 429/5xx
 ATTACH_NOT_READY = "attachment.not.ready"
@@ -260,12 +262,12 @@ def build_message_payload(text: str, buttons=None, fmt=None, reply_to=None,
 def hitl_card(ap: dict):
     """HITL card text + tarelgo-prefixed Approve/Reject callback buttons."""
     aid = ap.get("id")
-    text = (f"{BRAND} AIA · требуется решение\n"
+    text = (f"{BRAND} AIA · decision required\n"
             f"#{aid} | {ap.get('agent_name') or '?'} | run #{ap.get('run_id') or '-'}\n\n"
             f"{(ap.get('prompt') or '')[:1500]}\n\n"
             f"expires: {ap.get('expires_at') or '-'}")
-    buttons = [{"text": "✅ Одобрить", "payload": f"tarelgo:approve:{aid}", "intent": "positive"},
-               {"text": "❌ Отклонить", "payload": f"tarelgo:reject:{aid}", "intent": "negative"}]
+    buttons = [{"text": "✅ Approve", "payload": f"tarelgo:approve:{aid}", "intent": "positive"},
+               {"text": "❌ Reject", "payload": f"tarelgo:reject:{aid}", "intent": "negative"}]
     return text, buttons
 
 
@@ -289,12 +291,12 @@ def parse_verdict_payload(payload: str):
 
 
 def parse_command_text(text: str):
-    """"approve 12" / "reject 13" / "одобрить 12" -> verdict tuple."""
+    """"approve 12" / "reject 13" -> verdict tuple."""
     match = COMMAND_RE.match((text or "").strip())
     if not match:
         return None
     word = match.group(1).lower()
-    kind = "approve" if word in ("approve", "одобрить") else "reject"
+    kind = "approve" if word == "approve" else "reject"
     return kind, match.group(2)
 
 

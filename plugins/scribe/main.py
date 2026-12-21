@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — scribe plugin v1.0.0 (Plugin API 2.x, free pack).
 
 The notary of the pride. "Draft a loan self-ban application", "Fix errors

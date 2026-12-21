@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — wechat-adapter (free community plugin).
 
 TarelGo AIA adapter for the WeChat Official / Service Account API. Implements
@@ -41,11 +43,11 @@ API_BASE_DEFAULT = "https://api.weixin.qq.com"
 
 TOKEN_TTL_S = 7200                      # access_token TTL (refresh at 90%)
 TOKEN_REFRESH_MARGIN = 0.9
-QUOTA_ERRCODES = {45009, 45011, 45002}  # ТЗ: errcode 45009 и родственные квоты
+QUOTA_ERRCODES = {45009, 45011, 45002}  # spec: errcode 45009 and related quota codes
 TOKEN_ERRCODES = {40001, 42001}         # invalid/expired access_token -> refresh once
 
 VERDICT_RE = re.compile(r"^tarelgo:(approve|reject|custom):(.+)$", re.IGNORECASE)
-COMMAND_RE = re.compile(r"^(approve|reject|одобрить|отклонить)\s+(\d+)$", re.IGNORECASE)
+COMMAND_RE = re.compile(r"^(approve|reject)\s+(\d+)$", re.IGNORECASE)
 
 BACKOFF_S = (1.0, 2.0, 4.0, 8.0)        # exponential ladder for 429/5xx
 
@@ -215,10 +217,20 @@ def check_signature(token: str, timestamp: str, nonce: str, signature: str) -> b
     return hmac.compare_digest(digest, str(signature).strip())
 
 
+_DTD_RE = re.compile(r"<!\s*(DOCTYPE|ENTITY)", re.I)
+
+
 def parse_xml_message(raw: str) -> dict:
-    """Inbound WeChat XML -> flat dict of {tag: text} ({} on garbage)."""
+    """Inbound WeChat XML -> flat dict of {tag: text} ({} on garbage).
+
+    Hardened: entity expansion requires a DOCTYPE/ENTITY declaration,
+    and legitimate WeChat callbacks never carry one — such payloads are
+    refused before the parser; the payload is also capped at 1 MB."""
+    raw = raw or ""
+    if len(raw) > 1_000_000 or _DTD_RE.search(raw):
+        return {}
     try:
-        root = ET.fromstring(raw or "")
+        root = ET.fromstring(raw)
     except ET.ParseError:
         return {}
     return {child.tag: (child.text or "") for child in root}
@@ -233,12 +245,12 @@ def parse_verdict_payload(payload: str):
 
 
 def parse_command_text(text: str):
-    """"approve 12" / "reject 13" / "одобрить 12" -> verdict tuple."""
+    """"approve 12" / "reject 13" -> verdict tuple."""
     match = COMMAND_RE.match((text or "").strip())
     if not match:
         return None
     word = match.group(1).lower()
-    kind = "approve" if word in ("approve", "одобрить") else "reject"
+    kind = "approve" if word == "approve" else "reject"
     return kind, match.group(2)
 
 
@@ -311,7 +323,7 @@ def build_template_payload(touser: str, tpl) -> tuple:
 
 
 def hitl_head(ap: dict) -> str:
-    return (f"{BRAND} AIA · требуется решение\n"
+    return (f"{BRAND} AIA · decision required\n"
             f"#{ap.get('id')} | {ap.get('agent_name') or '?'} | run #{ap.get('run_id') or '-'}\n"
             f"{(ap.get('prompt') or '')[:600]}\n"
             f"expires: {ap.get('expires_at') or '-'}")
@@ -351,7 +363,7 @@ class MenuRegistry:
     def register(self, approval_id) -> list:
         """Allocate Approve/Reject menu ids for one approval; returns msgmenu items."""
         items = []
-        for kind, label in (("approve", "✅ Одобрить"), ("reject", "❌ Отклонить")):
+        for kind, label in (("approve", "✅ Approve"), ("reject", "❌ Reject")):
             iid = self.next_id
             self.next_id += 1
             self.map[iid] = {"approval_id": int(approval_id), "kind": kind, "ts": time.time()}
@@ -378,7 +390,7 @@ REGISTRY = MenuRegistry(TARELGO)
 # ---------------------------------------------------------------------------
 def wx_post(path: str, payload: dict):
     """POST one 客服/template call with token handling: 40001/42001 -> one forced
-    refresh + retry; quota errcodes (45009 и др.) surface as explicit errors."""
+    refresh + retry; quota errcodes (45009 and others) surface as explicit errors."""
     token, err = get_access_token()
     if err:
         return None, err

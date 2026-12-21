@@ -1,6 +1,6 @@
 {
-  "name": "atlas: катки рядом и дорога до них",
-  "description": "Тропа: найти катки вокруг точки, построить ссылку и маршрут, карточка уходит человеку; бронь — это web-eye со своим HITL, atlas только находит.",
+  "name": "atlas: ice rinks nearby and the route to them",
+  "description": "Trail: find ice rinks around a point, build a link and a route, the card goes to a human; booking is web-eye with its own HITL, atlas only finds.",
   "tree": {
     "op": "THEN",
     "steps": [
@@ -23,7 +23,7 @@
         "op": "ACT",
         "act": "notify_send",
         "params": {
-          "text": "Ближайший каток: from:places_nearby.results[0].name — from:maps_route.distance_m м пешком, from:maps_route.duration_s с. Карта: from:maps_link.url"
+          "text": "Nearest ice rink: from:places_nearby.results[0].name — from:maps_route.distance_m m on foot, from:maps_route.duration_s s. Map: from:maps_link.url"
         }
       }
     ]

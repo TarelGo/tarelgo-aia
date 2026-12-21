@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — email-link: the email HITL transport + inbox watcher.
 
 The transport trio for the free pack is complete: Telegram (telegram-link),

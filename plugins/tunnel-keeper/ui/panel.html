@@ -64,7 +64,7 @@ a{color:var(--accent)}
 <body>
 <header>
   <h1>Tunnel Keeper</h1>
-  <span class="sub">SSH port forwarding · доступ к админкам без домена · v<span id="ver">?</span></span>
+  <span class="sub">SSH port forwarding · admin-panel access without a domain · v<span id="ver">?</span></span>
   <span style="flex:1"></span>
   <span class="sub" id="sup-hint"></span>
 </header>
@@ -83,23 +83,23 @@ a{color:var(--accent)}
   <div class="dhead"><b id="dlg-title">Add tunnel</b><button onclick="dlg.close()">✕</button></div>
   <div class="dbody">
     <div class="grid">
-      <div class="f"><label>Tunnel name (a-z0-9,-)</label><input id="f-name" placeholder="nest-acme"><div class="hint">имя туннеля, латиница и дефис</div></div>
-      <div class="f"><label>SSH host</label><input id="f-host" placeholder="203.0.113.10 или vps.example.com"><div class="hint">VPS-хост: IP или домен</div></div>
+      <div class="f"><label>Tunnel name (a-z0-9,-)</label><input id="f-name" placeholder="nest-acme"><div class="hint">tunnel name, Latin letters and hyphens</div></div>
+      <div class="f"><label>SSH host</label><input id="f-host" placeholder="203.0.113.10 or vps.example.com"><div class="hint">VPS host: IP or domain</div></div>
       <div class="f"><label>SSH port</label><input id="f-sport" value="22"></div>
-      <div class="f"><label>SSH user (пусто = без user@)</label><input id="f-user" placeholder="root"></div>
-      <div class="f" style="grid-column:1/-1"><label>Identity file (путь к ключу; пароли не хранятся — только ключи)</label>
-        <input id="f-key" class="mono" placeholder="C:\Users\me\.ssh\id_ed25519"><div class="hint">BatchMode=yes: туннель не зависнет на вопросе пароля</div></div>
-      <div class="f"><label>auto_up (держать поднятым)</label>
+      <div class="f"><label>SSH user (empty = no user@)</label><input id="f-user" placeholder="root"></div>
+      <div class="f" style="grid-column:1/-1"><label>Identity file (path to the key; passwords are never stored — keys only)</label>
+        <input id="f-key" class="mono" placeholder="C:\Users\me\.ssh\id_ed25519"><div class="hint">BatchMode=yes: the tunnel won't hang on a password prompt</div></div>
+      <div class="f"><label>auto_up (keep it up)</label>
         <select id="f-auto"><option value="1">1 — yes</option><option value="0">0 — manual</option></select></div>
-      <div class="f"><label>Note</label><input id="f-note" placeholder="гнездо acme на VPS"></div>
+      <div class="f"><label>Note</label><input id="f-note" placeholder="acme nest on the VPS"></div>
     </div>
-    <div style="margin-top:10px;color:var(--dim);font-size:12px">Port mappings — local → remote (обычно remote host = 127.0.0.1):</div>
+    <div style="margin-top:10px;color:var(--dim);font-size:12px">Port mappings — local → remote (usually remote host = 127.0.0.1):</div>
     <table class="maps" id="maps">
       <thead><tr><th style="width:130px">local port</th><th style="width:160px">remote host</th><th style="width:110px">remote port</th><th>label</th><th style="width:180px">open path</th><th></th></tr></thead>
       <tbody id="maprows"></tbody>
     </table>
     <button onclick="addMapRow()">+ mapping</button>
-    <div class="hint">open path — необязательный путь админки, панель покажет готовую ссылку http://127.0.0.1:PORT/path/</div>
+    <div class="hint">open path — optional admin-panel path; the panel shows a ready link http://127.0.0.1:PORT/path/</div>
   </div>
   <div class="dfoot">
     <button onclick="dlg.close()">Cancel</button>
@@ -147,8 +147,8 @@ function render(){
     `<span>· <b>${rows.reduce((a,r)=>a+(r.mappings||[]).length,0)}</b> forwards</span>`;
   if (!rows.length){
     document.getElementById("content").innerHTML =
-      `<div class="empty">No tunnels yet.<br>«Add tunnel» — например: nest-acme → vps, local 8001 → remote 127.0.0.1:8001<br>
-       (Nest port mode: каждая админка инстанса — свой порт 8001-8099 на VPS)</div>`;
+      `<div class="empty">No tunnels yet.<br>"Add tunnel" — e.g. nest-acme → vps, local 8001 → remote 127.0.0.1:8001<br>
+       (Nest port mode: each instance's admin panel is its own port 8001-8099 on the VPS)</div>`;
     return;
   }
   let html = `<table><thead><tr><th>Name</th><th>SSH target</th><th>Forwards</th><th>Status</th><th>Open</th><th style="width:290px">Actions</th></tr></thead><tbody>`;
@@ -209,8 +209,8 @@ function editTunnel(t){
   document.getElementById("f-host").value = t.ssh_host;
   document.getElementById("f-sport").value = t.ssh_port;
   document.getElementById("f-user").value = t.ssh_user || "";
-  // identity_path не возвращается панелью наружу пустым — поле оставляем как есть,
-  // пустое значение означает "не менять"? нет: панель шлёт только заполненные поля
+  // identity_path is never returned by the panel empty — the field is kept as is;
+  // an empty value means "do not change"? no: the panel only sends filled-in fields
   if (t.identity_path) document.getElementById("f-key").value = t.identity_path;
   document.getElementById("f-note").value = t.note || "";
   document.getElementById("f-auto").value = t.auto_up ? "1" : "0";

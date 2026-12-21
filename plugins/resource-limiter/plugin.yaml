@@ -1,6 +1,6 @@
 name: resource-limiter
-version: 1.1.0
-api: ">=2.0"
+version: 1.1.1
+api: ">=2.1"
 description: >
   The free, default-on resource governor of TarelGo AIA (OWASP LLM10,
   Unbounded Consumption). Per-run budgets: LLM calls, tool calls and

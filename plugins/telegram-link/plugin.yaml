@@ -1,6 +1,6 @@
 name: telegram-link
-version: 1.1.1
-api: ">=2.2"
+version: 1.1.2
+api: ">=2.1"
 description: Full Telegram assistant bot — pride status, task polls, /ask the AI, reminders, HITL approval transport, plus the v0.8.0 pride levers (/stop, /go, /squad). Verdicts only from allowlisted user ids; every refusal lands in the security-audit journal
 entry: plugin.py
 permissions:

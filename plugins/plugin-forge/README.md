@@ -1,5 +1,7 @@
 # TarelGo Forge — the visual plugin constructor
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 The Smithy of the Pride: drag blocks on a canvas, press **Export**, get a
 ready plugin package for TarelGo AIA (Plugin API `>=2.1`).
 

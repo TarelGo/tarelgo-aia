@@ -1,5 +1,7 @@
 # utm-link-builder
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 **TarelGo UTM Builder** — one deterministic link builder for every
 campaign tree. Tags a URL with `utm_source` / `utm_medium` /
 `utm_campaign` (+ optional `utm_term` / `utm_content`), cleans up UTM

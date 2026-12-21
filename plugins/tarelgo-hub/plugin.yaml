@@ -1,6 +1,6 @@
 name: tarelgo-hub
-version: 1.2.1
-api: ">=1.2"
+version: 1.2.2
+api: ">=2.1"
 description: "TarelGo Hub / Federation actions for Action Trees: federation state, member list, hub discovery, hub health (fresh/stale/unavailable, kernel 1.3.3 graceful degradation), signed heartbeat. Ships disabled — enable from the Plugins page."
 entry: plugin.py
 permissions:

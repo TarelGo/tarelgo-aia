@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — text-guard: a local, dependency-free content filter.
 
 The pride's immune system, v1. One action `text_guard` screens a text

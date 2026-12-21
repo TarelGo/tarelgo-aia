@@ -1,6 +1,6 @@
 name: courier
-version: 1.0.2
-api: ">=2.0"
+version: 1.0.3
+api: ">=2.1"
 description: >
   Free TarelGo AIA plugin (official TarelGo Development pack) — the carrier
   pigeon of the pride. "Find the urgent emails of the past week", "Send me

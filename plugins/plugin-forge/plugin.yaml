@@ -1,5 +1,5 @@
 name: plugin-forge
-version: 1.0.0
+version: 1.0.1
 api: ">=2.1"
 description: >
   TarelGo Forge — the visual plugin constructor (the Smithy of the Pride).

@@ -1,6 +1,6 @@
 name: utm-link-builder
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo UTM Builder — one deterministic link builder for every campaign tree; tags a URL with utm_source/medium/campaign/term/content and stores it for the publish steps
 entry: plugin.py
 permissions:

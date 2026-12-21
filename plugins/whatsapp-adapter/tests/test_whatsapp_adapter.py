@@ -28,7 +28,7 @@ def test_meta_signature_check(wa):
     assert wa.verify_signature(raw, good, secret)[0] is True
     assert wa.verify_signature(raw, "sha256=" + "0" * 64, secret)[0] is False
     ok, note = wa.verify_signature(raw, "", "")
-    assert ok and "disabled" in note  # ТЗ: валидация по подписи «если включена»
+    assert ok and "disabled" in note  # spec: signature validation applies "when enabled"
 
 
 def test_ingest_signature_fail_closed(wa, ctx):
@@ -43,7 +43,7 @@ def test_ingest_signature_fail_closed(wa, ctx):
 
 
 # ---------------------------------------------------------------------------
-# Payload builders and ТЗ limits
+# Payload builders and spec limits
 # ---------------------------------------------------------------------------
 def test_buttons_max_three(wa):
     buttons = [{"id": f"b{i}", "title": f"Btn {i}"} for i in range(3)]
@@ -155,7 +155,7 @@ def test_ingest_text_command_reject(wa, ctx):
     wa.TARELGO.bind(ctx)
     ctx._cfg["waba_admin_ids"] = "79001234567"
     wa._handle_message({"from": "79001234567", "id": "m2", "type": "text",
-                        "text": {"body": "отклонить 13"}})
+                        "text": {"body": "reject 13"}})
     assert ctx.resolved == [{"id": 13, "approved": False, "by": "tarelgo:whatsapp:79001234567"}]
 
 

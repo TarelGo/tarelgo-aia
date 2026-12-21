@@ -1,6 +1,6 @@
 name: medium-publisher
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Medium Publisher — articles through the Medium API with an integration token (author id cached, markdown or HTML body, draft-first, tags capped at 5); host fixed to api.medium.com
 entry: plugin.py
 permissions:

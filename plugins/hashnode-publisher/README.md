@@ -1,5 +1,7 @@
 # hashnode-publisher
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 **TarelGo Hashnode Publisher** — articles through the Hashnode GraphQL
 API (`publishPost` mutation, Personal Access Token): markdown passes
 through untouched, tags by slug, canonical URLs for SEO, draft-first by

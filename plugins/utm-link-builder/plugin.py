@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — utm-link-builder: the campaign link builder (Plugin API 1.2).
 
 Every publisher tree ends with a link the world clicks. A link without
@@ -106,7 +108,8 @@ def action_utm_build(params: dict, run_ctx: dict) -> tuple[bool, str]:
     }
     var = (str(params.get("var") or "utm").strip() or "utm")
     link, note = _tagged(url, tags)
-    stamp = hashlib.sha1(f"{link}|{time.time()}".encode()).hexdigest()[:8]
+    stamp = hashlib.sha1(f"{link}|{time.time()}".encode(),
+                  usedforsecurity=False).hexdigest()[:8]
     _store(run_ctx, f"{var}.link", link)
     _store(run_ctx, f"{var}.source", tags["utm_source"])
     _store(run_ctx, f"{var}.campaign", tags["utm_campaign"])

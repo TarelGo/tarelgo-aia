@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — brand-mention-listener: keyword listening over configured
 feeds (Plugin API 1.2, the `mention.listen` contract).
 
@@ -160,9 +162,23 @@ def _strip_html(text: str) -> str:
     return re.sub(r"[ \t\r\f\v]+", " ", text).replace("\r", "").strip()
 
 
+_DTD_RE = re.compile(r"<!\s*(DOCTYPE|ENTITY)", re.I)
+
+
+def _xml_guard(data):
+    """Entity-expansion gate: expansion requires a DOCTYPE/ENTITY
+    declaration, and legit RSS/Atom/WeChat payloads never carry one —
+    refuse the payload before it reaches the XML parser."""
+    if _DTD_RE.search(data):
+        raise ValueError("XML declares DOCTYPE/ENTITY — refused")
+
+
 def _parse_feed(body: bytes) -> list[dict]:
     """RSS 2.0 or Atom -> normalized items (the same shape rss-reader
     uses; this module is deliberately self-contained)."""
+    if len(body) > 2_000_000:
+        raise ValueError("feed over the 2 MB parse cap — refused")
+    _xml_guard(body)
     root = ET.fromstring(body)
     items = []
     for el in root.iter():

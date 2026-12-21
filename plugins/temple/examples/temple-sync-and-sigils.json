@@ -1,5 +1,5 @@
 {
-  "_comment": "Temple 3.0: сигилы + синхронизация с Храмом. Выдаём NULL1-сигил подопечному, пишем память (мгновенно в локальный индекс, Discourse — по API через write-behind), сверяем очередь и здоровье Храма, ночью Patrol доставляет и вершит дозор.",
+  "_comment": "Temple 3.0: sigils + Temple synchronization. Issue a NULL1 sigil to the ward, write memory (instantly into the local index, to Discourse over the API via write-behind), check the queue and Temple health; at night Patrol delivers and keeps the watch.",
   "op": "THEN",
   "items": [
     {"act": "temple_sigil_issue", "params": {"agent_id": "2"}},

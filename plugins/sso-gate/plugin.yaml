@@ -1,9 +1,9 @@
 name: sso-gate
-version: 1.0.0
-api: ">=1.4"
+version: 1.0.1
+api: ">=2.1"
 description: >
-  SSO gate — the instance-side receiver of the Nest single sign-on (ТЗ
-  Nest 3.6, variant A). The Nest control plane issues a SELF-CONTAINED
+  SSO gate — the instance-side receiver of the Nest single sign-on (Nest
+  3.6 spec, variant A). The Nest control plane issues a SELF-CONTAINED
   JWT (HS256, 60 s TTL, one-time jti) when the owner presses Open in the
   Nest dashboard; the browser (or Nest server-to-server) POSTs it to the
   kernel's public /ingest/sso-gate door, and this plugin verifies the

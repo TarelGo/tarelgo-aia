@@ -1,6 +1,6 @@
 name: compliance-evidence-chain
-version: 1.1.0
-api: ">=2.0"
+version: 1.1.1
+api: ">=2.1"
 description: >
   The tamper-evident twin journal (part2 spec 2.1). Where security-audit
   records incidents, this plugin records ALL of it: every tool call and

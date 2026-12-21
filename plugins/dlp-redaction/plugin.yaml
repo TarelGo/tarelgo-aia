@@ -1,6 +1,6 @@
 name: dlp-redaction
-version: 1.1.0
-api: ">=2.0"
+version: 1.1.1
+api: ">=2.1"
 description: >
   The free, default-on data-loss-prevention plugin of TarelGo AIA
   (OWASP LLM02 sensitive-data plane). High-precision secret detectors

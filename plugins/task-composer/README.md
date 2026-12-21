@@ -1,5 +1,7 @@
 # task-composer
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 The **prompt-plugin**: complex tasks from a fuzzy goal. Plugins do one
 deterministic thing each; a *complex* task is a PLAN over many actions —
 and a plan needs both a thinker and a verifier. This plugin is the pair:

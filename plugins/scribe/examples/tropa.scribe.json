@@ -1,6 +1,6 @@
 {
-  "name": "scribe: заявление в PDF и правки через diff",
-  "description": "Тропа: заполнить шаблон заявления, отрендерить PDF на мосту, показать человеку diff правок, после одобрения отдать артефакт в notify.",
+  "name": "scribe: a PDF application form and diff-based edits",
+  "description": "Trail: fill in the application template, render the PDF on the bridge, show the human a diff of the edits, and after approval hand the artifact to notify.",
   "tree": {
     "op": "THEN",
     "steps": [
@@ -8,8 +8,8 @@
         "op": "ACT",
         "act": "doc_fill_template",
         "params": {
-          "template": "В прокуратуру\nЗаявление о самозапрете\n\nЯ, {{fio}}, паспорт {{pasport}}, прошу установить запрет на договор займа.\nДата: {{date}}",
-          "vars": { "fio": "из:секреты.владелец.fio", "pasport": "из:секреты.владелец.pasport", "date": "сегодня" }
+          "template": "To the prosecutor's office\nApplication for a self-ban\n\nI, {{fio}}, passport {{pasport}}, request a ban on loan agreements.\nDate: {{date}}",
+          "vars": { "fio": "from:secrets.owner.fio", "pasport": "from:secrets.owner.pasport", "date": "today" }
         }
       },
       {
@@ -22,7 +22,7 @@
         "act": "wait_approval",
         "params": {
           "via": "max",
-          "prompt": "Заявление собрано и отрендерено в PDF. Отдать в notify-hub для отправки владельцу?"
+          "prompt": "The application is assembled and rendered as a PDF. Hand it to the notify-hub for delivery to the owner?"
         }
       },
       {

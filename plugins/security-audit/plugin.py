@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — security-audit v1.3 (Plugin API 2.0, default ON).
 
 The flight recorder of the security wave (Wave S2). Vulnerability class:

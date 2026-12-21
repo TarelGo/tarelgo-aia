@@ -1,5 +1,7 @@
 # mcp-bridge (free, Plugin API >= 1.2)
 
+**Version:** 1.1.1 · **License:** MIT · **Author:** TarelGo
+
 **Model Context Protocol bridge** — the gate out of the garden. Connect any
 [MCP](https://modelcontextprotocol.io) server — over **Streamable HTTP**
 (remote servers) or over **stdio** (local servers the bridge spawns itself)

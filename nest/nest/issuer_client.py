@@ -39,6 +39,8 @@ class IssuerClient:
             headers={"Authorization": "Bearer %s" % self.key,
                      "Content-Type": "application/json"})
         try:
+            if not self.base_url.startswith(("http://", "https://")):
+                raise IssuerError("issuer base_url must be http(s)")
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 return json.loads(r.read().decode() or "{}")
         except urllib.error.HTTPError as exc:

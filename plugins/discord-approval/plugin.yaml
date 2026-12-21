@@ -1,6 +1,6 @@
 name: discord-approval
-version: 1.1.1
-api: ">=1.2"
+version: 1.1.2
+api: ">=2.1"
 description: >
   Free transport plugin: delivers pending HITL approvals to a Discord
   channel and resolves them with commands (!aia approve 12 / !aia reject 12

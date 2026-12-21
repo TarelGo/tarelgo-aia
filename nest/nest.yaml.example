@@ -1,4 +1,4 @@
-# nest.yaml — Nest control plane configuration (ТЗ 3.13 shape).
+# nest.yaml — Nest control plane configuration (spec 3.13 shape).
 # Secrets NEVER live here: NEST_SSO_KEY / NEST_ISSUER_KEY come from env.
 nest:
   domain: "nest.example.com"          # the Nest dashboard host
@@ -14,7 +14,7 @@ nest:
   #   both: subdomain URLs keep working, port URLs are shown as well.
   access_mode: "subdomain"
   bind_ip: "127.0.0.1"                # the local IP the port-mode URLs show
-  max_instances: 5                    # hard per the ТЗ
+  max_instances: 5                    # hard per the spec
   session_ttl_min: 60
   sso_jwt_ttl_sec: 60
   magic_ttl_min: 15

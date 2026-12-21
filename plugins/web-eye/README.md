@@ -1,5 +1,7 @@
 # web-eye — the eyes and hands of the pride (Browser/RPA + Vision/OCR) for TarelGo AIA
 
+**Version:** 1.0.3 · **License:** MIT · **Author:** TarelGo
+
 Official TarelGo Development plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 Most consumer actions — booking, a cart, a form, a receipt check,
 price comparison — have no public API: they live behind a browser. The adapters give

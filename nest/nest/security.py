@@ -20,7 +20,7 @@ _argon = None
 def _argon2():
     global _argon
     if _argon is None:
-        from argon2 import PasswordHasher  # the ТЗ names argon2id explicitly
+        from argon2 import PasswordHasher  # the spec names argon2id explicitly
         _argon = PasswordHasher()
     return _argon
 
@@ -66,7 +66,7 @@ def _b64url_decode(s: str) -> bytes:
 
 
 def jwt_encode(payload, key):
-    """HS256 JWT: header.payload.signature — self-contained SSO (the ТЗ
+    """HS256 JWT: header.payload.signature — self-contained SSO (the spec
     allows ed25519 OR HMAC; HMAC keeps the dependency surface at zero)."""
     header = {"alg": "HS256", "typ": "JWT"}
     seg = (_b64url(json.dumps(header, separators=(",", ":")).encode()) + "." +

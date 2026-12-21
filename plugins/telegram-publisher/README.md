@@ -1,5 +1,7 @@
 # telegram-publisher
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 **TarelGo Telegram Publisher** — content publishing into channels and
 groups through the official Bot API: one formatted post, exactly once,
 with the formatting the channel deserves. This is the CONTENT half of

@@ -1,7 +1,7 @@
-"""nest/db.py — SQLite for the control plane (WAL, bounded, per the ТЗ).
+"""nest/db.py — SQLite for the control plane (WAL, bounded, per the spec).
 
-Tables from the ТЗ verbatim: logins, instances, invites, magic_links,
-sessions, settings. Plus the support tables the ТЗ implies: audit (every
+Tables from the spec verbatim: logins, instances, invites, magic_links,
+sessions, settings. Plus the support tables the spec implies: audit (every
 Nest action), jtis (SSO one-time jti ledger) and auth_throttle (rate
 limit / lockout, durable across restarts).
 """

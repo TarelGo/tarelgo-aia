@@ -1,6 +1,6 @@
 name: discourse-bridge
-version: 1.0.0
-api: ">=1.4"
+version: 1.0.1
+api: ">=2.1"
 description: Maximum Discourse integration — webhooks in (verified, deduped, keyword watch), search/latest/topic reads and daily digests out
 entry: plugin.py
 permissions:

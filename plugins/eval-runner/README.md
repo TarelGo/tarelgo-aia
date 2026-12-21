@@ -1,5 +1,7 @@
 # eval-runner — Trial (the eval harness)
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 ![status: bundled plugin](https://img.shields.io/badge/tarelgo_aia-bundled_plugin-blue)
 
 **Trial** answers the one question every prompt, model or plugin change begs:
@@ -9,7 +11,7 @@ outputs with judges, compares two runs into a flip table, and prints a
 report — with an honest `config_changed` flag when the experiment itself
 was altered between runs.
 
-- Display name: **Trial / Испытание**
+- Display name: **Trial**
 - Type: plugin, Plugin API **>= 2.1** (kernel untouched, zero core changes)
 - Storage: own SQLite store **`data/plugins/eval-runner/evals.db`** inside
   the kernel fs jail (the plugin owns the file; no secrets are ever stored
@@ -101,10 +103,10 @@ weight / flags. Both accept an object or a JSON string.
 ```json
 {
   "input": {
-    "prompt": "You are the support triage. Answer in one line: ИТОГО: <sum>",
+    "prompt": "You are the support triage. Answer in one line: TOTAL: <sum>",
     "agent_id": 3
   },
-  "judge": {"type": "regex", "pattern": "^ИТОГО:\\s*\\d+[.,]\\d{2}$"},
+  "judge": {"type": "regex", "pattern": "^TOTAL:\\s*\\d+[.,]\\d{2}$"},
   "weight": 1.0,
   "side_effect": 0,
   "tags": "billing,smoke",
@@ -135,9 +137,9 @@ no string comparison can decide.
 
 | Type | Spec | Semantics |
 |---|---|---|
-| `exact` | `{"expected": "ИТОГО: 100.00", "ci": true}` | trim + whitespace collapse + lower-case (`"ci": false` disables lower-casing) |
-| `contains` | `{"must": ["итого", "сумма"], "must_not": ["не могу"]}` | all `must` present, no `must_not` present |
-| `regex` | `{"pattern": "^ИТОГО:\\s*\\d+[.,]\\d{2}$"}` | `re.search` |
+| `exact` | `{"expected": "TOTAL: 100.00", "ci": true}` | trim + whitespace collapse + lower-case (`"ci": false` disables lower-casing) |
+| `contains` | `{"must": ["total", "amount"], "must_not": ["cannot"]}` | all `must` present, no `must_not` present |
+| `regex` | `{"pattern": "^TOTAL:\\s*\\d+[.,]\\d{2}$"}` | `re.search` |
 | `json_schema` | `{"schema": {...}}` | dependency-free subset: `type`, `required`, `properties`, `items`, `enum` |
 | `llm_judge` | `{"rubric": "...", "model": null, "pass_threshold": 0.7}` | see below |
 
@@ -247,7 +249,7 @@ verdict: **PASS** (score 0.94 vs threshold 0.9) · 17/18 pass · 0 fail · 1 err
 | # | case | verdict | judge | score | Δ to baseline |
 |---|------|---------|-------|-------|---------------|
 | 3 | angry client escalation | PASS | llm_judge | 0.85 | ^ fail->pass |
-| 9 | invoice with VAT | FAIL <br>_(expected 'ИТОГО: 100.00'...)_ | contains | 0.00 | v pass->fail |
+| 9 | invoice with VAT | FAIL <br>_(expected 'TOTAL: 100.00'...)_ | contains | 0.00 | v pass->fail |
 ```
 
 The JSON payload carries the machine-readable twin for CI.

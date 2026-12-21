@@ -1,6 +1,6 @@
 name: broadcast
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Free TarelGo AIA composer: one draft, one plan, ONE HITL verdict, every
   publisher. broadcast_plan builds the "what goes where and in which shape"

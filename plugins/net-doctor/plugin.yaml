@@ -1,6 +1,6 @@
 name: net-doctor
-version: 1.1.0
-api: ">=1.2"
+version: 1.1.1
+api: ">=2.1"
 description: >
   Network, LLM connectivity AND disk-space diagnostics: DNS resolution
   (system vs public resolvers), TCP/TLS probes with certificate expiry

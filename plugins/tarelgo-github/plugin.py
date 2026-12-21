@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — tarelgo-github: the pride's GitHub integration (Plugin API 1.4+).
 
 GitHub becomes just another surface the pride can work on: trees READ repos,

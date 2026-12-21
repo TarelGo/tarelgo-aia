@@ -1,6 +1,6 @@
 {
-  "name": "courier: дайджест и срочные письма",
-  "description": "Тропа: собрать дайджест нового, при urgent-письме — звонок через pride-call после одобрения, спокойный дайджест — в notify.",
+  "name": "courier: digest and urgent emails",
+  "description": "Trail: assemble a digest of what's new; on an urgent email — a call via pride-call after approval; the calm digest goes to notify.",
   "tree": {
     "op": "THEN",
     "steps": [
@@ -20,7 +20,7 @@
               "act": "wait_approval",
               "params": {
                 "via": "max",
-                "prompt": "В почте urgent-письмо. Позвонить владельцу и продиктовать дайджест?"
+                "prompt": "An urgent email is in the inbox. Call the owner and dictate the digest?"
               }
             },
             {
@@ -28,7 +28,7 @@
               "act": "pc_call",
               "params": {
                 "to": "+79001234567",
-                "message": "В почте срочное: счёт и инцидент. Детали — в дайджесте в мессенджере.",
+                "message": "Urgent mail: an invoice and an incident. Details are in the digest in the messenger.",
                 "hitl": true
               }
             }

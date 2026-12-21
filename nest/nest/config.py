@@ -14,7 +14,7 @@ except ImportError:  # pragma: no cover
 DEFAULTS = {
     "domain": "nest.example.com",
     "instances_domain": "",           # default: domain without the leading "nest."
-    # access_mode — how instance admin panels are reached (the ТЗ add-on):
+    # access_mode — how instance admin panels are reached (the spec add-on):
     #   "subdomain" — <slug>.<instances_domain> via the reverse proxy (TLS);
     #   "port"      — NO domains at all: every panel is its own port on the
     #                 SAME local IP (bind_ip), ideal for SSH port forwarding:
@@ -22,7 +22,7 @@ DEFAULTS = {
     #   "both"      — subdomain URLs stay, port URLs are shown too.
     "access_mode": "subdomain",
     "bind_ip": "127.0.0.1",           # the local IP shown in port-mode URLs
-    "max_instances": 5,               # hard per the ТЗ, field stays for the future
+    "max_instances": 5,               # hard per the spec, field stays for the future
     "session_ttl_min": 60,
     "sso_jwt_ttl_sec": 60,
     "magic_ttl_min": 15,
@@ -64,7 +64,7 @@ class Config:
                 doc = yaml.safe_load(fh) or {}
             doc = doc.get("nest", doc)
             if isinstance(doc, dict):
-                # accept both flat keys and the nested ТЗ shape
+                # accept both flat keys and the nested spec shape
                 flat = dict(doc)
                 for sub in ("defaults", "backup", "tls"):
                     if isinstance(doc.get(sub), dict):

@@ -1,6 +1,6 @@
 name: devto-publisher
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo dev.to Publisher — articles through the Forem API with an api-key (draft-first, tags capped at 4, canonical URLs, organization publishing); host fixed to dev.to
 entry: plugin.py
 permissions:

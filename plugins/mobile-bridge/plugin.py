@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — mobile-bridge: the schema-driven UI bridge (Plugin API 2.0).
 
 TarelGo Mobile (the native Flutter app) must never ship a hard-coded wall

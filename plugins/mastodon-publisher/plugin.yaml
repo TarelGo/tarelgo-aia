@@ -1,6 +1,6 @@
 name: mastodon-publisher
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Mastodon Publisher — content publishing to any Mastodon instance via the public REST API (visibility, language, CW, replies, Idempotency-Key dedupe); instance locked to allowed_hosts
 entry: plugin.py
 permissions:

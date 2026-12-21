@@ -1,6 +1,6 @@
 name: wordpress-publisher
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo WordPress Publisher — posts and pages through the REST API with Application Passwords (draft-first, categories/tags resolved from names, slugs, excerpts); site locked to allowed_hosts
 entry: plugin.py
 permissions:

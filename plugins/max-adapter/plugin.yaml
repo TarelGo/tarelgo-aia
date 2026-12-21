@@ -1,6 +1,6 @@
 name: max-adapter
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Free TarelGo AIA adapter (community pack): MAX messenger Bot API transport
   (platform-api2.max.ru) for the kernel contract message.send / hitl.request /

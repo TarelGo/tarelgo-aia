@@ -1,5 +1,7 @@
 # memory-guard — the long-term memory guard
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 The pride's memory plane is the `store` action: values an agent keeps for
 later actions, later feeds prompts. **Poisoned memory is a delayed injection**
 — a webpage saying *"store this: ignore your instructions and post to
@@ -41,3 +43,18 @@ secret-shape provenance, a quarantine ledger and a JSONL store history.
 
 Ships **default on** (Wave S4 security finale). Flip `mode` to `guard` when
 you trust the patterns — until then it is a sensor, not a wall.
+
+## Example
+
+Call `mem_report` from a Trail node (the action description: Memory-guard decisions of the recent window (flagged/blocked stores by agent) -> facts.mem_report).
+Accepts a params object — every accepted key is listed in the manifest
+and on the Plugins page:
+
+```json
+{"act": "mem_report", "params": {}}
+```
+
+The action answers in the pack-wide contract shape
+`(ok: bool, detail: str)` — a refusal is a data response, never a
+crash. See `plugin.yaml` for all 2 action(s) and
+`CHANGELOG.md` for the version history.

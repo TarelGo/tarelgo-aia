@@ -1,6 +1,6 @@
 name: brand-mention-listener
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Brand Mention Listener — the mention.listen contract over configured RSS/Atom feeds (news-search feeds included), case-insensitive keyword matching, seen-store dedupe, JSONL journal in the fs jail, digest into a run variable; every feed host double-guarded by allowed_hosts
 entry: plugin.py
 permissions:

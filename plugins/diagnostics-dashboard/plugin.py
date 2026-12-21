@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — diagnostics-dashboard plugin v1.0.0 (Plugin API 2.x, free pack).
 
 The aggregator. Does not duplicate the logic of net-doctor and tarelgo-logs —

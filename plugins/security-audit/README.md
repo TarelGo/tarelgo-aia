@@ -1,5 +1,7 @@
 # security-audit
 
+**Version:** 1.3.2 · **License:** MIT · **Author:** TarelGo
+
 The free, **default-on** flight recorder of TarelGo AIA (Plugin API 2.0,
 Wave S2). It decides nothing and blocks nothing — it records.
 

@@ -1,6 +1,6 @@
 name: hashtag-tracker
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Hashtag Tracker — the mention.listen contract over official public platform APIs (Mastodon hashtag timelines on admin-configured instances, Bluesky public searchPosts on the documented public endpoint); seen-store dedupe, JSONL journal in the fs jail, digest into a run variable
 entry: plugin.py
 permissions:

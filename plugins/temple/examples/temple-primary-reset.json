@@ -6,7 +6,7 @@
       "label": "birth"
     }},
     {"act": "wait_approval", "params": {
-      "prompt": "Перерождение по первичной памяти: текущая жизнь будет заархивирована, сохранённый снимок восстановлен, все AIKI прайда сброшены к своим первичным снимкам. Разрешить?",
+      "prompt": "Primary-memory rebirth: the current life will be archived, the saved snapshot restored, and every AIKI of the pride reset to its own primary snapshot. Allow?",
       "timeout_hours": 24
     }},
     {"act": "temple_reincarnate", "params": {

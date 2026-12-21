@@ -1,6 +1,6 @@
 name: web-eye
-version: 1.0.2
-api: ">=2.0"
+version: 1.0.3
+api: ">=2.1"
 description: >
   Official TarelGo Development plugin for TarelGo AIA — the eyes and hands of the pride.
   Consumer actions (booking, carts, forms, receipts, price checks) rarely have

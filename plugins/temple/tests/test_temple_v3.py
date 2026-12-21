@@ -1,9 +1,9 @@
 """temple 3.1.0 — the Discourse synthesis (offline suite).
 
-The ТЗ checklist, offline: sigils (issue idempotent / validate catches a
+The spec checklist, offline: sigils (issue idempotent / validate catches a
 tampered check / lookup / resolve), a fragment lands in SQLite AND in
 Discourse carrying its sigil, the write-behind queue (forum down → pending
-→ Patrol delivers → post really in the Храм), recall identical from the hot
+→ Patrol delivers → post really in the Temple), recall identical from the hot
 cache and from the forum after cache loss (TTL-gated rebuild fallback),
 forget marks status:forgotten on the forum, consolidate writes the summary
 post and archives the episodes, snapshot+reincarnate on a FRESH instance
@@ -14,7 +14,7 @@ forum post goes to quarantine with an audit record, async_write=false keeps
 the v2 loud failure, sync dead-letters a corrupted queue payload, ping
 reports the Discourse API health, sigil classes follow the breed.
 
-Contract: (ok: bool, detail: str), никогда не raise.
+Contract: (ok: bool, detail: str), never raises.
 """
 import json
 import pathlib
@@ -43,7 +43,8 @@ def test_sigil_issue_valid_idempotent_breed_classes(tmp_path):
     ok2, d2 = mod.action_temple_sigil_issue({"agent_id": "1"}, RUN_A)
     b2 = json.loads(d2)
     assert ok2 and b2["sigil"] == b["sigil"] and b2["created"] is False
-    # порода определяет класс: AIKI → HNT, явный класс перекрывает, мусор — отказ
+    # the breed defines the class: AIKI → HNT, an explicit class overrides,
+    # junk — refused
     assert json.loads(mod.action_temple_sigil_issue(
         {"agent_id": "2"}, RUN_A)[1])["class"] == "HNT"
     assert json.loads(mod.action_temple_sigil_issue(
@@ -64,7 +65,7 @@ def test_sigil_validate_catches_tampered_check(tmp_path):
     assert not ok2 and json.loads(d2)["valid"] is False
     ok3, d3 = mod.action_temple_sigil_validate({"sigil": "NULL1-NOPE"}, RUN_A)
     assert not ok3 and json.loads(d3)["valid"] is False      # format refused
-    # resolve ↔ lookup — одна сущность, один сигил
+    # resolve ↔ lookup — one entity, one sigil
     b4 = json.loads(mod.action_temple_sigil_resolve(
         {"agent_id": "agentA"}, RUN_A)[1])
     assert b4["sigil"] == sig
@@ -82,24 +83,25 @@ def test_put_lands_in_sqlite_and_discourse_with_sigil(tmp_path):
     row = mod._get_fragment("agentA", "fact", "language")
     assert row is not None and row["status"] == "active"
     payload = json.loads(row["body"])
-    sigil = payload["meta"]["sigil"]          # NULL1-конвенция: поле sigil
+    sigil = payload["meta"]["sigil"]          # the NULL1 convention: field sigil
     assert sigil.startswith("NULL1-")
-    # v3.0-совместимость: старые данные с agent_sigil читаются, recall их маппит
+    # v3.0 compatibility: old agent_sigil data reads fine, recall maps it
     payload["meta"]["agent_sigil"] = payload["meta"].pop("sigil")
-    payload["checksum"] = mod._checksum(payload)      # честный пересчёт
+    payload["checksum"] = mod._checksum(payload)      # an honest recompute
     mod._q("UPDATE fragments SET body=? WHERE agent_id='agentA' AND kind='fact'",
            (json.dumps(payload, ensure_ascii=False),))
     r = json.loads(mod.action_temple_recall(
         {"q": "ru", "agent_id": "agentA", "kind": "fact"}, RUN_A)[1])
     hits = r.get("hits") or []
     assert hits and hits[0]["sigil"] == sigil
-    # тема агента в Храме несёт сигил в заголовке; пост — с тегами в теле
+    # the agent's Temple topic carries the sigil in the title; the post —
+    # tags in the body
     tid = int(row["topic_id"])
     assert tid in disc.topics and sigil in disc.topics[tid]["title"]
     raw = _post_raw(disc, row["post_id"])
     assert "agent:agentA" in raw and "kind:fact" in raw
     assert "status:active" in raw and '"checksum"' in raw
-    # повторная запись не плодит тему и не плодит сигил
+    # a repeat write spawns neither a topic nor a sigil
     sig_row = mod._q("SELECT sigil FROM sigils WHERE agent_id=? AND active=1",
                      ("agentA",), "one")
     mod.action_temple_put({"kind": "fact", "key": "language", "value": "ru"},
@@ -113,13 +115,13 @@ def test_put_lands_in_sqlite_and_discourse_with_sigil(tmp_path):
 
 def test_forum_down_queue_pending_then_patrol_delivers(tmp_path):
     mod, ctx, disc = make_temple(tmp_path)
-    disc.fail_500 = 10                      # форум лежит настойчиво
+    disc.fail_500 = 10                      # the forum is down, persistently
     ok, detail = mod.action_temple_put(
         {"kind": "fact", "key": "k", "value": "v"}, RUN_A)
-    assert ok and "queued" in detail        # запись НЕ потеряна
+    assert ok and "queued" in detail        # the write is NOT lost
     body = json.loads(mod.action_temple_sync_status({}, RUN_A)[1])
     assert body["queue"]["pending"] == 1
-    # форум вернулся — Patrol доставляет (ТЗ: «ретрай в Patrol доставляет»)
+    # the forum is back — Patrol delivers (spec: "the Patrol retry delivers")
     disc.fail_500 = 0
     ok2, d2 = mod.action_temple_patrol({}, RUN_A)
     sres = json.loads(d2)["sync"]
@@ -137,7 +139,8 @@ def test_sync_push_and_status_dead_letter_on_corruption(tmp_path):
     disc.fail_500 = 10
     mod.action_temple_put({"kind": "note", "key": "n1", "value": "v1"}, RUN_A)
     disc.fail_500 = 0
-    # конверт повреждён в очереди — честный dead-letter, не бесконечный ретрай
+    # the envelope is corrupted in the queue — an honest dead-letter, not an
+    # endless retry
     mod._q("UPDATE sync_queue SET payload='{corrupted' WHERE status='pending'")
     ok, d = mod.action_temple_sync({"direction": "push"}, RUN_A)
     body = json.loads(d)
@@ -152,25 +155,26 @@ def test_async_write_off_keeps_loud_v2_failure(tmp_path):
     disc.fail_500 = 10
     ok, detail = mod.action_temple_put(
         {"kind": "fact", "key": "k", "value": "v"}, RUN_A)
-    assert not ok and "HTTP 500" in detail   # как в v2: громкий отказ
+    assert not ok and "HTTP 500" in detail   # like v2: a loud refusal
 
 
-# ----------------------------------------- recall: hot cache vs the Храм
+# ----------------------------------------- recall: hot cache vs the Temple
 
 def test_recall_identical_from_cache_and_forum(tmp_path):
     mod, ctx, disc = make_temple(tmp_path)
     mod.action_temple_put(
-        {"kind": "fact", "key": "coffee", "value": "люлю эспрессо по утрам"},
+        {"kind": "fact", "key": "coffee", "value": "morning espresso ritual"},
         RUN_A)
     r1 = json.loads(mod.action_temple_recall(
-        {"q": "эспрессо", "agent_id": "agentA"}, RUN_A)[1])
+        {"q": "espresso", "agent_id": "agentA"}, RUN_A)[1])
     assert r1["count"] == 1
     hit1 = r1["hits"][0]
     assert hit1["sigil"].startswith("NULL1-")
-    # чистый инстанс на том же форуме: кэш пуст — recall тянет из Храма
+    # a clean instance on the same forum: the cache is empty — recall pulls
+    # from the Temple
     mod2, ctx2, _ = make_temple(tmp_path, disc=disc, sub="inst2")
     r2 = json.loads(mod2.action_temple_recall(
-        {"q": "эспрессо", "agent_id": "agentA"}, RUN_A)[1])
+        {"q": "espresso", "agent_id": "agentA"}, RUN_A)[1])
     assert r2["count"] == 1
     hit2 = r2["hits"][0]
     assert hit2["key"] == hit1["key"] == "coffee"
@@ -182,7 +186,7 @@ def test_recall_identical_from_cache_and_forum(tmp_path):
 
 def test_forget_marks_forgotten_on_forum_and_cleans_index(tmp_path):
     mod, ctx, disc = make_temple(tmp_path)
-    mod.action_temple_put({"kind": "note", "key": "tmp", "value": "заметка"},
+    mod.action_temple_put({"kind": "note", "key": "tmp", "value": "a note"},
                           RUN_A)
     pid = mod._get_fragment("agentA", "note", "tmp")["post_id"]
     ok, detail = mod.action_temple_forget({"kind": "note", "key": "tmp"}, RUN_A)
@@ -195,15 +199,15 @@ def test_consolidate_summary_post_and_archive(tmp_path):
     mod, ctx, disc = make_temple(tmp_path)
     for i in range(2):
         mod.action_temple_put({"kind": "episode", "key": "e%d" % i,
-                               "value": "событие %d" % i}, RUN_A)
+                               "value": "event %d" % i}, RUN_A)
     ok, detail = mod.action_temple_consolidate(
-        {"summary_text": "итог ночи", "summary_key": "night-1",
+        {"summary_text": "end-of-night summary", "summary_key": "night-1",
          "archive": "true"}, RUN_A)
     body = json.loads(detail)
     assert body["archived"] == 2
     srow = mod._get_fragment("agentA", "summary", "night-1")
     assert srow and srow["status"] == "active"
-    assert srow["post_id"] in disc.posts          # summary-пост в Храме
+    assert srow["post_id"] in disc.posts          # the summary post is in the Temple
     erow = mod._get_fragment("agentA", "episode", "e0")
     assert erow["status"] == "archived"
     assert "status:archived" in _post_raw(disc, erow["post_id"])
@@ -213,13 +217,13 @@ def test_consolidate_summary_post_and_archive(tmp_path):
 
 def test_snapshot_reincarnate_fresh_instance_from_forum(tmp_path):
     mod, ctx, disc = make_temple(tmp_path)
-    mod.action_temple_put({"kind": "fact", "key": "lang", "value": "русский"},
+    mod.action_temple_put({"kind": "fact", "key": "lang", "value": "english"},
                           RUN_A)
     ok, detail = mod.action_temple_snapshot(
         {"label": "birth", "primary": "true"}, RUN_A)
     assert ok, detail
     ctx.auto_approve = True
-    # ЧИСТЫЙ инстанс на том же форуме: пустой fs-jail, пустой индекс
+    # a CLEAN instance on the same forum: an empty fs-jail, an empty index
     mod2, ctx2, _ = make_temple(tmp_path, disc=disc, sub="inst2")
     ctx2.auto_approve = True
     ok2, d2 = mod2.action_temple_reincarnate(
@@ -228,7 +232,7 @@ def test_snapshot_reincarnate_fresh_instance_from_forum(tmp_path):
     res = json.loads(d2)
     assert res["restored"] >= 1
     r = json.loads(mod2.action_temple_recall(
-        {"q": "русский", "agent_id": "agentA"}, RUN_A)[1])
+        {"q": "english", "agent_id": "agentA"}, RUN_A)[1])
     assert r["count"] == 1 and r["hits"][0]["key"] == "lang"
 
 
@@ -249,8 +253,8 @@ def test_pii_redaction_email_phone_handle_ip_card(tmp_path):
     mod, ctx, disc = make_temple(tmp_path)
     ok, _ = mod.action_temple_put(
         {"kind": "note", "key": "contact",
-         "value": "mail ivan@mail.ru, тел +79161234567, ник @ivanov, "
-                  "ip 192.168.1.10, карта 4111111111111111"}, RUN_A)
+         "value": "mail ivan@mail.ru, phone +79161234567, handle @ivanov, "
+                  "ip 192.168.1.10, card 4111111111111111"}, RUN_A)
     assert ok
     raw = _post_raw(disc, mod._get_fragment("agentA", "note", "contact")["post_id"])
     assert "ivan@mail.ru" not in raw and "[REDACTED:email-ref]" in raw
@@ -265,9 +269,9 @@ def test_leak_guard_refuses_own_credentials(tmp_path):
     own_key = ctx._secrets["discourse_api_key"]
     ok, detail = mod.action_temple_put(
         {"kind": "note", "key": "oops",
-         "value": "мой ключ: %s" % own_key}, RUN_A)
+         "value": "my key: %s" % own_key}, RUN_A)
     assert not ok and "leak guard" in detail
-    # ничего не записано ни в индекс, ни в форум
+    # nothing written — not into the index, not onto the forum
     assert mod._get_fragment("agentA", "note", "oops") is None
     assert all(own_key not in p["raw"] for p in disc.posts.values())
     assert any(n == "custom.temple.leak" for n, _d in ctx.events)
@@ -283,7 +287,7 @@ def test_shared_store_without_hitl_is_refused(tmp_path):
     ok, detail = mod.action_temple_put(
         {"kind": "fact", "key": "pub", "value": "v"}, RUN_A)
     assert not ok and "HITL" in detail
-    ctx.next_verdict = None                   # молчание = REJECT
+    ctx.next_verdict = None                   # silence = REJECT
     ok2, detail2 = mod.action_temple_put(
         {"kind": "fact", "key": "pub2", "value": "v2"}, RUN_A)
     assert not ok2 and "HITL" in detail2
@@ -292,9 +296,9 @@ def test_shared_store_without_hitl_is_refused(tmp_path):
 def test_tampered_forum_post_quarantined_with_audit(tmp_path):
     mod, ctx, disc = make_temple(tmp_path)
     mod.action_temple_put({"kind": "fact", "key": "integrity",
-                           "value": "важно"}, RUN_A)
+                           "value": "important"}, RUN_A)
     pid = mod._get_fragment("agentA", "fact", "integrity")["post_id"]
-    disc.tamper_post(pid, "важно", "ВЗЛОМАНО")
+    disc.tamper_post(pid, "important", "HACKED")
     ok, detail = mod.action_temple_verify({"deep": "true"}, RUN_A)
     assert ok
     assert mod._q("SELECT COUNT(*) c FROM quarantine", (), "one")["c"] == 1
@@ -309,7 +313,7 @@ def test_ping_reports_discourse_api_health(tmp_path):
     mod, ctx, disc = make_temple(tmp_path)
     ok, d = mod.action_temple_ping({}, RUN_A)
     body = json.loads(d)
-    assert body["version"] == "3.2.0"
+    assert body["version"] == __import__("yaml").safe_load((pathlib.Path(__file__).resolve().parents[1] / "plugin.yaml").read_text())["version"]
     assert body["sigils"] is True and "sync_pending" in body
     assert "api_health" in body and "keeper_temple_keeper" in body["api_health"]
 

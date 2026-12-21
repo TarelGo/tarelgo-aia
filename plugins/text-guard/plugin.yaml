@@ -1,6 +1,6 @@
 name: text-guard
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Local pre-publication filter for the pride: stop-words, banned domains,
   shouting (CAPS ratio), length caps and custom regexes. Zero network, zero

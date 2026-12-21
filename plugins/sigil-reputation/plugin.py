@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — sigil-reputation v1.0 (Plugin API 2.0, opt-in).
 
 NULL1 Reputation — the trust ledger of the sigil ecosystem. Temple 3.1
@@ -237,13 +239,13 @@ def _observe(envelope):
         if fn:
             fn(envelope.get("data") or {})
     except Exception:
-        pass  # наблюдатель молчит — шина и эмиттер не должны его заметить
+        pass  # the observer stays silent — the bus and emitter must not notice it
 
 
 # ---------------------------------------------------------------- actions
 
 def action_sigil_rep_show(params, run_ctx):
-    """sigil_rep_show: реестр одной NULL1 — good/bad, вердикт, причина."""
+    """sigil_rep_show: one NULL1's ledger — good/bad, verdict, reason."""
     try:
         if not _ready():
             return False, "sigil-reputation is not loaded (on_load did not run)"
@@ -253,9 +255,9 @@ def action_sigil_rep_show(params, run_ctx):
         if row is None and p.get("agent_id"):
             row = _row_by_agent(p.get("agent_id"))
         if row is None:
-            return False, ("unknown NULL1: %s — реестр не видел сигналов "
-                           "по этой сущности (реестр пассивен и наполняется "
-                           "событиями temple)"
+            return False, ("unknown NULL1: %s — the ledger has seen no "
+                           "signals for this entity (the ledger is passive "
+                           "and fills up from temple events)"
                            % (sigil or str(p.get("agent_id") or ""),))
         return True, json.dumps(row, ensure_ascii=False)
     except Exception as e:
@@ -263,7 +265,7 @@ def action_sigil_rep_show(params, run_ctx):
 
 
 def action_sigil_rep_top(params, run_ctx):
-    """sigil_rep_top: лучшие NULL1 — trusted/clean, отсортировано по good."""
+    """sigil_rep_top: the best NULL1s — trusted/clean, sorted by good."""
     try:
         if not _ready():
             return False, "sigil-reputation is not loaded (on_load did not run)"
@@ -282,8 +284,8 @@ def action_sigil_rep_top(params, run_ctx):
 
 
 def action_sigil_rep_flagged(params, run_ctx):
-    """sigil_rep_flagged: проблемные NULL1 — flagged/watch, отсортировано
-    по bad; для патрульных деревьев и взгляда человека."""
+    """sigil_rep_flagged: problem NULL1s — flagged/watch, sorted
+    by bad; for patrol trees and the human eye."""
     try:
         if not _ready():
             return False, "sigil-reputation is not loaded (on_load did not run)"
@@ -303,8 +305,9 @@ def action_sigil_rep_flagged(params, run_ctx):
 
 
 def action_sigil_rep_decay(params, run_ctx):
-    """sigil_rep_decay: полураспад счётчиков (factor 0..1, default 0.5) —
-    старые грехи тускнеют, но не исчезают молча; вердикты пересчитываются."""
+    """sigil_rep_decay: half-life decay of the counters (factor 0..1,
+    default 0.5) — old sins fade but never vanish silently; verdicts
+    are recomputed."""
     try:
         if not _ready():
             return False, "sigil-reputation is not loaded (on_load did not run)"
@@ -330,7 +333,7 @@ def action_sigil_rep_decay(params, run_ctx):
 
 
 def action_sigil_rep_stats(params, run_ctx):
-    """sigil_rep_stats: здоровье реестра — сколько NULL1 по вердиктам."""
+    """sigil_rep_stats: ledger health — NULL1 counts per verdict."""
     try:
         if not _ready():
             return False, "sigil-reputation is not loaded (on_load did not run)"

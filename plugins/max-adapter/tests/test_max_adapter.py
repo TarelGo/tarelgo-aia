@@ -28,7 +28,7 @@ def test_verdict_payload_parsing(mx):
     assert mx.parse_verdict_payload("tarelgo:reject:13") == ("reject", "13")
     assert mx.parse_verdict_payload("tarelgo:custom:report-7") == ("custom", "report-7")
     assert mx.parse_verdict_payload("something else") is None
-    assert mx.parse_command_text("одобрить 12") == ("approve", "12")
+    assert mx.parse_command_text("approve 12") == ("approve", "12")
     assert mx.parse_command_text("reject 13") == ("reject", "13")
     assert mx.parse_command_text("hello") is None
 
@@ -62,7 +62,7 @@ def test_text_command_verdict(mx, ctx):
     upd = {"update_type": "message_created",
            "message": {"sender": {"user_id": 777},
                        "recipient": {"chat_id": 555, "chat_type": "dialog"},
-                       "body": {"text": "отклонить 13"}, "mid": "mid.x",
+                       "body": {"text": "reject 13"}, "mid": "mid.x",
                        "timestamp": 1710000000}}
     mx.process_update(upd)
     assert ctx.resolved == [{"id": 13, "approved": False, "by": "tarelgo:max:777"}]
@@ -128,7 +128,7 @@ def test_text_limit_4000(mx):
 
 
 def test_intent_and_payload_clamped(mx):
-    keyboard, err = mx.build_keyboard([{"text": "✅ Одобрить", "payload": "tarelgo:approve:1",
+    keyboard, err = mx.build_keyboard([{"text": "✅ Approve", "payload": "tarelgo:approve:1",
                                         "intent": "positive"}])
     assert err is None
     btn = keyboard["payload"]["buttons"][0][0]
@@ -142,13 +142,13 @@ def test_send_calls_max_api_with_auth_header(mx, ctx, monkeypatch):
     mx.TARELGO.bind(ctx)
     ctx._secrets["max_bot_token"] = "tok"
     ctx._cfg["max_api_base"] = "https://platform-api2.max.ru"
-    ok, detail = mx.action_send({"chat_id": 555, "text": "привет"}, {})
+    ok, detail = mx.action_send({"chat_id": 555, "text": "hello"}, {})
     assert ok and "mid.test" in detail
     call = ctx.http_calls[-1]
     assert call["url"].startswith("https://platform-api2.max.ru/messages?chat_id=555")
     assert call["headers"]["Authorization"] == "tok"  # header, not query params
     body = json.loads(call["body"])
-    assert body["text"] == "привет" and body["notify"] is True
+    assert body["text"] == "hello" and body["notify"] is True
 
 
 def test_429_backoff(mx, ctx, monkeypatch):
@@ -276,13 +276,13 @@ def test_chat_read_native_history(mx, ctx):
     ctx.http_responses = [
         {"ok": True, "status": 200,
          "text": json.dumps({"messages": [
-             {"sender": {"user_id": 777}, "body": {"text": "первое"}, "timestamp": 1710000000},
-             {"sender": {"user_id": 888}, "body": {"text": "второе"}, "timestamp": 1710000600},
+             {"sender": {"user_id": 777}, "body": {"text": "first"}, "timestamp": 1710000000},
+             {"sender": {"user_id": 888}, "body": {"text": "second"}, "timestamp": 1710000600},
          ]})},
     ]
     ok, detail = mx.action_chat_read({"chat_id": 555, "count": 5}, {})
     assert ok
-    assert "первое" in detail and "второе" in detail
+    assert "first" in detail and "second" in detail
     call = ctx.http_calls[-1]
     assert call["url"].startswith("https://platform-api2.max.ru/messages?chat_id=555")
     assert "GET" == call["method"]

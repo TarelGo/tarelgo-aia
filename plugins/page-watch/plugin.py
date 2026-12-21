@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — page-watch: who moved my page (Plugin API 1.3).
 
 Diff monitoring without a single new dependency: the poller fetches the

@@ -1,5 +1,7 @@
 # tarelgo-github
 
+**Version:** 1.0.2 · **License:** MIT · **Author:** TarelGo
+
 The pride's GitHub integration. Trees **read and write GitHub** through
 explicit, capability-scoped actions; GitHub **events** arrive through the
 kernel's `/ingest/tarelgo-github` door and hand off into **real kernel

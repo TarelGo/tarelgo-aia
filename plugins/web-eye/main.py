@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — web-eye plugin v1.0.0 (Plugin API 2.x, official TarelGo Development pack).
 
 The eyes and hands of the pride. Consumer actions — booking a table, a cart,

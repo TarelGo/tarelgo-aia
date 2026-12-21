@@ -1,6 +1,6 @@
 name: reddit-publisher
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Reddit Publisher — submissions via the official Reddit OAuth API (script-app password grant, POST /r/{sub}/submit on the fixed oauth.reddit.com, self/link kinds, 300-char title guard, in-memory token cache with a clean 401 re-mint)
 entry: plugin.py
 permissions:

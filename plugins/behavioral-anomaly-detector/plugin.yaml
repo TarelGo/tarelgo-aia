@@ -1,6 +1,6 @@
 name: behavioral-anomaly-detector
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Wave S3 (security part 2): the drift sensor. Builds a behavioral
   fingerprint per agent from REAL outcomes — which tools it runs, in

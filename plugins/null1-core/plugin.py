@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — null1-core v1.1 (Plugin API 2.0, opt-in).
 
 The NULL1 flight deck: the entity-centric VIEWER, RETENTION MANAGER and
@@ -874,7 +876,7 @@ def _entity_filter(p):
     sigil = _sigil_norm(p.get("sigil"))
     if sigil:
         if not _sigil_valid(sigil):
-            return "", "", ("неверный формат NULL1: проверьте формат "
+            return "", "", ("invalid NULL1 format: check the format "
                             "NULL1-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-C "
                             "(%s…)" % sigil[:14])
         return sigil, "", ""
@@ -915,10 +917,10 @@ def _window_clause(hours, since, until):
 
 
 def action_null1_logs(params, run_ctx):
-    """null1_logs: логи конкретной сущности (NULL1) с фильтрами — level,
-    kind, период, поиск по тексту, корреляция; пагинация limit/offset.
-    Без sigil — обзор: кто вообще в деке (дерево «сущность → день →
-    события» начинается с уровня сущностей)."""
+    """null1_logs: the logs of a specific entity (NULL1) with filters —
+    level, kind, period, text search, correlation; limit/offset
+    pagination. Without sigil — the overview: who is in the deck at
+    all (the "entity → day → events" tree starts at entity level)."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
@@ -928,8 +930,9 @@ def action_null1_logs(params, run_ctx):
             return False, err
         hours = _period_hours(p)
         if hours < 0:
-            return False, ("плохой период: %r — форматы '24h', '7d', "
-                           "'30d', '2w' или часы числом" % str(p.get("period")))
+            return False, ("bad period: %r — formats '24h', '7d', "
+                           "'30d', '2w' or hours as a number"
+                           % str(p.get("period")))
         limit = max(1, min(1000, int(float(p.get("limit") or 100))))
         offset = max(0, min(1_000_000, int(float(p.get("offset") or 0))))
         if not sigil and not agent_id:
@@ -939,7 +942,7 @@ def action_null1_logs(params, run_ctx):
         if p.get("level"):
             lv = str(p["level"]).strip().lower()
             if lv not in LEVELS:
-                return False, ("неизвестный уровень %r — один из: %s"
+                return False, ("unknown level %r — one of: %s"
                                % (lv, ", ".join(LEVEL_ORDER)))
             where.append("level IN (?,?,?,?)")
             args += [x for x in LEVEL_ORDER if LEVELS[x] >= LEVELS[lv]] \
@@ -947,7 +950,7 @@ def action_null1_logs(params, run_ctx):
         kind = str(p.get("kind") or "").strip().lower()
         if kind:
             if not KIND_RE.match(kind):
-                return False, "плохой kind %r — a-z 0-9 _" % kind[:24]
+                return False, "bad kind %r — a-z 0-9 _" % kind[:24]
             where.append("kind=?")
             args.append(kind)
         needle = str(p.get("q") or "").strip().lower()
@@ -1006,7 +1009,7 @@ def _render_row(r):
 
 
 def _entity_overview(p, hours):
-    """No entity named: the top of the «сущность → день → события» tree —
+    """No entity named: the top of the "entity → day → events" tree —
     who is in the deck, how loud, when last seen."""
     where, args = [], []
     if hours and hours > 0:
@@ -1027,9 +1030,8 @@ def _entity_overview(p, hours):
     return True, json.dumps({
         "mode": "overview",
         "entities": entities,
-        "hint": "передайте sigil (NULL1 целиком) или agent_id, чтобы "
-                "развернуть дерево «сущность → день → события» "
-                "конкретной сущности",
+        "hint": "pass a sigil (the full NULL1) or an agent_id to expand "
+                "the \"entity → day → events\" tree of that entity",
         "health": _health_summary(),
     }, ensure_ascii=False)
 
@@ -1042,8 +1044,8 @@ def _health_summary():
 
 
 def action_null1_logs_tail(params, run_ctx):
-    """null1_logs_tail: последние N записей сущности (NULL1 или agent_id)
-    — компактная лента для быстрого взгляда."""
+    """null1_logs_tail: the last N records of an entity (NULL1 or
+    agent_id) — a compact feed for a quick look."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
@@ -1052,15 +1054,15 @@ def action_null1_logs_tail(params, run_ctx):
         if err:
             return False, err
         if not sigil and not agent_id:
-            return False, ("укажите sigil (NULL1) или agent_id — чей хвост "
-                           "показать")
+            return False, ("provide a sigil (NULL1) or an agent_id — "
+                           "whose tail to show")
         n = max(1, min(500, int(float(p.get("n") or 50))))
         where = ["sigil=?"] if sigil else ["agent_id=?"]
         args = [sigil or agent_id]
         if p.get("level"):
             lv = str(p["level"]).strip().lower()
             if lv not in LEVELS:
-                return False, "неизвестный уровень %r" % lv
+                return False, "unknown level %r" % lv
             where.append("level IN (?,?,?,?)")
             args += [x for x in LEVEL_ORDER if LEVELS[x] >= LEVELS[lv]] \
                 or ["error"]
@@ -1078,9 +1080,9 @@ def action_null1_logs_tail(params, run_ctx):
 
 
 def action_null1_logs_summary(params, run_ctx):
-    """null1_logs_summary: агрегат по сущности за период — сколько ошибок,
-    сколько tool-call'ов, топ ошибок, последняя активность, доля
-    warn/error."""
+    """null1_logs_summary: the per-entity aggregate over a period — how
+    many errors, how many tool-calls, the top errors, the last
+    activity, the warn/error share."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
@@ -1089,11 +1091,11 @@ def action_null1_logs_summary(params, run_ctx):
         if err:
             return False, err
         if not sigil and not agent_id:
-            return False, ("укажите sigil (NULL1) или agent_id — чью сводку "
-                           "собрать")
+            return False, ("provide a sigil (NULL1) or an agent_id — "
+                           "whose summary to build")
         hours = _period_hours(p) or 24.0
         if hours < 0:
-            return False, "плохой период: %r" % str(p.get("period"))
+            return False, "bad period: %r" % str(p.get("period"))
         since = time.strftime("%Y-%m-%dT%H:%M:%S",
                               time.localtime(time.time() - hours * 3600))
         base = "sigil=?" if sigil else "agent_id=?"
@@ -1143,9 +1145,9 @@ def action_null1_logs_summary(params, run_ctx):
 
 
 def action_null1_logs_export(params, run_ctx):
-    """null1_logs_export: выгрузка логов сущности (jsonl|md) в fs-jailed
-    exports/. Дека хранит уже почищенные капсулы — выгрузка чиста по
-    построению (без секретов, DLP)."""
+    """null1_logs_export: export an entity's logs (jsonl|md) into the
+    fs-jailed exports/. The deck stores already-scrubbed capsules —
+    the export is clean by construction (no secrets, DLP)."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
@@ -1154,11 +1156,11 @@ def action_null1_logs_export(params, run_ctx):
         if err:
             return False, err
         if not sigil and not agent_id:
-            return False, ("укажите sigil (NULL1) или agent_id — что "
-                           "выгружать")
+            return False, ("provide a sigil (NULL1) or an agent_id — "
+                           "what to export")
         fmt = str(p.get("format") or "jsonl").strip().lower()
         if fmt not in ("jsonl", "md"):
-            return False, "плохой формат %r — jsonl | md" % fmt[:16]
+            return False, "bad format %r — jsonl | md" % fmt[:16]
         hours = _period_hours(p)
         where = ["sigil=?"] if sigil else ["agent_id=?"]
         args = [sigil or agent_id]
@@ -1191,7 +1193,7 @@ def action_null1_logs_export(params, run_ctx):
                         fh.write("- " + _render_row(r) + "\n")
                     fh.write("\n")
         size = path.stat().st_size
-        return True, ("выгружено %d записей %s → %s (%d байт)"
+        return True, ("exported %d record(s) %s → %s (%d bytes)"
                       % (len(rows), _entity_label(sigil, agent_id), name,
                          size))
     except Exception as e:
@@ -1264,11 +1266,12 @@ def _archive_protected(rows):
 
 
 def action_null1_gc(params, run_ctx):
-    """null1_gc: чистка деки по политикам. dry_run по умолчанию — план
-    без удаления; apply требует ЯВНО apply=true И dry_run=false (и
-    вежливо отказывается трогать never_delete_kinds насильно).
-    Каждая применённая чистка → запись logs_pruned в шину
-    (custom.logs.pruned — security-audit журналирует) + капсула в деке."""
+    """null1_gc: deck cleanup per the policies. dry_run by default — a
+    plan without deletion; apply requires EXPLICIT apply=true AND
+    dry_run=false (and it politely refuses to touch never_delete_kinds
+    by force). Every applied pass → a logs_pruned entry on the bus
+    (custom.logs.pruned — security-audit journals it) + a capsule in
+    the deck."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
@@ -1280,9 +1283,9 @@ def action_null1_gc(params, run_ctx):
                    not in ("0", "false", "no")) if dry_explicit else \
             _cfg("gc_default_dry_run", "1") != "0"
         if apply and dry_run:
-            return False, ("null1_gc: apply требует ЯВНО apply=true И "
-                           "dry_run=false — чистка, отвечающая 'да' на "
-                           "случайный вызов, стирает доказательства")
+            return False, ("null1_gc: apply requires EXPLICIT apply=true "
+                           "AND dry_run=false — a cleanup that says 'yes' "
+                           "to an accidental call erases evidence")
         force_protected = str(p.get("force_protected") or "").strip().lower() \
             in ("1", "true", "yes")
         if force_protected:
@@ -1306,9 +1309,9 @@ def action_null1_gc(params, run_ctx):
                                 "kinds)")
             except Exception:
                 pass
-            return False, ("ОТКАЗ: never_delete_kinds "
-                           "(%s) неприкосновенны — они архивируются, но "
-                           "не удаляются. Этот отказ и есть аудит."
+            return False, ("REFUSED: never_delete_kinds "
+                           "(%s) are untouchable — they are archived, "
+                           "never deleted. This refusal IS the audit."
                            % ", ".join(sorted(_never_delete_kinds())))
         now = time.time()
         expired_rows, expired_plan = _expired_rows(now)
@@ -1324,10 +1327,10 @@ def action_null1_gc(params, run_ctx):
             "expired_rows": len(expired_rows),
             "expired_bytes": sum(r["bytes"] or 0 for r in expired_rows),
             "protected_rows": len(protected_rows),
-            "protected_note": "архивируются в .gz, не удаляются",
+            "protected_note": "archived into .gz, never deleted",
             "quota_offenders": offenders[:20],
-            "quota_prune_note": "старые debug/info первыми (FIFO), "
-                                "error — последним",
+            "quota_prune_note": "oldest debug/info first (FIFO), "
+                                "error last",
             "archive_keep_days": float(_cfg("archive_keep_days", "0") or 0),
         }
         if not dry_run:
@@ -1390,9 +1393,9 @@ def action_null1_gc(params, run_ctx):
             run_ctx.setdefault("vars", {})["null1"] = merged
         except Exception:
             pass
-        verb = "ПЛАН (ничего не удалено)" if dry_run else "ВЫПОЛНЕНО"
-        return True, ("null1_gc %s — просрочено %d записей (%s), "
-                      "защищённых %d (→ архив), нарушителей квоты %d "
+        verb = "PLAN (nothing deleted)" if dry_run else "DONE"
+        return True, ("null1_gc %s — %d expired record(s) (%s), "
+                      "%d protected (→ archive), %d quota offender(s) "
                       "→ {null1.gc}"
                       % (verb, plan["expired_rows"],
                          json.dumps(plan["expired"], ensure_ascii=False),
@@ -1419,9 +1422,9 @@ def _archive_stats():
 
 
 def action_null1_gc_status(params, run_ctx):
-    """null1_gc_status: сколько места занимает дека, что просрочено, кто
-    нарушает квоты, что в архиве, когда была последняя чистка и жив ли
-    источник (tarelgo-logs)."""
+    """null1_gc_status: how much space the deck takes, what is expired,
+    who breaks the quotas, what is in the archive, when the last
+    cleanup ran and whether the source (tarelgo-logs) is alive."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
@@ -1460,12 +1463,12 @@ def action_null1_gc_status(params, run_ctx):
             "last_gc": json.loads(_kv_get("last_gc", "null") or "null"),
             "health": _health_summary(),
         }
-        head = ("null1-core: %d капсул (%d байт, база %d байт), "
-                "просрочено %d, источник %s"
+        head = ("null1-core: %d capsule(s) (%d bytes, db %d bytes), "
+                "%d expired, source %s"
                 % (row["c"], row["b"], db_bytes, len(expired_rows),
                    _health_summary()["sources"][SOURCE_RECORDER]))
         if _health_summary()["degraded"]:
-            head += " — DEGRADED (tarelgo-logs недоступен, дека продолжает)"
+            head += " — DEGRADED (tarelgo-logs unavailable, the deck keeps serving)"
         status["text"] = head
         merged = dict((run_ctx.get("vars") or {}).get("null1") or {})
         merged["status"] = status
@@ -1485,22 +1488,23 @@ def _budget_target(p):
     sigil = _sigil_norm(p.get("sigil"))
     if sigil:
         if not _sigil_valid(sigil):
-            return "", "", ("неверный формат NULL1: %s…" % sigil[:14])
+            return "", "", ("invalid NULL1 format: %s…" % sigil[:14])
         return sigil, "", ""
     cls = str(p.get("class") or "").strip().upper()
     if cls:
         if cls not in CLASSES:
-            return "", "", ("класс должен быть одним из: %s"
+            return "", "", ("class must be one of: %s"
                             % ", ".join(CLASSES))
         return "", f"class:{cls}", ""
-    return "", "", "укажите sigil (NULL1 целиком) или class=CORE|PLUGIN|OTHER"
+    return "", "", "provide a sigil (the full NULL1) or class=CORE|PLUGIN|OTHER"
 
 
 def action_null1_limit_set(params, run_ctx):
-    """null1_limit_set: задать лимит одной сущности (sigil) или целого
-    класса (class=CORE|PLUGIN|OTHER) — tokens_per_day, cost_per_month
-    (USD за месяц), tool_calls_per_min. 0 = лимит выключен. Сохраняется
-    в kv и действует сразу (следующий вызов уже под ним)."""
+    """null1_limit_set: set a limit for one entity (sigil) or a whole
+    class (class=CORE|PLUGIN|OTHER) — tokens_per_day, cost_per_month
+    (USD per month), tool_calls_per_min. 0 = the limit is off.
+    Persisted in kv, effective immediately (the next call is already
+    under it)."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
@@ -1518,12 +1522,12 @@ def action_null1_limit_set(params, run_ctx):
             try:
                 num = max(0.0, float(value))
             except (TypeError, ValueError):
-                return False, ("плохое значение %s=%r — число >= 0"
+                return False, ("bad value %s=%r — a number >= 0"
                                % (key, value))
             slot[key] = num
             applied[key] = num
         if not applied:
-            return False, ("нечего менять: передайте хотя бы один из "
+            return False, ("nothing to change: pass at least one of "
                            + ", ".join(LIMIT_KEYS))
         _kv_set("null1:limit_overrides", json.dumps(overrides,
                                                     ensure_ascii=False))
@@ -1539,7 +1543,7 @@ def action_null1_limit_set(params, run_ctx):
             "target": target, "rclass": rclass,
             "applied": applied, "effective": eff,
             "enforcement": _enforcement(),
-            "text": "лимиты %s обновлены: %s (режим %s)"
+            "text": "limits of %s updated: %s (mode %s)"
                     % (target, json.dumps(applied), _enforcement()),
         }, ensure_ascii=False)
     except Exception as e:
@@ -1547,9 +1551,9 @@ def action_null1_limit_set(params, run_ctx):
 
 
 def action_null1_limit_get(params, run_ctx):
-    """null1_limit_get: действующие лимиты (override → класс → дефолт),
-    текущее потребление и режим enforcement. Без sigil — вся таблица:
-    дефолты по классам + список оверрайдов."""
+    """null1_limit_get: the effective limits (override → class →
+    default), the current usage and the enforcement mode. Without
+    sigil — the whole table: class defaults + the override list."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
@@ -1557,7 +1561,7 @@ def action_null1_limit_get(params, run_ctx):
         sigil = _sigil_norm(p.get("sigil"))
         if sigil:
             if not _sigil_valid(sigil):
-                return False, "неверный формат NULL1: %s…" % sigil[:14]
+                return False, "invalid NULL1 format: %s…" % sigil[:14]
             eff, rclass = _effective_limits(sigil)
             totals = _usage_totals(sigil)
             deny, _breached = _over_limits(totals, eff)
@@ -1580,15 +1584,15 @@ def action_null1_limit_get(params, run_ctx):
 
 
 def action_null1_limit_check(params, run_ctx):
-    """null1_limit_check: «если бы вызов случился сейчас — прошёл бы?» —
-    текущее потребление vs лимиты, запас (headroom), список deny."""
+    """null1_limit_check: "if the call happened right now — would it
+    pass?" — current usage vs the limits, headroom, the deny list."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
         p = params or {}
         sigil = _sigil_norm(p.get("sigil"))
         if not sigil or not _sigil_valid(sigil):
-            return False, "укажите sigil (NULL1 целиком)"
+            return False, "provide a sigil (the full NULL1)"
         eff, rclass = _effective_limits(sigil)
         totals = _usage_totals(sigil)
         deny, breached = _over_limits(totals, eff)
@@ -1642,18 +1646,19 @@ def _usage_rows(sigil, period, hours):
 
 
 def action_null1_usage(params, run_ctx):
-    """null1_usage: расход сущности (sigil) или классов за период
-    (period=day|week|month) — tokens, cost_usd, llm/tool/hitl счётчики."""
+    """null1_usage: the spend of an entity (sigil) or the classes over
+    a period (period=day|week|month) — tokens, cost_usd,
+    llm/tool/hitl counters."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
         p = params or {}
         period = str(p.get("period") or "day").strip().lower()
         if period not in ("day", "week", "month"):
-            return False, "период — day|week|month, а не %r" % period[:16]
+            return False, "period is day|week|month, not %r" % period[:16]
         sigil = _sigil_norm(p.get("sigil"))
         if sigil and not _sigil_valid(sigil):
-            return False, "неверный формат NULL1: %s…" % sigil[:14]
+            return False, "invalid NULL1 format: %s…" % sigil[:14]
         where, args = _usage_rows(sigil, period, 0)
         cond = (" WHERE " + " AND ".join(where)) if where else ""
         row = _q("SELECT COALESCE(SUM(tokens),0) t, COALESCE(SUM(cost_mus),0) c,"
@@ -1667,8 +1672,8 @@ def action_null1_usage(params, run_ctx):
             "llm_calls": int(row["l"] or 0),
             "tool_calls": int(row["tl"] or 0),
             "hitl_calls": int(row["h"] or 0),
-            "prices_note": "cost по config provider_prices (USD за 1M токенов); "
-                           "незаполненные провайдеры стоят 0",
+            "prices_note": "cost per the provider_prices config (USD per "
+                           "1M tokens); unpriced providers cost 0",
         }
         if not sigil:
             by_class = {}
@@ -1699,15 +1704,15 @@ def action_null1_usage(params, run_ctx):
 
 
 def action_null1_report(params, run_ctx):
-    """null1_report: сводный отчёт по бюджетам за период — кто сколько
-    потратил, у кого лимиты нарушены, чей вызов заблокирован (hard)."""
+    """null1_report: the budget summary over a period — who spent how
+    much, whose limits are breached, whose call is blocked (hard)."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
         p = params or {}
         period = str(p.get("period") or "day").strip().lower()
         if period not in ("day", "week", "month"):
-            return False, "период — day|week|month, а не %r" % period[:16]
+            return False, "period is day|week|month, not %r" % period[:16]
         snap = _snapshot_read()
         sigils_state = snap.get("sigils") if isinstance(snap.get("sigils"), dict) else {}
         entities = []
@@ -1741,20 +1746,20 @@ def action_null1_report(params, run_ctx):
 
 
 def action_null1_top(params, run_ctx):
-    """null1_top: топ потребителей за период по метрике (tokens|cost|tool|hitl)."""
+    """null1_top: the top consumers over a period by metric (tokens|cost|tool|hitl)."""
     try:
         if not _ready():
             return False, "null1-core is not loaded (on_load did not run)"
         p = params or {}
         period = str(p.get("period") or "day").strip().lower()
         if period not in ("day", "week", "month"):
-            return False, "период — day|week|month, а не %r" % period[:16]
+            return False, "period is day|week|month, not %r" % period[:16]
         metric = str(p.get("metric") or "tokens").strip().lower()
         col = {"tokens": "SUM(tokens)", "cost": "SUM(cost_mus)",
                "tool": "SUM(tool)", "tool_calls": "SUM(tool)",
                "hitl": "SUM(hitl)", "llm": "SUM(llm)"}.get(metric)
         if not col:
-            return False, ("метрика — tokens|cost|tool|hitl|llm, а не %r"
+            return False, ("metric is tokens|cost|tool|hitl|llm, not %r"
                            % metric[:24])
         try:
             n = max(1, min(50, int(float(p.get("n") or 10))))

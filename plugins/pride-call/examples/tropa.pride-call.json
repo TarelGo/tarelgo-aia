@@ -1,6 +1,6 @@
 {
-  "name": "pride-call: позвонить и напомнить",
-  "description": "Тропа: проверить лимит, человек одобряет ЗВОНОК отдельным wait_approval, звонок уходит в отложенные, tarelgo-pridecall-hitl звонит после approve, статус проверяем pc_status.",
+  "name": "pride-call: call and remind",
+  "description": "Trail: check the limit, a human approves the CALL via a separate wait_approval, the call is queued, tarelgo-pridecall-hitl dials after approve, status checked with pc_status.",
   "tree": {
     "op": "THEN",
     "steps": [
@@ -14,7 +14,7 @@
         "act": "wait_approval",
         "params": {
           "via": "max",
-          "prompt": "Позвонить +79•••4567 и сказать: «совещание закончилось, можно забирать с садика». Одобрить?"
+          "prompt": "Call +79•••4567 and say: 'the meeting is over, you can pick the kid up from daycare'. Approve?"
         }
       },
       {
@@ -22,7 +22,7 @@
         "act": "pc_call",
         "params": {
           "to": "+79001234567",
-          "message": "Совещание закончилось. Можно забирать из садика.",
+          "message": "The meeting is over. You can pick the kid up from daycare.",
           "hitl": true
         }
       },

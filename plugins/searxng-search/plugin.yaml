@@ -1,6 +1,6 @@
 name: searxng-search
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: >
   The pride's eyes: web research through YOUR self-hosted SearXNG instance
   (metasearch, no API keys, no third parties). Results land in a run

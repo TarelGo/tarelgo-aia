@@ -1,4 +1,4 @@
-"""nest/backup.py — cron-friendly backup + restore (ТЗ 3.11).
+"""nest/backup.py — cron-friendly backup + restore (spec 3.11).
 
 Backup: tar.gz every instance data_dir + nest.db + issuer.db into
 backups/<date>/, prune older than keep_days. No shell, no S3 (v1).
@@ -71,7 +71,7 @@ def _main():  # pragma: no cover - CLI path
 
 
 def restore_instance(cfg, slug, archive):
-    """Restore one instance data_dir from an archive (ТЗ 3.11)."""
+    """Restore one instance data_dir from an archive (spec 3.11)."""
     target_root = str(cfg.instances_root)
     dest = os.path.join(target_root, slug)
     if not os.path.exists(archive):

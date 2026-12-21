@@ -1,6 +1,6 @@
 name: mobile-bridge
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Official TarelGo Development plugin (free) — the schema-driven UI bridge
   between the orchestrator and TarelGo Mobile (the native Flutter app).

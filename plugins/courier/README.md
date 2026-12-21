@@ -1,5 +1,7 @@
 # courier — email and digests for TarelGo AIA
 
+**Version:** 1.0.3 · **License:** MIT · **Author:** TarelGo
+
 Official TarelGo Development plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 The adapters are the *voice*, github-bridge the *hands*, web-eye the *eyes*;
 **courier is the pride's carrier pigeon**: it reads the inbox, classifies

@@ -1,6 +1,6 @@
 name: whatsapp-adapter
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Free TarelGo AIA adapter (community pack): WhatsApp Cloud API transport for
   the kernel contract message.send / hitl.request / chat.read — wa_send,

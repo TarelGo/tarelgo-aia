@@ -1,5 +1,7 @@
 # example-hello (free reference plugin, Plugin API >= 1.2)
 
+**Version:** 1.1.1 · **License:** MIT · **Author:** TarelGo
+
 The minimal, deliberately boring reference plugin for TarelGo AIA. It does
 one safe thing: registers the `hello_ping` action, greets the event bell on
 load and says goodbye on unload. Ships **disabled** — enable it from the

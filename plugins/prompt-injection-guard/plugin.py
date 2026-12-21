@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — prompt-injection-guard v1.0 (Plugin API 2.0, default ON).
 
 The flagship free security plugin. Vulnerability class: indirect prompt

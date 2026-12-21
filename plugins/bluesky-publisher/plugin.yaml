@@ -1,6 +1,6 @@
 name: bluesky-publisher
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Bluesky Publisher — content publishing via the ATProtocol (app-password session, com.atproto.repo.createRecord, reply threading, lang tags); bsky.social by default, custom PDS only via allowed_hosts
 entry: plugin.py
 permissions:

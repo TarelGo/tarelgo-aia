@@ -1,6 +1,6 @@
 name: plugin-supply-chain-guard
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Wave S4 (security finale): the supply-chain watcher (part1 spec 2.2).
   Pins a SHA-256 fingerprint of every loaded plugin's manifest + entry

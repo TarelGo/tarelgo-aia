@@ -1,5 +1,7 @@
 # reddit-publisher (content.publish → `reddit_post`)
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 Submits posts through the **official Reddit OAuth API** (`POST
 https://oauth.reddit.com/r/{sub}/submit`). Hosts are fixed
 (`www.reddit.com` for the token door, `oauth.reddit.com` for the API) —

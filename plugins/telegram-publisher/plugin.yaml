@@ -1,6 +1,6 @@
 name: telegram-publisher
-version: 1.0.0
-api: ">=1.2"
+version: 1.0.1
+api: ">=2.1"
 description: TarelGo Telegram Publisher — content publishing to channels and groups through the Bot API (formatted posts, silent mode, preview control), draft-first via wait_approval; ops alerts stay with notify-hub
 entry: plugin.py
 permissions:

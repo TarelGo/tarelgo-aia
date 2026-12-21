@@ -1,6 +1,6 @@
 name: tunnel-keeper
-version: 1.0.0
-api: ">=2.0"
+version: 1.0.1
+api: ">=2.1"
 description: >
   Tunnel Keeper — SSH port forwarding supervisor for TarelGo AIA: the
   DOMAIN-FREE way to reach admin panels that live on plain ports (Nest
@@ -32,38 +32,78 @@ permissions:
   fs: true
   config:
     - {key: ssh_binary, title: "ssh binary (empty = auto-detect)", default: "",
-       tip: "Путь к ssh. Пусто (по умолчанию) — авто-поиск: shutil.which('ssh'), на Windows ещё C:\\Windows\\System32\\OpenSSH\\ssh.exe. Встроенный OpenSSH есть в Windows 10 начиная с 1809."}
+       tip: "Path to ssh. Empty (default) — auto-detect: shutil.which('ssh'),
+       plus C:\\Windows\\System32\\OpenSSH\\ssh.exe on Windows. OpenSSH ships
+       with Windows 10 starting with build 1809."}
     - {key: supervisor_enabled, title: "Supervisor thread (0/1)", default: "1",
-       tip: "1 (по умолчанию) — поток-супервизор держит туннели: авто-подъём auto_up, рестарт с бэккофом, разбор ops-команд панели. 0 — только ручные tunnel_up/tunnel_down."}
+       tip: "1 (default) — a supervisor thread keeps tunnels up: auto-raising
+       auto_up tunnels, restart with backoff, processing panel ops commands.
+       0 — only manual tunnel_up/tunnel_down."}
     - {key: check_interval_sec, title: "Reconcile interval (sec)", default: "15",
-       tip: "Как часто супервизор сверяет желаемое состояние с фактом (5-600). Слишком часто — лишние системные вызовы, слишком редко — дольше замечать падение."}
+       tip: "How often the supervisor reconciles desired state against reality
+       (5-600). Too often — needless system calls; too rarely — a fall is
+       noticed later."}
     - {key: ops_poll_sec, title: "Panel-ops poll (sec)", default: "1.0",
-       tip: "Как часто супервизор забирает команды панели из очереди ops (0.2-10). В этом же такте живут ручные команды из трейлов."}
+       tip: "How often the supervisor drains panel commands from the ops queue
+       (0.2-10). Manual commands from trails ride the same tick."}
     - {key: bind_local, title: "Local bind address", default: "127.0.0.1",
-       tip: "IP, на котором открываются локальные концы туннелей. 127.0.0.1 (по умолчанию) — доступ только с этой машины. 0.0.0.0 открывает порты в LAN — только осознанно, в журнале будет предупреждение."}
-    - {key: allow_remote_any, title: "Allow remote hosts beyond loopback (0/1)", default: "0",
-       tip: "0 (по умолчанию) — remote-конец туннеля только 127.0.0.1/localhost (админки на VPS слушают loopback). 1 — разрешить любые remote-хосты: для проходных туннелей host-to-host."}
+       tip: "IP where the local ends of tunnels open. 127.0.0.1 (default) —
+       access from this machine only. 0.0.0.0 exposes the ports to the LAN —
+       only deliberately; a warning will be journaled."}
+    - {key: allow_remote_any, title: "Allow remote hosts beyond loopback (0/1)",
+       default: "0",
+       tip: "0 (default) — the remote end of a tunnel is only
+       127.0.0.1/localhost (admin panels on VPS listen on loopback). 1 — allow
+       any remote hosts: for pass-through host-to-host tunnels."}
     - {key: max_tunnels, title: "Tunnel cap", default: "20",
-       tip: "Потолок числа туннелей (1-100). Каждый туннель — один ssh-процесс; 20 с запасом покрывают гнездо из 5 инстансов + issuer + запасные."}
+       tip: "Ceiling on the number of tunnels (1-100). Each tunnel is one ssh
+       process; 20 comfortably cover a nest of 5 instances + issuer + spares."}
     - {key: max_mappings, title: "Mappings per tunnel cap", default: "10",
-       tip: "Сколько пробросов портов максимум в одном туннеле (1-25). Один ssh может нести несколько -L сразу."}
+       tip: "How many port forwards one tunnel may hold at most (1-25). A
+       single ssh can carry several -L forwards at once."}
     - {key: restart_backoff_sec, title: "Restart backoff (sec)", default: "30",
-       tip: "Пауза перед повторным подъёмом упавшего auto_up-туннеля (10-3600). Экспоненты нет — фиксированный такт супервизора."}
+       tip: "Pause before re-raising a fallen auto_up tunnel (10-3600). No
+       exponent — a fixed supervisor tick."}
     - {key: max_restarts, title: "Auto-restart cap", default: "3",
-       tip: "Сколько раз подряд auto_up-туннель поднимается сам после падений (0-20). Дальше — статус failed и ручной tunnel_up; счетчик сбрасывается при успехе."}
+       tip: "How many times in a row an auto_up tunnel raises itself after
+       failures (0-20). Beyond that — status failed and a manual tunnel_up;
+       the counter resets on success."}
 actions:
-  - {name: tunnel_list, description: "Список туннелей с маппингами и живым состоянием; params.json=true — машиночитаемый JSON в detail", function: action_tunnel_list}
-  - {name: tunnel_add, description: "Добавить туннель: имя, ssh-хост/порт/пользователь, ключ-идентичность, auto_up, маппинги портов [local, remote_host, remote_port, label, open_path]; все значения через argv-гейты", function: action_tunnel_add}
-  - {name: tunnel_edit, description: "Правка туннеля по id/имени: любые поля + полная замена списка маппингов; неизвестные поля игнорируются", function: action_tunnel_edit}
-  - {name: tunnel_remove, description: "Удалить туннель (confirm='DELETE'): остановить процесс, убрать маппинги и состояние, записать журнал", function: action_tunnel_remove}
-  - {name: tunnel_up, description: "Поднять туннель сейчас (params.persist=true — ещё и включить auto_up навсегда); факт проверяется ExitOnForwardFailure и TCP-пробой локального порта", function: action_tunnel_up}
-  - {name: tunnel_down, description: "Остановить туннель: завершить ssh-процесс, статус stopped; auto_up не трогается (чтобы не поднял обратно — выключите в tunnel_edit)", function: action_tunnel_down}
-  - {name: tunnel_restart, description: "Перезапуск: tunnel_down + tunnel_up одним узлом", function: action_tunnel_restart}
-  - {name: tunnel_status, description: "Сводка: статус каждого туннеля (stopped/starting/up/failed/waiting), pid, время с момента, последняя ошибка, счетчик рестартов", function: action_tunnel_status}
-  - {name: tunnel_check, description: "TCP-проба локальных концов: реально ли слушается 127.0.0.1:<port> (2 c таймаут); params.json=true — JSON", function: action_tunnel_check}
-  - {name: tunnel_command, description: "Готовая ssh-команда для копирования (телефон, другая машина, терминал): точный argv, собранный из гейтнутых значений", function: action_tunnel_command}
-  - {name: tunnel_export, description: "Снимок адресной книги туннелей в JSON (туннели+маппинги, БЕЗ состояния и секретов) в fs-jailed exports/", function: action_tunnel_export}
-  - {name: tunnel_import, description: "Импорт снимка (params.snapshot — JSON-строка или объект; merge|replace; confirm='IMPORT'); значения проходят те же argv-гейты", function: action_tunnel_import}
+  - {name: tunnel_list, description: "List tunnels with mappings and live state;
+      params.json=true — machine-readable JSON in detail", function: action_tunnel_list}
+  - {name: tunnel_add, description: "Add a tunnel: name, ssh host/port/user,
+      key identity, auto_up, port mappings [local, remote_host, remote_port,
+      label, open_path]; all values pass the argv gates", function: action_tunnel_add}
+  - {name: tunnel_edit, description: "Edit a tunnel by id/name: any fields +
+      full replacement of the mapping list; unknown fields are ignored",
+      function: action_tunnel_edit}
+  - {name: tunnel_remove, description: "Remove a tunnel (confirm='DELETE'):
+      stop the process, drop mappings and state, journal it",
+      function: action_tunnel_remove}
+  - {name: tunnel_up, description: "Raise a tunnel now (params.persist=true —
+      also enable auto_up permanently); the fact is verified by
+      ExitOnForwardFailure and a TCP probe of the local port",
+      function: action_tunnel_up}
+  - {name: tunnel_down, description: "Stop a tunnel: terminate the ssh process,
+      status stopped; auto_up is untouched (so it does not raise it back —
+      turn it off in tunnel_edit)", function: action_tunnel_down}
+  - {name: tunnel_restart, description: "Restart: tunnel_down + tunnel_up as
+      one node", function: action_tunnel_restart}
+  - {name: tunnel_status, description: "Summary: each tunnel's status
+      (stopped/starting/up/failed/waiting), pid, time in state, last error,
+      restart counter", function: action_tunnel_status}
+  - {name: tunnel_check, description: "TCP probe of the local ends: is
+      127.0.0.1:<port> really listening (2 s timeout); params.json=true — JSON",
+      function: action_tunnel_check}
+  - {name: tunnel_command, description: "Ready-to-copy ssh command (phone,
+      another machine, a terminal): the exact argv assembled from gated
+      values", function: action_tunnel_command}
+  - {name: tunnel_export, description: "Snapshot of the tunnel address book as
+      JSON (tunnels+mappings, NO state or secrets) into fs-jailed exports/",
+      function: action_tunnel_export}
+  - {name: tunnel_import, description: "Import a snapshot (params.snapshot —
+      JSON string or object; merge|replace; confirm='IMPORT'); values pass the
+      same argv gates", function: action_tunnel_import}
 events:
   - custom.tunnel.up
   - custom.tunnel.down

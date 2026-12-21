@@ -1,6 +1,6 @@
 name: security-audit
-version: 1.3.1
-api: ">=2.0"
+version: 1.3.2
+api: ">=2.1"
 description: >
   The free, default-on flight recorder of TarelGo AIA. Subscribes to the
   kernel event bus and writes an append-only JSONL journal of every

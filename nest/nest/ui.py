@@ -1,4 +1,4 @@
-"""nest/ui.py — the dashboard (ТЗ 3.8): dark theme, RU/EN, vanilla JS,
+"""nest/ui.py — the dashboard (spec 3.8): dark theme, RU/EN, vanilla JS,
 no frameworks, no build step. One fetch layer over the Nest API, CSRF
 header on every mutation, polling every 10 s for statuses.
 """

@@ -1,4 +1,4 @@
-"""nest/instances.py — the instance lifecycle (ТЗ 3.4/3.5/3.10).
+"""nest/instances.py — the instance lifecycle (spec 3.4/3.5/3.10).
 
 create   -> dir under instances_root, OS user ws_<slug>, .env (600),
             hardened systemd unit (MemoryMax/CPUQuota/NoNewPrivileges/
@@ -7,7 +7,7 @@ create   -> dir under instances_root, OS user ws_<slug>, .env (600),
 start/stop/restart -> systemctl, verbs whitelisted, slug regex-gated
 status   -> systemctl show + instance /health (version) + disk usage
 delete   -> stop, archive data_dir, remove unit + user, audit
-autodiscover -> sync statuses from systemd on boot (ТЗ 3.4.4)
+autodiscover -> sync statuses from systemd on boot (spec 3.4.4)
 
 dry_run=True (tests/sandbox): every OS boundary (useradd, chown,
 systemctl) is replaced by an in-memory simulator; unit files and .env
@@ -61,7 +61,7 @@ CPUQuota={cpu_quota_percent}%
 Restart=on-failure
 RestartSec=3
 
-# hardening (ТЗ 3.10)
+# hardening (spec 3.10)
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
@@ -252,7 +252,7 @@ class InstanceManager:
 
     def reapply_limits(self):
         """Rewrite the systemd units of ALL existing instances with the
-        CURRENT limits (admin changed RAM/CPU in the dashboard) — the ТЗ
+        CURRENT limits (admin changed RAM/CPU in the dashboard) — the spec
         wants the limits to live on the unit, applied now, not next create."""
         mem = int(self.db.setting("memory_max_mb",
                                   self.cfg.defaults_memory_max_mb))
@@ -332,7 +332,7 @@ class InstanceManager:
             pass
 
     def _ensure_venv(self, data_dir):
-        """Instance venv from the shared AIA core checkout (ТЗ: systemd+venv).
+        """Instance venv from the shared AIA core checkout (spec: systemd+venv).
         Best effort at provision time — the unit still starts if a venv
         already exists on the host."""
         venv_dir = os.path.join(str(data_dir), "venv")
@@ -449,7 +449,7 @@ class InstanceManager:
         return archive
 
     def _archive(self, data_dir, slug):
-        """Delete = archive first (ТЗ 3.4.3): data_dir lands in backups."""
+        """Delete = archive first (spec 3.4.3): data_dir lands in backups."""
         bdir = os.path.join(str(self.cfg.backups_dir), "deleted")
         os.makedirs(bdir, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
@@ -462,7 +462,7 @@ class InstanceManager:
 
     # ------------------------------------------------------- autodiscover
     def autodiscover(self):
-        """Boot-time sync (ТЗ 3.4.4): systemd status -> db; orphan dirs
+        """Boot-time sync (spec 3.4.4): systemd status -> db; orphan dirs
         (present on disk, absent in db) are reported, never auto-imported."""
         synced = 0
         for row in self.db.q("SELECT slug, data_dir FROM instances"):
@@ -494,7 +494,7 @@ class InstanceManager:
 
     def env_of(self, slug):
         """Provisioning-time values Nest OWNS (TGA/PORT/paths). Nest never
-        exposes the .env file itself (ТЗ 3.10: instance secrets stay
+        exposes the .env file itself (spec 3.10: instance secrets stay
         instance-local; this returns only the non-secret provisioning
         fields it wrote)."""
         row = self.db.q("SELECT * FROM instances WHERE slug=?", (slug,), "one")

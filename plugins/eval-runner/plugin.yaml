@@ -1,8 +1,8 @@
 name: eval-runner
-version: 1.0.0
+version: 1.0.1
 api: ">=2.1"
 description: >
-  Trial — the eval harness (display name: Trial / Испытание). Golden cases
+  Trial — the eval harness (display name: Trial). Golden cases
   (input + pass criterion) run through the REAL kernel trail interpreter
   (the same code path as production), are scored by judges (exact /
   contains / regex / json_schema / llm_judge), and two runs are compared

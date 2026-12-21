@@ -1,5 +1,7 @@
 # ghost-publisher
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 **TarelGo Ghost Publisher** — posts through the Ghost Admin API with a
 staff **Admin API key**: the adapter mints a five-minute HS256 JWT
 (kid in the header, audience pinned to the API version) with Python

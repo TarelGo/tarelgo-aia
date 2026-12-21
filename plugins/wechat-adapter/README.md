@@ -1,5 +1,7 @@
 # wechat-adapter — WeChat Official Account transport for TarelGo AIA
 
+**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
+
 Free community plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 Thin kernel, thick plugins: this adapter implements the kernel transport
 contract without touching the kernel.
@@ -48,7 +50,7 @@ TTL is a REJECT (kernel fail-safe).
    (明文模式). The bridge echoes the GET verification and forwards every XML
    POST to the kernel ingest door.
 
-## Quotas (important — from the ТЗ)
+## Quotas (important — from the spec)
 
 - `access_token` API: 2000 calls/day (200 on test accounts) — the adapter
   caches the token and refreshes it at 90% of its 7200 s TTL;
@@ -77,19 +79,19 @@ python -m pytest tests/ -q
 Offline against a fake kernel context: signature, XML parsing, msgmenu
 registry, verdict mapping, token cache, quota errcodes.
 
-## Быстрый старт (RU)
+## Quick start
 
-1. Скопируй папку в `plugins/`, **Rescan** → **Enable**.
+1. Copy the folder into `plugins/`, **Rescan** → **Enable**.
 2. Secrets: `wx_appid`, `wx_appsecret`, `wx_token`.
 3. Config: `wx_hitl_openid`, `wx_admin_openids`.
-4. Запусти мост: `python main.py serve` (env `TARELGO_BRIDGE_WX_TOKEN`,
-   `TARELGO_BRIDGE_INGEST_URL` — полный ingest-URL из Plugins page).
-5. В консоли WeChat пропиши URL `https://<host>/webhook/wechat`, режим 明文.
-6. В Тропах: `{"act": "wait_approval", "params": {"prompt": "...", "via": "wechat"}}` —
-   карточка-меню придёт в WeChat, клик (EventKey) вернёт вердикт в Тропу.
+4. Start the bridge: `python main.py serve` (env `TARELGO_BRIDGE_WX_TOKEN`,
+   `TARELGO_BRIDGE_INGEST_URL` — the full ingest URL from the Plugins page).
+5. In the WeChat console set the URL `https://<host>/webhook/wechat`, plaintext mode (明文).
+6. In Trails: `{"act": "wait_approval", "params": {"prompt": "...", "via": "wechat"}}` —
+   the menu card arrives in WeChat, a click (EventKey) returns the verdict to the Trail.
 
-## Тестовый контур
+## Test account
 
-Тестовый Official Account (до 100 подписчиков): квоты 200/день на token и
-50 000/день на 客服. Для продакшена требуется верифицированное китайское
-юрлицо (Service Account).
+Test Official Account (up to 100 subscribers): quotas 200/day for the token API
+and 50 000/day for 客服 messages. Production requires a verified Chinese
+legal entity (Service Account).
