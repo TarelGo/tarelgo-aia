@@ -223,7 +223,7 @@ check_("apply without explicit dry_run=false refused",
 print("== null1-core: gc — apply ==")
 rc = run()
 ok, d = CORE.action_null1_gc({"apply": "true", "dry_run": "false"}, rc)
-check_("explicit apply runs", ok and "ВЫПОЛНЕНО" in d, d[:200])
+check_("explicit apply runs", ok and "DONE" in d, d[:200])
 check_("expired CORE debug gone (TTL 7d)",
        not rows(ev="tool.call.started"))
 check_("expired CORE error gone (TTL 365d)",
@@ -253,7 +253,7 @@ rc = run()
 ok, d = CORE.action_null1_gc({"apply": "true", "dry_run": "false",
                               "force_protected": "true"}, rc)
 check_("force_protected refused loudly",
-       not ok and "ОТКАЗ" in d and "security_audit" in d, d[:200])
+       not ok and "REFUSED" in d and "security_audit" in d, d[:200])
 check_("the refusal itself is audited (a kind=audit capsule)",
        len(rows(ev="null1.gc.refused")) == 1,
        str(len(rows(ev="null1.gc.refused"))))

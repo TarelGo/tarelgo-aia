@@ -1,0 +1,597 @@
+{# TarelGo AIA — THE PLUGIN DECK (dashboard wave, kernel untouched).
+
+   The 80-plugin wall becomes shelves: System on top (locked, confirm-to-
+   disable), then Categories & HITL / Actions & Connects / Observability /
+   Composition / Registry & Ecosystem / Other — collapsible, with counters.
+   Every card expands INLINE: config form (manifest schema + tips +
+   defaults), masked secrets, the action list with help, the security
+   surface, health probe (Test), links to the event bell and the journal.
+
+   Data sources (all EXISTING, nothing new for the kernel):
+     · the plugins table + manager (same as the classic page);
+     · POST /plugins/{name}/enable|disable|secret|config — untouched;
+     · POST /plugins/{name}/test — a read-only probe added next door
+       (routes_plugins.py): manifest parse + config/secret coverage +
+       recent event-bell lines. No plugin code is executed.
+   Category/system metadata comes from aia/web/plugin_catalog.py — the
+   manifest schema gate (aia/plugins/spec.py) is a closed set, so these
+   flags deliberately live in the web layer, not in plugin.yaml.
+
+   Client behaviour is vanilla JS, event delegation only (cards are moved
+   between shelves by the sort, listeners must survive). Search, filters
+   and sort run entirely client-side; mass enable/disable replays the
+   same endpoint forms the cards use, one plugin at a time, with the
+   session CSRF token. #}
+{% extends "base.html" %}
+{% set nav = 'plugins' %}
+{% block crumbs %}plugins · deck{% endblock %}
+{% block body %}
+<style>
+  /* ---- Plugin Deck, scoped. Reuses the ship tokens (badges, .led, .btn). */
+  .deck-controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .deck-controls input[type="search"] { flex: 1; min-width: 220px; width: auto; }
+  .deck-controls select { width: auto; min-width: 150px; }
+  .deck-count { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .deck-count b { color: var(--text); font-weight: 500; }
+  .deck-onboard { margin-top: 10px; }
+
+  .deck-sec { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 12px; }
+  .deck-sec > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 12px 16px; flex-wrap: wrap; }
+  .deck-sec > summary::-webkit-details-marker { display: none; }
+  .deck-sec > summary:hover { background: rgba(255, 255, 255, .03); border-radius: var(--radius); }
+  .ds-chev { color: var(--muted); transition: transform .15s; }
+  .deck-sec[open] .ds-chev { transform: rotate(90deg); }
+  .ds-title { color: var(--text); font-weight: 600; }
+  .ds-ico { width: 14px; height: 14px; flex-shrink: 0; }
+  .ds-blurb { margin: 0 16px 10px; }
+  .deck-cards { padding: 0 12px 12px; }
+  #deck-flat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 12px; }
+  #deck-flat-cards { padding: 0 12px 12px; }
+  .deck-hide { display: none !important; }
+
+  .pcard { border: 1px solid var(--line2); border-radius: 10px; background: var(--panel2); padding: 10px 12px; margin-bottom: 10px; }
+  .pcard:hover { border-color: rgba(34, 197, 94, .3); }
+  .pcard.st-quarantined { border-color: rgba(239, 68, 68, .45); }
+  .pc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pc-chev { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 2px 6px; transition: transform .15s; }
+  .pc-chev:hover { color: var(--text); }
+  .pc-open .pc-chev { transform: rotate(90deg); }
+  .pc-name { color: var(--text); }
+  /* the category chip rides on the card only in the flat (sorted) view:
+     inside the shelves the section header already says where you are */
+  .pc-catbadge { display: none; }
+  #deck-flat-cards .pc-catbadge { display: inline-block; }
+  .pc-sum { margin-top: 4px; color: var(--muted); font-size: 12px;
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pc-err { margin-top: 4px; color: var(--red); font-size: 12px; word-break: break-word; }
+  .pc-body { display: none; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .pc-open .pc-body { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; }
+  .pc-col { min-width: 0; }
+  .pc-col h4 { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+  .pc-col h4:first-child { margin-top: 0; }
+  .pc-tip { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+  .pc-acts { list-style: none; margin: 0; padding: 0; max-height: 210px; overflow-y: auto; }
+  .pc-acts li { padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .pc-acts li:last-child { border-bottom: none; }
+  .pc-acts .mono { color: var(--cyan); margin-right: 6px; }
+  .pc-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .pc-testout { grid-column: 1 / -1; border: 1px dashed var(--line2); border-radius: 8px; padding: 8px 10px; margin-top: 4px; }
+  .pc-testout:empty { display: none; }
+  .badge.st-on { color: var(--green); background: rgba(34, 197, 94, .12); border-color: rgba(34, 197, 94, .3); }
+  .badge.st-degraded { color: var(--amber); background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .3); }
+  .badge.st-quarantined { color: var(--red); background: rgba(239, 68, 68, .12); border-color: rgba(239, 68, 68, .3); }
+  .badge.st-off { color: var(--muted); background: rgba(255, 255, 255, .04); }
+  .led.led-off { background: var(--muted); opacity: .5; }
+
+  .deck-modal { position: fixed; inset: 0; background: rgba(3, 6, 12, .72); display: flex; align-items: center; justify-content: center; z-index: 600; }
+  .deck-modal.hidden { display: none; }
+  .dm-card { background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius); padding: 18px 20px; width: min(540px, 92vw); }
+  .dm-card h3 { margin-top: 0; }
+  .dm-card p { white-space: pre-line; }
+  .dm-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
+  @media (max-width: 900px) { .pc-open .pc-body { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .ds-chev, .pc-chev { transition: none !important; } }
+</style>
+
+<div class="card">
+  <div class="headrow">
+    <h2>Plugin Fleet
+      <span class="badge {{ 'green' if plugins_on else 'red' }}">{{ 'ON' if plugins_on else 'OFF (AIA_PLUGINS=0)' }}</span>
+    </h2>
+    <div class="filters">
+      <a class="btn ghost tiny" href="{{ panel }}/plugins?view=classic"
+         title="The previous sortable table view — everything on the deck stays available there">Classic table</a>
+      <button id="deck-massoff" class="btn danger tiny"
+              title="Turn every enabled plugin OUTSIDE the System shelf off — asks for confirmation first">Disable all non-system</button>
+      <form method="post" action="{{ panel }}/plugins/rescan" class="filters">
+        <input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn go">Rescan folder</button>
+      </form>
+    </div>
+  </div>
+  <p class="muted small">Plugin API <span class="mono">v{{ api_version }}</span> · hooks answer within
+    <span class="mono">{{ hook_timeout }}s</span> · plugin actions within <span class="mono">{{ action_timeout }}s</span> ·
+    a hung or crashing plugin is marked <span class="badge amber">degraded</span> and can never take the kernel down.
+    Drop a folder with <span class="mono">plugin.yaml</span> into <span class="mono wrap">{{ plugins_dir }}</span> and rescan.
+    Click <span class="mono">▸</span> on a card to expand its settings right here.</p>
+  <div class="deck-controls">
+    <input type="search" id="deck-q" placeholder="Search name, description, action…" autocomplete="off">
+    <select id="deck-filter" title="Filter the fleet">
+      <option value="all">All plugins</option>
+      <option value="enabled">Enabled only</option>
+      <option value="off">Off only</option>
+      <option value="system">System only</option>
+      <option value="nonsystem">Non-system only</option>
+      <option value="trouble">Degraded / quarantined</option>
+      <option value="new">New (last 7 days)</option>
+      <optgroup label="By category">
+        {% for g in deck.groups %}<option value="cat:{{ g.key }}">{{ g.title }}</option>{% endfor %}
+      </optgroup>
+    </select>
+    <select id="deck-sort" title="Sort the fleet">
+      <option value="cat">Sort: by category</option>
+      <option value="name">Sort: by name</option>
+      <option value="status">Sort: by status</option>
+      <option value="version">Sort: by version</option>
+    </select>
+    <button id="deck-expand" class="btn ghost tiny">Expand all</button>
+    <button id="deck-collapse" class="btn ghost tiny">Collapse all</button>
+  </div>
+  <div class="deck-count">
+    <span>Enabled <b>{{ deck.enabled }} / {{ deck.total }}</b></span>
+    <span>· System <b>{{ deck.system_enabled }} / {{ deck.system_total }}</b></span>
+    {% if deck.trouble %}<span class="badge amber">{{ deck.trouble }} degraded / quarantined</span>{% endif %}
+    {% if deck.new %}<span class="badge blue">{{ deck.new }} new</span>{% endif %}
+    <span id="deck-show" class="mono"></span>
+    <span class="grow"></span>
+    <a class="small" href="{{ panel }}/journal?status=waiting" title="Human-in-the-loop: runs waiting for a verdict">HITL verdicts →</a>
+  </div>
+  {% if not plugins_on %}
+  <div class="warn-box deck-onboard">The plugin system is OFF (AIA_PLUGINS=0) — every hook, action and event is stopped at the kernel gate.</div>
+  {% elif deck.onboarded %}
+  <div class="flash ok deck-onboard">Onboarded: {{ deck.system_enabled }} system plugins are ON, on the top shelf.
+    The rest ship OFF — open a category below and enable what you need.</div>
+  {% elif deck.total == 0 %}
+  <div class="warn-box deck-onboard">No plugins discovered yet — press “Rescan folder” after dropping one into the plugins dir.</div>
+  {% endif %}
+</div>
+
+{% for g in deck.groups %}
+<details class="deck-sec" data-cat="{{ g.key }}" id="sec-{{ g.key }}">
+  <summary>
+    <span class="ds-chev">▸</span>
+    {% if g.locked %}
+    <svg class="ds-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="3" y="7" width="10" height="7" rx="1.5" stroke="#22c55e" stroke-width="1.4"/>
+      <path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7" stroke="#22c55e" stroke-width="1.4"/>
+    </svg>
+    {% endif %}
+    <span class="ds-title">{{ g.title }}</span>
+    <span class="badge grey">{{ g.plugins | length }}</span>
+    <span class="badge {{ 'green' if g.enabled else 'grey' }}">{{ g.enabled }} on</span>
+    {% if g.trouble %}<span class="badge amber">
+      <svg class="ds-ico" style="width:10px;height:10px;vertical-align:-1px" viewBox="0 0 12 12" aria-hidden="true">
+        <path d="M6 1 11 11H1z" fill="none" stroke="#f59e0b" stroke-width="1.3"/><path d="M6 4.6v2.6" stroke="#f59e0b" stroke-width="1.3"/><circle cx="6" cy="9.1" r=".8" fill="#f59e0b"/>
+      </svg> {{ g.trouble }}</span>{% endif %}
+    <span class="grow"></span>
+    {% if not g.locked %}
+    <button class="btn ghost tiny ds-enable" data-cat="{{ g.key }}"
+            title="Enable every currently OFF plugin in this category — asks for confirmation first">Enable all</button>
+    {% endif %}
+  </summary>
+  <p class="ds-blurb muted small">{{ g.blurb }}</p>
+  <div class="deck-cards" id="home-{{ g.key }}">
+    {% for p in g.plugins %}
+    <article class="pcard st-{{ p.ui_status }}"
+             data-name="{{ p.row.name }}" data-cat="{{ p.cat.key }}"
+             data-system="{{ '1' if p.cat.is_system else '0' }}"
+             data-enabled="{{ '1' if p.row.enabled else '0' }}"
+             data-status="{{ p.ui_status }}" data-version="{{ p.row.version }}"
+             data-new="{{ '1' if p.is_new else '0' }}" data-home="home-{{ p.cat.key }}"
+             data-text="{{ p.search_blob }}">
+      <div class="pc-head">
+        <button class="pc-chev" type="button" title="Expand settings inline">▸</button>
+        <span class="led {{ 'on' if p.ui_status == 'on' else 'warn' if p.ui_status == 'degraded' else 'stop' if p.ui_status == 'quarantined' else 'led-off' }}"></span>
+        <span class="pc-name mono">{{ p.row.name }}</span>
+        <span class="mono small muted">v{{ p.row.version }}</span>
+        <span class="badge grey pc-catbadge">{{ p.cat.title }}</span>
+        {% if p.cat.is_system %}<span class="badge cyan" title="System shelf: enabled by default, disabling asks for confirmation">SYSTEM</span>{% endif %}
+        {% if p.is_new %}<span class="badge blue" title="Discovered {{ p.row.discovered_at }}">NEW</span>{% endif %}
+        {% if p.ui_status in ('degraded', 'quarantined') %}
+        <span class="badge amber" title="{{ p.row.error or 'the kernel marked this plugin degraded/quarantined' }}">
+          <svg class="ds-ico" style="width:10px;height:10px;vertical-align:-1px" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M6 1 11 11H1z" fill="none" stroke="#f59e0b" stroke-width="1.3"/><path d="M6 4.6v2.6" stroke="#f59e0b" stroke-width="1.3"/><circle cx="6" cy="9.1" r=".8" fill="#f59e0b"/>
+          </svg> {{ p.ui_status }}</span>
+        {% endif %}
+        <span class="badge st-{{ p.ui_status }}">{{ p.ui_status }}</span>
+        <span class="grow"></span>
+        {% if p.last_test %}
+        <span class="mono small muted">check {{ p.last_test.at }}</span>
+        <span class="pc-lastv badge {{ 'green' if p.last_test.verdict == 'ok' else 'amber' if p.last_test.verdict == 'warn' else 'red' }}">{{ p.last_test.verdict }}</span>
+        {% endif %}
+        <form class="pc-toggle" method="post" action="{{ panel }}/plugins/{{ p.row.name }}/{{ 'disable' if p.row.enabled else 'enable' }}">
+          <input type="hidden" name="_csrf" value="{{ csrf }}">
+          <button type="submit" class="btn tiny {{ 'ghost' if p.row.enabled else 'go' }}"
+                  title="{{ 'Disable this plugin' if p.row.enabled else 'Enable this plugin' }}{{ ' — a system plugin: confirmation will be asked' if p.cat.is_system and p.row.enabled else '' }}">
+            {{ 'Off' if p.row.enabled else 'On' }}</button>
+        </form>
+      </div>
+      {% if p.row.summary %}<div class="pc-sum" title="{{ p.row.summary }}">{{ p.row.summary }}</div>{% endif %}
+      {% if p.row.error %}<div class="pc-err">{{ p.row.error }}</div>{% endif %}
+
+      <div class="pc-body">
+        <div class="pc-col">
+          <h4>Configuration</h4>
+          {% if p.config %}
+          <form class="pc-cfg" method="post" action="{{ panel }}/plugins/{{ p.row.name }}/config">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            {% for c in p.config %}
+            <label title="{{ c.tip or 'Declared in plugin.yaml; stored as plain config in the panel database. Never put secrets here.' }}">
+              {{ c.title }} <span class="mono muted">({{ c.key }})</span>
+              <input name="{{ c.key }}" value="{{ c.value }}" data-default="{{ c.default or '' }}"
+                     placeholder="{{ c.default or c.key }}" maxlength="200" autocomplete="off">
+            </label>
+            {% if c.tip %}<div class="pc-tip">{{ c.tip }}</div>{% endif %}
+            {% endfor %}
+            <div class="pc-btns">
+              <button type="submit" class="btn go">Save</button>
+              <button type="button" class="btn ghost pc-reset"
+                      title="Fill every field with its manifest default, then apply — the same Save path">Reset to defaults</button>
+            </div>
+          </form>
+          {% else %}
+          <p class="muted small">No plain config keys — this plugin ships without settings{% if p.perms.secrets %} (it carries secrets only){% endif %}.</p>
+          {% endif %}
+
+          {% if p.secrets %}
+          <h4>Secrets</h4>
+          {% for s in p.secrets %}
+          <form method="post" action="{{ panel }}/plugins/{{ p.row.name }}/secret" class="row-form">
+            <input type="hidden" name="_csrf" value="{{ csrf }}">
+            <input type="hidden" name="key" value="{{ s.key }}">
+            <input name="value" type="password" placeholder="{{ s.key }} {{ '(%s)' % s.mask if s.mask else '(not set)' }}" autocomplete="off"
+                   title="Stored Fernet-encrypted, decrypted only when the plugin itself calls ctx.secret().">
+            <button class="btn ghost tiny">Save {{ s.key }}</button>
+            {% if s.mask %}<span class="mono small">{{ s.mask }}</span>{% endif %}
+          </form>
+          {% endfor %}
+          {% endif %}
+
+          {% if p.ingest_url %}
+          <h4>Inbound webhook</h4>
+          <p class="muted small">POST JSON here with the bearer key — the kernel authenticates, caps and rate-limits, then calls this plugin's on_ingest.</p>
+          <input class="mono small" style="width:100%" readonly value="{{ p.ingest_url }}" onclick="this.select()">
+          {% endif %}
+        </div>
+
+        <div class="pc-col">
+          <h4>Actions ({{ p.actions | length }})</h4>
+          {% if p.actions %}
+          <ul class="pc-acts">
+            {% for a in p.actions %}
+            <li><span class="mono">{{ a.name }}</span><span class="muted">{{ a.description or '' }}</span></li>
+            {% endfor %}
+          </ul>
+          {% else %}<p class="muted small">No actions — this plugin works through hooks and events only.</p>{% endif %}
+
+          {% if p.security %}
+          <h4>Security surface</h4>
+          <div class="small">
+            hooks ({{ p.security.priority }}): <span class="mono">{{ p.security.hooks | join(', ') if p.security.hooks else 'none' }}</span><br>
+            on failure: <span class="mono">{{ p.security.on_failure }}</span>
+            {% if p.security.events %} · events: <span class="mono">{{ p.security.events | join(', ') }}</span>{% endif %}
+            {% if p.security.default_on %} · <span class="badge green">default on</span>{% endif %}
+            {% if p.security.sandbox %} · <span class="badge blue" title="Runs in its own subprocess (kernel 1.3.3): RLIMIT_AS + CPU/wall-clock kill, secrets per-key over IPC.">sandboxed</span>{% endif %}
+          </div>
+          {% endif %}
+
+          <h4>Health</h4>
+          <div class="small muted">
+            last check: <span class="pc-lastat mono">{{ p.last_test.at if p.last_test else 'never' }}</span>
+            {% if p.last_test %} · verdict <span class="pc-lastv badge {{ 'green' if p.last_test.verdict == 'ok' else 'amber' if p.last_test.verdict == 'warn' else 'red' }}">{{ p.last_test.verdict }}</span>{% endif %}
+            <br>discovered {{ p.row.discovered_at }} ·
+            <a href="{{ panel }}/events" title="The kernel event bell — plugin lifecycle and captured calls">event bell</a> ·
+            <a href="{{ panel }}/journal?status=fail" title="Runs that ended in failure">failed runs</a>
+          </div>
+
+          <div class="pc-btns">
+            <button type="button" class="btn ghost tiny pc-test"
+                    title="Read-only probe: manifest parse, config/secrets coverage, recent event-bell lines. No plugin code is executed.">Test</button>
+            <a class="btn ghost tiny" href="{{ panel }}/events" title="Open the event bell — the plugin's lifecycle and calls land here">View logs</a>
+            {% if p.row.name == 'telegram-approval' %}
+            <a class="btn ghost tiny" href="{{ panel }}/plugins/telegram-setup"
+               title="One-click setup: paste the BotFather token, press Start in the bot — chat_id and allowed_users fill themselves.">Setup wizard</a>
+            {% endif %}
+            {% if p.cat.is_system %}
+            <span class="muted small" title="This plugin sits on the System shelf">changing settings may affect security — Save asks to confirm</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="pc-testout" aria-live="polite"></div>
+      </div>
+    </article>
+    {% endfor %}
+    {% if not g.plugins %}<p class="muted small" style="padding: 0 4px 8px">Nothing on this shelf yet.</p>{% endif %}
+  </div>
+</details>
+{% endfor %}
+
+<div class="deck-sec deck-hide" id="deck-flat">
+  <div style="display:flex;align-items:center;gap:10px;padding:12px 16px">
+    <span class="ds-title">Flat list</span>
+    <span class="badge grey">{{ deck.total }}</span>
+    <span class="grow"></span>
+    <span class="muted small">sorted outside the shelves — switch “Sort” back to “by category” to regroup</span>
+  </div>
+  <div id="deck-flat-cards"></div>
+</div>
+
+<div class="card deck-hide" id="deck-empty">No plugins match the current search / filter.</div>
+
+<div class="card">
+  <h2>Human-in-the-loop (HITL)</h2>
+  <p class="muted small">The core action <span class="mono">wait_approval</span> pauses a run and asks for a human verdict. Pending verdicts live on the
+    <a href="{{ panel }}/journal?status=waiting">Journal</a>. An approval nobody answers within its TTL counts as <b>REJECT</b> — silence never approves.
+    Transport plugins (Telegram, Discord, Slack, email) deliver and resolve verdicts from chat; every verdict is attributed to its user in the journal.</p>
+</div>
+
+<div id="deck-modal" class="deck-modal hidden" role="dialog" aria-modal="true">
+  <div class="dm-card">
+    <h3 id="dm-title">Confirm</h3>
+    <p id="dm-body" class="small muted"></p>
+    <div class="dm-actions">
+      <button id="dm-cancel" class="btn ghost">Cancel</button>
+      <button id="dm-ok" class="btn go">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var PANEL = {{ panel | tojson }};
+  var CSRF = {{ csrf | tojson }};
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  /* ---------- confirm modal (HITL for the admin: nothing destructive runs silently) */
+  var mBox = $('#deck-modal'), mTitle = $('#dm-title'), mBody = $('#dm-body'),
+      mOk = $('#dm-ok'), mCancel = $('#dm-cancel'), mResolve = null;
+  function deckConfirm(title, body, okLabel, danger) {
+    mTitle.textContent = title;
+    mBody.textContent = body;
+    mOk.textContent = okLabel || 'Confirm';
+    mOk.className = 'btn ' + (danger ? 'danger' : 'go');
+    mBox.classList.remove('hidden');
+    mOk.focus();
+    return new Promise(function (resolve) { mResolve = resolve; });
+  }
+  function mClose(answer) {
+    mBox.classList.add('hidden');
+    if (mResolve) { mResolve(answer); mResolve = null; }
+  }
+  mOk.addEventListener('click', function () { mClose(true); });
+  mCancel.addEventListener('click', function () { mClose(false); });
+  mBox.addEventListener('click', function (ev) { if (ev.target === mBox) mClose(false); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && !mBox.classList.contains('hidden')) mClose(false);
+  });
+
+  /* ---------- mass ops: replay the very forms the cards use, one at a time */
+  function post(name, action) {
+    var fd = new FormData();
+    fd.append('_csrf', CSRF);
+    return fetch(PANEL + '/plugins/' + encodeURIComponent(name) + '/' + action,
+                 { method: 'POST', body: fd })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); });
+  }
+  function mass(names, action, verb) {
+    var i = 0;
+    (function step() {
+      if (i >= names.length) { window.location.reload(); return; }
+      var who = names[i];
+      i += 1;
+      toast(verb + ' ' + i + '/' + names.length + ': ' + who, true);
+      post(who, action).then(step).catch(function () {
+        toast('Failed on ' + who + ' — stopped, the page will reload', false);
+        setTimeout(function () { window.location.reload(); }, 1200);
+      });
+    })();
+  }
+  function enableCat(cat) {
+    var names = $$('.pcard[data-cat="' + cat + '"][data-enabled="0"]').map(function (c) { return c.dataset.name; });
+    if (!names.length) { toast('Nothing to enable in this category', true); return; }
+    var sec = $('#sec-' + cat);
+    var title = sec ? (($('.ds-title', sec) || {}).textContent || cat) : cat;
+    deckConfirm('Enable ' + names.length + ' plugin(s) in “' + title + '”?',
+                names.join(', '), 'Enable all', false)
+      .then(function (ok) { if (ok) mass(names, 'enable', 'Enabling'); });
+  }
+  $('#deck-massoff').addEventListener('click', function () {
+    var names = $$('.pcard[data-system="0"][data-enabled="1"]').map(function (c) { return c.dataset.name; });
+    if (!names.length) { toast('No non-system plugin is enabled', true); return; }
+    deckConfirm('Disable ' + names.length + ' non-system plugin(s)?',
+                'Every enabled plugin outside the System shelf goes off.\nTrees that call their actions will start failing until they are enabled again.',
+                'Disable all', true)
+      .then(function (ok) { if (ok) mass(names, 'disable', 'Disabling'); });
+  });
+
+  /* ---------- delegated clicks: chevron, category enable-all, expand/collapse all */
+  document.addEventListener('click', function (ev) {
+    var chev = ev.target.closest('.pc-chev');
+    if (chev) {
+      chev.closest('.pcard').classList.toggle('pc-open');
+      return;
+    }
+    var ea = ev.target.closest('.ds-enable');
+    if (ea) { ev.preventDefault(); enableCat(ea.dataset.cat); return; }
+    if (ev.target.closest('#deck-expand')) {
+      $$('.deck-sec[data-cat]').forEach(function (s) { s.open = true; });
+      $$('.pcard').forEach(function (c) { c.classList.add('pc-open'); });
+      return;
+    }
+    if (ev.target.closest('#deck-collapse')) {
+      $$('.deck-sec[data-cat]').forEach(function (s) { s.open = false; });
+      $$('.pcard').forEach(function (c) { c.classList.remove('pc-open'); });
+    }
+  });
+
+  /* ---------- confirms around system plugins (toggle off / config save) */
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target;
+    if (!form.classList) return;
+    var card = form.closest('.pcard');
+    if (form.classList.contains('pc-toggle') && card) {
+      if (card.dataset.system === '1' && card.dataset.enabled === '1') {
+        ev.preventDefault();
+        var name = card.dataset.name;
+        deckConfirm('Disable ' + name + '?',
+          name + ' is a SYSTEM plugin — a guard, identity or flight-recorder layer.\n'
+          + 'Disabling it removes a protection layer from the whole instance until you switch it back on.',
+          'Disable anyway', true)
+          .then(function (ok) { if (ok) form.submit(); });
+      }
+      return;
+    }
+    if (form.classList.contains('pc-cfg') && card && card.dataset.system === '1') {
+      ev.preventDefault();
+      deckConfirm('Apply system settings?',
+        'Changing the configuration of a SYSTEM plugin may affect the security posture of the whole instance.',
+        'Apply', false)
+        .then(function (ok) { if (ok) form.submit(); });
+    }
+  });
+
+  /* ---------- reset to defaults: fill manifest defaults, then the normal Save path */
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('.pc-reset');
+    if (!btn) return;
+    var form = btn.closest('form');
+    $$('input[data-default]', form).forEach(function (inp) { inp.value = inp.dataset.default || ''; });
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+  });
+
+  /* ---------- Test: read-only health probe (POST /plugins/{name}/test) */
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('.pc-test');
+    if (!btn) return;
+    var card = btn.closest('.pcard');
+    var out = card.querySelector('.pc-testout');
+    btn.disabled = true;
+    btn.textContent = 'Testing…';
+    var fd = new FormData();
+    fd.append('_csrf', CSRF);
+    fetch(PANEL + '/plugins/' + encodeURIComponent(card.dataset.name) + '/test', { method: 'POST', body: fd })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        while (out.firstChild) out.removeChild(out.firstChild);
+        var head = document.createElement('div');
+        var b = document.createElement('span');
+        b.className = 'badge ' + (data.verdict === 'ok' ? 'green' : data.verdict === 'warn' ? 'amber' : 'red');
+        b.textContent = data.verdict;
+        head.appendChild(b);
+        var when = document.createElement('span');
+        when.className = 'mono small muted';
+        when.textContent = '  ' + data.at + ' UTC';
+        head.appendChild(when);
+        out.appendChild(head);
+        (data.lines || []).forEach(function (ln) {
+          var d = document.createElement('div');
+          d.className = 'small';
+          d.textContent = '· ' + ln;
+          out.appendChild(d);
+        });
+        $$('.pc-lastat', card).forEach(function (el) { el.textContent = data.at; });
+        $$('.pc-lastv', card).forEach(function (el) {
+          el.textContent = data.verdict;
+          el.className = 'badge ' + (data.verdict === 'ok' ? 'green' : data.verdict === 'warn' ? 'amber' : 'red');
+        });
+      })
+      .catch(function () {
+        while (out.firstChild) out.removeChild(out.firstChild);
+        out.textContent = 'Test failed — the panel did not answer. Check the event bell.';
+      })
+      .then(function () { btn.disabled = false; btn.textContent = 'Test'; });
+  });
+
+  /* ---------- search / filter / sort — all client-side, listeners survive card moves */
+  var q = $('#deck-q'), filterSel = $('#deck-filter'), sortSel = $('#deck-sort');
+  var showEl = $('#deck-show'), emptyEl = $('#deck-empty');
+  var cards = $$('.pcard');
+  var secs = $$('.deck-sec[data-cat]');
+  var flat = $('#deck-flat'), flatBox = $('#deck-flat-cards');
+  var STATUS_ORDER = { on: 0, degraded: 1, quarantined: 2, off: 3 };
+
+  function visible(card) {
+    var t = (q.value || '').trim().toLowerCase();
+    if (t && (card.dataset.text || '').indexOf(t) === -1) return false;
+    var f = filterSel.value;
+    if (f === 'enabled' && card.dataset.enabled !== '1') return false;
+    if (f === 'off' && card.dataset.enabled !== '0') return false;
+    if (f === 'system' && card.dataset.system !== '1') return false;
+    if (f === 'nonsystem' && card.dataset.system !== '0') return false;
+    if (f === 'trouble' && !(card.dataset.enabled === '1'
+        && (card.dataset.status === 'degraded' || card.dataset.status === 'quarantined'))) return false;
+    if (f === 'new' && card.dataset.new !== '1') return false;
+    if (f.indexOf('cat:') === 0 && card.dataset.cat !== f.slice(4)) return false;
+    return true;
+  }
+  function apply() {
+    var n = 0;
+    cards.forEach(function (c) {
+      var v = visible(c);
+      c.classList.toggle('deck-hide', !v);
+      if (v) n += 1;
+    });
+    var filtering = (q.value || '').trim() !== '' || filterSel.value !== 'all';
+    secs.forEach(function (s) {
+      var any = $$('.pcard:not(.deck-hide)', s).length > 0;
+      s.classList.toggle('deck-hide', !any);
+      if (filtering) s.open = any;
+    });
+    emptyEl.classList.toggle('deck-hide', n > 0);
+    if (showEl) showEl.textContent = 'showing ' + n + ' / ' + cards.length;
+  }
+  q.addEventListener('input', apply);
+  filterSel.addEventListener('change', apply);
+
+  function nameCmp(a, b) {
+    var x = a.dataset.name, y = b.dataset.name;
+    return x < y ? -1 : x > y ? 1 : 0;
+  }
+  function versionCmp(a, b) {
+    var va = (a.dataset.version || '').split('.'), vb = (b.dataset.version || '').split('.');
+    for (var i = 0; i < Math.max(va.length, vb.length); i++) {
+      var x = parseInt(va[i], 10) || 0, y = parseInt(vb[i], 10) || 0;
+      if (x !== y) return x < y ? -1 : 1;
+    }
+    return nameCmp(a, b);
+  }
+  function sortBy(mode) {
+    if (mode === 'cat') {
+      cards.forEach(function (c) {
+        var home = document.getElementById(c.dataset.home || '');
+        if (home && home !== c.parentNode) home.appendChild(c);
+      });
+      secs.forEach(function (s) { s.classList.remove('deck-hide'); });
+      flat.classList.add('deck-hide');
+      return;
+    }
+    var sorted = cards.slice().sort(function (a, b) {
+      if (mode === 'name') return nameCmp(a, b);
+      if (mode === 'status') {
+        return (STATUS_ORDER[a.dataset.status] - STATUS_ORDER[b.dataset.status]) || nameCmp(a, b);
+      }
+      if (mode === 'version') return versionCmp(a, b);
+      return 0;
+    });
+    secs.forEach(function (s) { s.classList.add('deck-hide'); });
+    flat.classList.remove('deck-hide');
+    sorted.forEach(function (c) { flatBox.appendChild(c); });
+  }
+  sortSel.addEventListener('change', function () { sortBy(sortSel.value); apply(); });
+
+  apply();
+})();
+</script>
+{% endblock %}

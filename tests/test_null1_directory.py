@@ -142,7 +142,7 @@ check_("forget with confirm hides the row", ok)
 ok, d = DIR.action_sigil_dir_list({}, {})
 check_("hidden row leaves the list", json.loads(d)["count"] == 1)
 ok, d = DIR.action_sigil_dir_export({}, {})
-check_("export writes a snapshot", ok and "выгружено" in d)
+check_("export writes a snapshot", ok and "exported" in d)
 ok, d = DIR.action_sigil_dir_stats({}, {})
 st = json.loads(d)
 check_("stats counts entities and signals",

@@ -21,6 +21,7 @@ SUITES=(
   tests/test_nest_port_mode.py
   tests/test_sso_gate.py
   tests/test_temple_remote_issuer.py
+  tests/test_plugins_deck.py
 )
 
 FAILED=0

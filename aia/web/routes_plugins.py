@@ -11,17 +11,29 @@ writes them into the plugin config. No curl, no terminal. The wizard talks
 to config.TG_API_BASE (AIA_TG_API_BASE), so it also works against a
 self-hosted Bot API server; the transport plugin itself keeps using
 api.telegram.org.
+
+Deck wave (dashboard): the default /plugins view is now the Plugin Deck
+(templates/plugins_deck.html) — system shelf on top, categories, inline
+settings, search/filters/sort, mass ops. Category/system metadata comes
+from the web-layer catalog (aia/web/plugin_catalog.py): the manifest
+schema gate is a closed set, so those flags deliberately live here, not
+in plugin.yaml. ?view=classic keeps the old table alive. The deck also
+gains POST /plugins/{name}/test — a READ-ONLY health probe (manifest
+parse + config/secret coverage + recent event-bell lines); no plugin
+code is executed, the result is cached in kv for the card's 'last check'.
 """
 import json
 import secrets as pysecrets
 import time
+from datetime import datetime, timezone
 
 import httpx
 from fastapi import APIRouter, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from .. import config, crypto, db
 from ..plugins import manager
+from . import plugin_catalog
 from .app import PANEL, audit, form_of, order_sql, render, sort_args
 
 router = APIRouter()
@@ -76,8 +88,83 @@ def _plugin_rows(request: Request, sort: str = "created", d: str = "desc") -> li
             # v0.6.0 (API 2.0): security surface, parsed live from the
             # manifest — the DB row keeps only permissions/actions JSON.
             "security": _security_view(r["name"]),
+            # Deck wave: shelf metadata + card state, all derived, none of
+            # it stored — the DB and the manifests stay exactly as they are.
+            "cat": plugin_catalog.catalog_for(r["name"]),
+            "ui_status": _ui_status(r),
+            "is_new": _is_new(r["discovered_at"]),
+            "last_test": _last_test(r["name"]),
+            "search_blob": " ".join(
+                [r["name"], r["summary"] or "",
+                 plugin_catalog.catalog_for(r["name"])["title"]]
+                + [str(a.get("name", "")) for a in actions]
+            ).lower(),
         })
     return out
+
+
+def _ui_status(row) -> str:
+    """Deck status vocabulary: on / off / degraded / quarantined.
+    An enabled plugin that has not been loaded yet (fresh discovery) is
+    simply 'on' — the kernel loads it on the next enable/rescan cycle."""
+    if not row["enabled"]:
+        return "off"
+    return {"loaded": "on", "degraded": "degraded",
+            "error": "quarantined"}.get(row["status"], "on")
+
+
+def _is_new(discovered_at: str) -> bool:
+    """NEW badge: discovered within the last 7 days. discovered_at is the
+    SQLite datetime('now') string (UTC); a malformed stamp is just not new."""
+    try:
+        dt = datetime.strptime((discovered_at or "")[:19], "%Y-%m-%d %H:%M:%S")
+        return (datetime.now(timezone.utc).replace(tzinfo=None) - dt).days < 7
+    except ValueError:
+        return False
+
+
+def _last_test(name: str) -> dict | None:
+    raw = db.kv_get(f"plugin_test:{name}")
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+def _utcnow() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _deck_stats(rows: list[dict]) -> dict:
+    """Shelf summary for the deck: per-category counts + the onboarding
+    banner state (nothing beyond the system shelf is enabled yet)."""
+    groups = []
+    for key in plugin_catalog.CATEGORY_ORDER:
+        label = plugin_catalog.CATEGORY_LABELS[key]
+        plugs = [p for p in rows if p["cat"]["key"] == key]
+        groups.append({
+            "key": key,
+            "title": label["title"],
+            "blurb": label["blurb"],
+            "locked": bool(label.get("locked")),
+            "plugins": plugs,
+            "enabled": sum(1 for p in plugs if p["row"]["enabled"]),
+            "trouble": sum(1 for p in plugs if p["ui_status"] in ("degraded", "quarantined")),
+        })
+    enabled = sum(1 for p in rows if p["row"]["enabled"])
+    system_enabled = sum(1 for p in rows if p["cat"]["is_system"] and p["row"]["enabled"])
+    return {
+        "groups": groups,
+        "total": len(rows),
+        "enabled": enabled,
+        "system_total": sum(1 for p in rows if p["cat"]["is_system"]),
+        "system_enabled": system_enabled,
+        "trouble": sum(1 for p in rows if p["ui_status"] in ("degraded", "quarantined")),
+        "new": sum(1 for p in rows if p["is_new"]),
+        "onboarded": bool(rows) and enabled > 0 and enabled == system_enabled,
+    }
 
 
 def _security_view(name: str) -> dict:
@@ -110,7 +197,7 @@ def _ingest_url(request: Request, row, perms: dict) -> str:
 @router.get("/plugins")
 def plugins_page(request: Request):
     sort, d = sort_args(request, {"name", "version", "status", "created"}, "created")
-    return render(request, "plugins.html", {
+    ctx = {
         "rows": _plugin_rows(request, sort, d),
         "plugins_on": config.PLUGINS_ON,
         "plugins_dir": str(config.PLUGINS_DIR),
@@ -118,7 +205,11 @@ def plugins_page(request: Request):
         "hook_timeout": config.PLUGIN_HOOK_TIMEOUT_S,
         "action_timeout": config.PLUGIN_ACTION_TIMEOUT_S,
         "sort": sort, "dir": d,
-    })
+    }
+    if request.query_params.get("view") == "classic":
+        return render(request, "plugins.html", ctx)      # the old wall, kept on purpose
+    ctx["deck"] = _deck_stats(ctx["rows"])
+    return render(request, "plugins_deck.html", ctx)
 
 
 @router.post("/plugins/rescan")
@@ -187,6 +278,84 @@ async def plugin_config_set(request: Request, name: str):
     db.event("info", "plugin", f"config updated for '{name}': {', '.join(sorted(saved))}")
     return RedirectResponse(PANEL + f"/plugins?msg=Config+saved+for+{name}",
                             status_code=302)
+
+
+# ------------------------------------------------------------- deck: Test
+# Read-only health probe behind the deck's Test button. It NEVER executes
+# plugin code: it parses the manifest, reports config/secret coverage
+# against what the admin actually filled in, and quotes the last few event
+# bell lines mentioning the plugin. The answer is cached in kv so the card
+# shows a persistent 'last check' badge on the next page load.
+
+
+def _plugin_health(name: str) -> dict:
+    row = db.one("SELECT * FROM plugins WHERE name=?", [name])
+    if not row:
+        return {"ok": False, "verdict": "error", "at": _utcnow(),
+                "lines": [f"'{name}' is not discovered — rescan the plugins folder"]}
+    name = row["name"]                     # the DB row is the source of truth
+    lines: list[str] = []
+    verdict = "ok"
+    try:
+        from ..plugins import spec as spec_mod
+        p = spec_mod.parse(config.PLUGINS_DIR / name / "plugin.yaml")
+        lines.append(f"manifest OK — v{p['version']}, api {p['api']}, "
+                     f"{len(p['actions'])} action(s), priority {p['priority']}, {p['on_failure']}")
+        if p.get("sandbox"):
+            lines.append("runs sandboxed (own subprocess, fail-closed)")
+    except Exception as exc:  # noqa: BLE001 — the probe must answer, never raise
+        verdict = "error"
+        lines.append(f"manifest FAILED: {str(exc)[:160]}")
+    try:
+        perms = json.loads(row["permissions"] or "{}")
+    except ValueError:
+        perms = {}
+    cfg = perms.get("config") or []
+    missing_cfg = [c["key"] for c in cfg
+                   if not str(db.kv_get(f"plugin_config:{name}:{c['key']}",
+                                        c.get("default", "")) or "").strip()
+                   and not str(c.get("default", "") or "").strip()]
+    if missing_cfg:
+        verdict = "warn" if verdict == "ok" else verdict
+        lines.append("config not set (defaults apply): " + ", ".join(missing_cfg[:6]))
+    else:
+        lines.append(f"config covered ({len(cfg)} key(s))")
+    declared_sec = perms.get("secrets") or []
+    missing_sec = [s for s in declared_sec
+                   if not db.kv_get(f"plugin_secret:{name}:{s}")]
+    if missing_sec:
+        verdict = "warn" if verdict == "ok" else verdict
+        lines.append("secrets not set: " + ", ".join(missing_sec[:6]))
+    else:
+        lines.append(f"secrets covered ({len(declared_sec)} key(s))")
+    if row["status"] == "degraded":
+        verdict = "warn" if verdict == "ok" else verdict
+        lines.append(f"kernel marks it DEGRADED: {str(row['error'] or '')[:140]}")
+    elif row["status"] == "error":
+        verdict = "error"
+        lines.append(f"kernel marks it ERROR: {str(row['error'] or '')[:140]}")
+    if not row["enabled"]:
+        lines.append("plugin is OFF — enable it to load hooks and actions")
+    mentions = db.q("SELECT ts, level, message FROM events WHERE message LIKE ? "
+                    "ORDER BY id DESC LIMIT 5", [f"%{name}%"])
+    if mentions:
+        lines.append("event bell (last mentions):")
+        for e in mentions:
+            lines.append(f"  {e['ts']} [{e['level']}] {str(e['message'])[:110]}")
+    else:
+        lines.append("no recent mentions in the event bell")
+    return {"ok": verdict != "error", "verdict": verdict,
+            "at": _utcnow(), "lines": lines[:14]}
+
+
+@router.post("/plugins/{name}/test")
+async def plugin_test(request: Request, name: str):
+    rec = _plugin_health(name)
+    row = db.one("SELECT name FROM plugins WHERE name=?", [name])
+    if row:
+        db.kv_set(f"plugin_test:{row['name']}", json.dumps(rec))
+    audit(request, "plugin.test", f"{name}: {rec['verdict']}")
+    return JSONResponse(rec)
 
 
 # --------------------------------------------------- Telegram setup wizard
