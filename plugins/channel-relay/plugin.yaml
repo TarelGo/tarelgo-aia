@@ -1,0 +1,52 @@
+name: channel-relay
+version: 1.0.0
+api: ">=2.2"
+description: >
+  Official TarelGo Development plugin for TarelGo AIA — the cargo deck of
+  the pride: a channel-to-channel retranslator. It watches Telegram or MAX
+  channels (public channels via the t.me/s preview, bot-admin channels via
+  channel_post updates with real media file_ids, MAX chats via the Bot API
+  history) and relays every new post into YOUR channel on the other network
+  — text, videos and photos, with captions: template captions drive the
+  fully automatic background conveyor, LLM-written captions (relay_scan ->
+  generate_text -> relay_repost) drive the curated pipeline. Telegram media
+  moves server-side via copyMessage; cross-network media goes through a
+  size-capped download and the MAX two-step upload (POST /uploads ->
+  multipart "data" -> attachment token). Every item is deduped by
+  (channel, post id), per-source and fleet-wide daily caps bound the
+  firehose, media downloads are host-allowlisted (Telegram CDN suffixes
+  only) and journaled. Ships disabled — see README.md inside.
+entry: plugin.py
+priority: 450
+on_failure: fail-open
+default_on: false
+provides_ui_config: false
+permissions:
+  network:
+    - api.telegram.org
+    - t.me
+    - platform-api2.max.ru
+  secrets:
+    - tg_bot_token
+    - max_bot_token
+  fs: true
+  approvals: false
+  tasks: false
+  pride: false
+  config:
+    - {key: relay_poll_enabled, title: "Background conveyor (1/0)", default: "0", tip: "0 = the conveyor is idle (relay everything by hand or from trees). 1 = active auto-mode sources are polled on their interval. Fail-closed: nothing runs until you set this."}
+    - {key: relay_poll_tick_s, title: "Conveyor tick (seconds)", default: "60", tip: "30..3600 — how often the background conveyor wakes up and checks which auto sources are due."}
+    - {key: relay_media, title: "Media relay master switch (1/0)", default: "1", tip: "1 = media is downloaded and re-uploaded (within the cap); 0 = everything relays as text + source link. Per-entry media=0 overrides this for one source."}
+    - {key: relay_media_cap_mb, title: "Media download cap (MB)", default: "25", tip: "1..45 — the hard size cap for one downloaded media file. Larger cargo is skipped and the post relays as text + link."}
+    - {key: relay_max_posts_per_day, title: "Fleet-wide daily cap", default: "60", tip: "1..500 — the maximum posts relayed per day across ALL sources. Each source also carries its own max_posts_per_day."}
+actions:
+  - name: relay_source
+    description: "Cargo manifest CRUD: op=list | add | set | remove — kind (telegram_bot | telegram_public | max_channel), channel, target_kind (telegram | max), target_chat, caption_tpl, mode (auto|manual), interval_min, max_posts_per_day, media."
+  - name: relay_scan
+    description: "Scan one source now without relaying -> {relay.posts} + {relay.text} — the read half for LLM caption trees."
+  - name: relay_repost
+    description: "Relay new posts of one source to its target now (caption? overrides the template for this run, dry_run=1, limit?) — pass {llm_output} as caption to publish an LLM caption."
+  - name: relay_run
+    description: "One conveyor cycle over ALL active auto sources — what the background loop does per tick, callable from trees for manual sweeps."
+  - name: relay_status
+    description: "Counters and the flight log: active sources, relayed today vs the fleet cap, recent journal -> {relay.status} + {relay.text}."

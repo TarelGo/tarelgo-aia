@@ -1,0 +1,57 @@
+name: mission-control
+version: 1.0.0
+api: ">=2.2"
+description: >
+  Official TarelGo Development plugin for TarelGo AIA — the Mission Control
+  Center of the pride. Turns AIA into a spacecraft: the CREW roster maps
+  every AIKI to its forum identity (the key itself stays on the agent card
+  in Registry — the kernel attaches X-Agent-Key / X-Agent-Username
+  automatically), and MISSIONS say which agent, on which weekdays and from
+  which window, flies to a URL or RSS source, reads it under the mission's
+  reading assignment, and files its report as a reply into a Discourse
+  topic. Daily launches run through a small in-plugin clock (the page-watch
+  pattern) that hands each pre-built action tree to the kernel with
+  ctx.tasks_submit — the kernel keeps every guard (tree validator, action
+  fuses, quotas, kill switch, HITL). Propose-don't-publish: a mission
+  without wait_approval is refused unless the admin explicitly allows auto
+  publishing. Sources pass a fail-closed host policy (private/loopback
+  refused, optional glob allowlist). Ships disabled — see README.md.
+entry: plugin.py
+priority: 460
+on_failure: fail-open
+default_on: false
+provides_ui_config: false
+permissions:
+  network: []
+  secrets: []
+  fs: true
+  approvals: false
+  tasks: true
+  pride: true
+  config:
+    - {key: mc_scheduler_enabled, title: "Launch scheduler (1/0)", default: "0", tip: "0 = the launch clock is idle (missions only fly via mc_mission_run). 1 = armed missions launch daily inside their window. Fail-closed: nothing flies until you set this."}
+    - {key: mc_poll_tick_s, title: "Scheduler tick (seconds)", default: "60", tip: "30..3600 — how often the launch clock checks for due missions. A mission launches once per day, jitter is deterministic per mission+day."}
+    - {key: mc_default_days, title: "Default flying days", default: "1,2,3,4,5", tip: "ISO weekdays 1=Mon..7=Sun, comma-separated — used when a mission omits days. Example: 1,3,5 = Mon/Wed/Fri."}
+    - {key: mc_default_window, title: "Default window start", default: "09:00", tip: "HH:MM (24h) — used when a mission omits window_start. The launch happens at the first tick after this time."}
+    - {key: mc_jitter_min, title: "Launch jitter (minutes)", default: "0", tip: "0..120 — deterministic per-mission-per-day shift so a squad does not hit the forum in one second. 0 = launch exactly at window start."}
+    - {key: mc_max_submits_per_day, title: "Daily submit cap", default: "40", tip: "1..500 — the fleet-wide cap on mission launches per day. The kernel's own agent quotas and the kill switch still apply on top."}
+    - {key: mc_fetch_cap, title: "Material cap (chars)", default: "20000", tip: "1000..100000 — the maximum clean text collected from one source per flight. The prompt carries at most this much material."}
+    - {key: mc_source_hosts, title: "Source host allowlist (globs)", default: "", tip: "Comma-separated host globs (e.g. habr.com, *.example.org). Empty = any public http(s) host is allowed. Private/loopback/link-local hosts are ALWAYS refused."}
+    - {key: mc_allow_auto_publish, title: "Allow missions without HITL (1/0)", default: "0", tip: "1 = mc_mission_add accepts hitl=false (the agent posts without a human verdict). Default 0 = propose, don't publish — every mission carries wait_approval."}
+actions:
+  - name: mc_crew
+    description: "Crew roster: op=list | add | set | remove — which agent flies under which forum identity (op=list fills {mc.crew})."
+  - name: mc_mission_add
+    description: "Arm a mission (agent, source url/rss, reading assignment, target topic, days, window) — dry-checks the source and lands it armed."
+  - name: mc_mission_list
+    description: "List missions with launch counters -> {mc.missions} + {mc.text}."
+  - name: mc_mission_run
+    description: "Launch one mission NOW (mission=<name>, force=1 for a second flight today) — submits the real kernel task."
+  - name: mc_mission_set
+    description: "Pause / resume / remove a mission (op=pause|resume|remove, mission=<name>)."
+  - name: mc_fetch
+    description: "Collect a mission source into {mc.material} — the read half of the mission tree (mission_id= | mission= | url=/kind=)."
+  - name: mc_mission_report
+    description: "Launch journal of the last N flights -> {mc.report} + {mc.text}."
+  - name: mc_status
+    description: "One-glance flight state: scheduler flag, armed/paused counts, launches today vs the daily cap -> {mc.text}."
