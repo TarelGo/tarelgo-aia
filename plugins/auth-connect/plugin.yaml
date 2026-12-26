@@ -1,0 +1,41 @@
+name: auth-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — authentication edition. Sign in with
+  Google and Sign in with Apple: OIDC ID tokens are verified LOCALLY —
+  RS256 signature check (RSA, PKCS#1 v1.5) on the standard library only,
+  public keys pulled from the vendor JWKS endpoints
+  (googleapis.com/oauth2/v3/certs, appleid.apple.com/auth/keys). alg
+  pinned to RS256 (HS256/none refused), kid lookup, iss and exp checks,
+  aud enforced against the configured OAuth client id / Apple Services
+  ID — verification REFUSES without it. auth_decode_claims is an
+  explicitly-labeled UNSAFE debug decode. No secrets needed
+  (public-key work); inbound answers capped; every refusal audited as
+  custom.auth.refused. Actions: auth_providers, auth_jwks,
+  auth_verify_id_token, auth_decode_claims. Verified claims land in
+  run_ctx vars (vars["auth"]["claims"]).
+entry: plugin.py
+permissions:
+  network:
+    - www.googleapis.com
+    - appleid.apple.com
+  secrets: []
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: google_aud, title: "Google audience (client id)", default: "", tip: "The OAuth client id your web app received (.apps.googleusercontent.com). auth_verify_id_token refuses Google tokens until this matches their aud claim — that is what binds the token to YOUR app."}
+    - {key: apple_aud, title: "Apple audience (Services ID)", default: "", tip: "Your Apple Services ID (the client identifier of Sign in with Apple). auth_verify_id_token refuses Apple tokens until this matches their aud claim."}
+    - {key: clock_skew_s, title: "Clock skew (seconds)", default: "60", tip: "Allowed seconds of clock drift when checking exp (0..300). Servers and phones disagree about time; 60 seconds is a sane default."}
+actions:
+  - {name: auth_providers, description: "List supported identity providers and the audience config each one expects — the catalog lands in auth.providers", function: action_auth_providers}
+  - {name: auth_jwks, description: "Fetch and list the vendor's current RSA signing keys (params.provider) — kid/bit-length list lands in auth.keys", function: action_auth_jwks}
+  - {name: auth_verify_id_token, description: "FULL verification of one OIDC ID token (params.provider, params.id_token): RS256 signature, kid, iss, exp, aud — verified claims land in auth.claims; refuses without the audience config", function: action_auth_verify_id_token}
+  - {name: auth_decode_claims, description: "UNSAFE debug decode of one ID token without signature verification (params.provider, params.id_token) — clearly labeled, never for access decisions", function: action_auth_decode_claims}
+events:
+  - custom.auth.refused
+on_failure: fail-open
+default_on: false

@@ -1,0 +1,43 @@
+name: analytics-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — analytics & reporting edition. Google
+  Analytics 4 (Data API v1beta runReport), Microsoft Power BI (REST v1.0
+  executeQueries) and Tableau (REST API with PAT sign-in) behind one
+  hardened bridge with per-provider adapters. https only, secrets stay
+  Fernet-encrypted in the panel, the Tableau server URL is
+  admin-provisioned and https-validated, inbound answers capped, every
+  refusal (unknown provider, missing credentials, malformed date range,
+  bad GUID) is audited as custom.analytics.refused. Actions: an_providers
+  (the catalog), an_test (cheap authenticated ping), an_report (GA4
+  runReport / Power BI executeQueries / Tableau workbooks), an_call
+  (generic bridge to any documented endpoint). Structured answers land in
+  run_ctx vars (vars["analytics"]).
+entry: plugin.py
+permissions:
+  network:
+    - analyticsdata.googleapis.com
+    - api.powerbi.com
+  secrets:
+    - ga4_token
+    - powerbi_token
+    - tableau_server
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: default_ga4_property, title: "Default GA4 property id", default: "", tip: "Numeric GA4 property id (like 4332542) used by an_* actions when params.property_id is not set. Find it in Admin > Property settings."}
+    - {key: tableau_api_version, title: "Tableau API version", default: "3.19", tip: "REST API version for Tableau calls (3.19, 3.21, ...). Match what your Tableau Server / Cloud supports."}
+    - {key: tableau_site, title: "Tableau site contentUrl", default: "", tip: "Site contentUrl for the PAT sign-in (the part after /#/site/ in the web UI). Leave empty for the default site."}
+actions:
+  - {name: an_providers, description: "List supported analytics services and the exact secret each one expects — the catalog lands in analytics.providers", function: action_an_providers}
+  - {name: an_test, description: "Cheap authenticated connectivity test for one provider (params.provider, params.property_id for ga4) — a metadata endpoint, no business data read", function: action_an_test}
+  - {name: an_report, description: "One pre-mapped report call (params.provider ga4|powerbi|tableau; ga4: start_date/end_date/dimensions/metrics/limit; powerbi: dataset_id + dax; tableau: workbooks) — the parsed answer lands in analytics.json", function: action_an_report}
+  - {name: an_call, description: "Generic bridge — one call to any documented endpoint of the provider (params.method, params.path, params.params?, params.data?); the parsed answer lands in analytics.result", function: action_an_call}
+events:
+  - custom.analytics.refused
+on_failure: fail-open
+default_on: false

@@ -1,0 +1,56 @@
+name: backup-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — backup edition. S3-compatible backup
+  targets behind one hardened bridge: Amazon S3, Backblaze B2, Wasabi and
+  ANY custom S3-compatible endpoint (MinIO, Cloudflare R2, gateways) —
+  all with AWS Signature v4 implemented on the standard library only
+  (no vendor SDK, no HADOOP, no cloud CLI). Text/JSON snapshots: upload
+  with auto-dated keys (backups/YYYY-MM-DD/name-HHMMSS.json), list under
+  a prefix (entity-hardened XML parsing), download, authenticated bucket
+  ping. Outbound payload cap (config-clamped, default 100 KB), 20 KB
+  answer cap, https enforced everywhere including the admin-provisioned
+  custom endpoint, NO delete action by design. Every refusal is audited
+  as custom.backup.refused. Actions: bk_targets, bk_test, bk_put,
+  bk_list, bk_get. Structured answers land in run_ctx vars
+  (vars["backup"]).
+entry: plugin.py
+permissions:
+  network:
+    - s3.amazonaws.com
+    - s3.us-west-004.backblazeb2.com
+    - s3.wasabisys.com
+  secrets:
+    - aws_access_key
+    - aws_secret_key
+    - backblaze_key_id
+    - backblaze_app_key
+    - wasabi_access_key
+    - wasabi_secret_key
+    - custom_access_key
+    - custom_secret_key
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: endpoint_backblaze, title: "Backblaze B2 S3 endpoint", default: "https://s3.us-west-004.backblazeb2.com", tip: "The S3-compatible endpoint of your B2 region (s3.<region>.backblazeb2.com). Change it when your bucket lives in another region."}
+    - {key: endpoint_wasabi, title: "Wasabi S3 endpoint", default: "https://s3.wasabisys.com", tip: "Wasabi endpoint matching your bucket region (s3.<region>.wasabisys.com). The default serves us-east-1."}
+    - {key: endpoint_custom, title: "Custom S3 endpoint", default: "", tip: "Bare https root of your own S3-compatible service (https://minio.example.com). REQUIRED for the custom target; must be the service root without a path."}
+    - {key: region_aws, title: "AWS region", default: "us-east-1", tip: "Region used inside the AWS Signature v4 scope. us-east-1 works for the global endpoint; match your bucket's region otherwise."}
+    - {key: region_backblaze, title: "B2 region", default: "us-west-004", tip: "B2 region code used in the signature scope (us-west-004, eu-central-003, ...). Match the endpoint."}
+    - {key: region_wasabi, title: "Wasabi region", default: "us-east-1", tip: "Wasabi region code used in the signature scope. Match the endpoint."}
+    - {key: region_custom, title: "Custom region", default: "us-east-1", tip: "Region string for the signature scope of the custom endpoint (MinIO usually ignores it, but SigV4 needs one)." }
+    - {key: max_payload_kb, title: "Outbound payload cap (KB)", default: "100", tip: "Upper bound for one bk_put payload (1..1024 KB). Snapshots and reports, not movies — storage-connect or files-io cover bigger transfers."}
+actions:
+  - {name: bk_targets, description: "List supported backup targets and the exact secret pair each one expects — the catalog lands in backup.targets", function: action_bk_targets}
+  - {name: bk_test, description: "Cheap authenticated connectivity test (params.target, params.bucket) — a signed HEAD of the bucket", function: action_bk_test}
+  - {name: bk_put, description: "Upload one text/JSON snapshot (params.target, params.bucket, params.data, params.key?, params.name?, params.content_type?) — the auto-dated object key lands in backup.key", function: action_bk_put}
+  - {name: bk_list, description: "List objects under a prefix (params.target, params.bucket, params.prefix?, params.max_keys?) — the object list lands in backup.objects", function: action_bk_list}
+  - {name: bk_get, description: "Download one object as text/JSON (params.target, params.bucket, params.key) — the content lands in backup.text / backup.json", function: action_bk_get}
+events:
+  - custom.backup.refused
+on_failure: fail-open
+default_on: false

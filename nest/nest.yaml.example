@@ -1,0 +1,44 @@
+# nest.yaml — Nest control plane configuration (ТЗ 3.13 shape).
+# Secrets NEVER live here: NEST_SSO_KEY / NEST_ISSUER_KEY come from env.
+nest:
+  domain: "nest.example.com"          # the Nest dashboard host
+  instances_domain: "nest.example.com" # subdomains <slug>.<instances_domain>
+                                       # (empty -> domain without leading "nest.")
+  # --- access without domains (SSH port forwarding) ---
+  # access_mode: "subdomain" | "port" | "both"
+  #   port: every instance admin panel is its own PORT on the SAME local IP
+  #         (bind_ip) — no domains, no subdomains, no reverse proxy needed:
+  #           ssh -L 8001:127.0.0.1:8001 user@vps
+  #           open http://127.0.0.1:8001/<panel-path>/
+  #         Nest skips Caddy fragment generation entirely in this mode.
+  #   both: subdomain URLs keep working, port URLs are shown as well.
+  access_mode: "subdomain"
+  bind_ip: "127.0.0.1"                # the local IP the port-mode URLs show
+  max_instances: 5                    # hard per the ТЗ
+  session_ttl_min: 60
+  sso_jwt_ttl_sec: 60
+  magic_ttl_min: 15
+  invite_ttl_hours: 24
+  issuer_url: "http://127.0.0.1:9100"
+  registration: "invite_only"         # invite_only | closed
+  cookie_domain: ""                   # ".nest.example.com" enables the
+                                      # proxy forward_auth variant (B)
+  defaults:
+    memory_max_mb: 250
+    cpu_quota_percent: 50
+    disk_soft_gb: 10
+  backup:
+    schedule: "0 3 * * *"             # the shipped systemd timer runs 03:00
+    dir: "/srv/nest/backups/"
+    keep_days: 14
+  # --- paths ---
+  instances_root: "/srv/nest/instances"
+  proxy_dir: "/srv/nest/proxy"
+  backups_dir: "/srv/nest/backups"
+  aia_path: "/opt/tarelgo-aia"        # shared AIA core checkout for venvs
+  port_min: 8001
+  port_max: 8099
+  # --- misc ---
+  reserved_slugs: "admin,api,www,auth,nest,issuer,sso,static,health,invite,instances,settings,audit,open,assets"
+  log_level: "INFO"
+  dry_run: false                      # true: no systemd/OS changes (tests)

@@ -1,0 +1,25 @@
+{
+  "_comment": "Temple: реинкарнация — снимок памяти на новом инстансе. Сначала dry_run (проверка checksum и лимитов, ничего не пишется), затем человек одобряет по HITL и импорт выполняется; replace требует одобрения отдельно.",
+  "op": "THEN",
+  "items": [
+    {"act": "temple_import", "params": {
+      "source": "file",
+      "path": "exports/snapshot_agentA_20260101T000000Z.json",
+      "mode": "merge",
+      "dry_run": "true"
+    }},
+    {"act": "wait_approval", "params": {
+      "prompt": "Восстановить память агента из снимка в Храм? Сначала dry_run-отчёт:\n{text}",
+      "timeout_hours": 24
+    }},
+    {"act": "temple_import", "params": {
+      "source": "file",
+      "path": "exports/snapshot_agentA_20260101T000000Z.json",
+      "mode": "merge"
+    }},
+    {"act": "temple_verify", "params": {
+      "deep": "true"
+    }},
+    {"act": "temple_stats", "params": {}}
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "_comment": "Temple 3.0: сигилы + синхронизация с Храмом. Выдаём NULL1-сигил подопечному, пишем память (мгновенно в локальный индекс, Discourse — по API через write-behind), сверяем очередь и здоровье Храма, ночью Patrol доставляет и вершит дозор.",
+  "op": "THEN",
+  "items": [
+    {"act": "temple_sigil_issue", "params": {"agent_id": "2"}},
+    {"act": "temple_sigil_resolve", "params": {"agent_id": "2"}},
+    {"act": "temple_put", "params": {
+      "agent_id": "2",
+      "kind": "fact",
+      "key": "language",
+      "value": "ru",
+      "source": "telegram-approval"
+    }},
+    {"act": "temple_recall", "params": {
+      "agent_id": "2",
+      "q": "{text}",
+      "k": "5"
+    }},
+    {"act": "temple_sync", "params": {"direction": "both"}},
+    {"act": "temple_sync_status", "params": {}},
+    {"act": "temple_ping", "params": {}}
+  ]
+}

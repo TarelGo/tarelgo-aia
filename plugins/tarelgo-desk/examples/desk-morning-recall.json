@@ -1,0 +1,16 @@
+{
+  "op": "THEN",
+  "items": [
+    {"act": "desk_recall", "params": {"slug": "tarelgo-aia"}},
+    {"act": "generate_text", "params": {
+      "prompt": "You are the pride's coding agent starting a fresh session. Here is the desk brief (address book entry, the last handoff, the recent devlog):\n\n{desk.brief}\n\nDraft a 5-line plan for today: what to continue, what to verify, what NOT to touch (the kernel is sacred)."
+    }},
+    {"act": "desk_log", "params": {
+      "op": "append",
+      "slug": "tarelgo-aia",
+      "actor": "zai",
+      "summary": "session started — plan drafted from the handoff brief",
+      "artifacts": ["today's plan is in the run log"]
+    }}
+  ]
+}

@@ -1,0 +1,41 @@
+name: erp-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — ERP & accounting edition. One plugin, TWO
+  systems behind a single hardened bridge: 1C:Enterprise (OData
+  /standard.odata, HTTP basic on your publish URL — https for public
+  hosts, plain http only on the private LAN; Cyrillic entity paths are
+  percent-encoded automatically) and TallyPrime (the local XML gateway,
+  Export envelopes with xml-escaped REPORTNAME / dates — Tally has no
+  auth, so PUBLIC hosts are REFUSED outright and only loopback /
+  private-range targets are allowed). Secrets stay Fernet-encrypted in
+  the panel, outbound bodies and inbound answers are capped, OData
+  $-options are escaped, and every refusal is audited as
+  custom.erp.refused. Actions: erp_providers (the catalog with the exact
+  secret format per ERP), erp_test (cheap authenticated ping), erp_call
+  (generic OData bridge), erp_odata_query and erp_tally_export
+  (pre-mapped). Structured answers land in run_ctx vars (vars["erp"]).
+entry: plugin.py
+permissions:
+  network: []
+  secrets:
+    - onec_creds
+    - tally_creds
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: target_note, title: "Target policy note", default: "", tip: "Both targets are admin-provisioned per-secret (1C publish URL, Tally host:port) — the plugin validates each at call time: https for public 1C hosts, private-only for Tally. Nothing to set here."}
+actions:
+  - {name: erp_providers, description: "List supported ERPs and the exact secret format each one expects — the catalog lands in erp.providers", function: action_erp_providers}
+  - {name: erp_test, description: "Cheap authenticated connectivity test for one ERP (params.provider) — 1C $metadata or a tiny Tally DayBook export", function: action_erp_test}
+  - {name: erp_call, description: "Generic bridge — one call to any documented OData resource of the 1C instance or a raw Tally XML envelope (params.method, params.path, params.data); the parsed answer lands in erp.result", function: action_erp_call}
+  - {name: erp_odata_query, description: "1C OData query (params.resource, params.query with $filter/$select/$top/$orderby/$expand) with quote escaping; rows land in erp.result", function: action_erp_odata_query}
+  - {name: erp_tally_export, description: "Tally Export envelope (params.report, params.from, params.to, optional params.company) built with xml escaping and sent to the gateway; the XML lands in erp.result", function: action_erp_tally_export}
+events:
+  - custom.erp.refused
+on_failure: fail-open
+default_on: false

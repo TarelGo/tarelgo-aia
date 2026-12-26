@@ -1,0 +1,40 @@
+name: projects-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — projects edition. One plugin, THREE work
+  trackers behind a single hardened bridge: Jira Cloud (HTTP basic
+  email:api_token on your Atlassian site), Asana (Bearer personal access
+  token) and Monday.com (Bearer API token, GraphQL with json.dumps-built
+  queries — no string interpolation of user input). Secrets stay
+  Fernet-encrypted in the panel, https is enforced on every target
+  including the admin-provisioned Atlassian site host, outbound bodies and
+  inbound answers are capped, and every refusal is audited as
+  custom.projects.refused. Actions: pr_providers (the catalog with the
+  exact secret format per tracker), pr_test (cheap authenticated ping),
+  pr_call (generic bridge), pr_create_item and pr_search (pre-mapped).
+  Structured answers land in run_ctx vars (vars["projects"]).
+entry: plugin.py
+permissions:
+  network:
+    - app.asana.com
+    - api.monday.com
+  secrets:
+    - jira_creds
+    - asana_token
+    - monday_token
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+actions:
+  - {name: pr_providers, description: "List supported trackers and the exact secret format each one expects — the catalog lands in projects.providers", function: action_pr_providers}
+  - {name: pr_test, description: "Cheap authenticated connectivity test for one tracker (params.provider) — a ping endpoint, no business data read", function: action_pr_test}
+  - {name: pr_call, description: "Generic REST bridge — one call to any documented endpoint of the tracker (params.method, params.path, params.params, params.data); the parsed answer lands in projects.result", function: action_pr_call}
+  - {name: pr_create_item, description: "Create one issue/task/item (params.provider, params.title or params.data); the new item id lands in projects.item_id", function: action_pr_create_item}
+  - {name: pr_search, description: "Search one tracker (params.provider, params.query, optional params.workspace / params.board_id); the results land in projects.result", function: action_pr_search}
+events:
+  - custom.projects.refused
+on_failure: fail-open
+default_on: false

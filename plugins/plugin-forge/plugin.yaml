@@ -1,0 +1,37 @@
+name: plugin-forge
+version: 1.0.0
+api: ">=2.1"
+description: >
+  TarelGo Forge — the visual plugin constructor (the Smithy of the Pride).
+  A drag-and-drop canvas (vanilla JS + SVG, served by the kernel under the
+  hidden panel at /forge) turns a block graph into a ready plugin package:
+  plugin.yaml, main.py with hook skeletons, SKILL.md in the tarelgo-skill/1.0
+  format, README.md, tests, LICENSE and a sha256 MANIFEST.json. The graph is
+  DATA: generation runs only through Jinja2 templates (no eval, no generated
+  code executed server-side), names follow the kernel plugin-name discipline
+  (path traversal impossible by construction), side_effect actions without a
+  wait_approval on their path are a validation ERROR (auto-HITL rule), text
+  fields are scanned for prompt-injection patterns, and every save/export/
+  install lands in the event bell. The plugin surface adds two Action Tree
+  nodes: forge_validate and forge_generate (fs-jailed). Installing into
+  plugins/ is a privileged kernel-route action, disabled by default.
+entry: plugin.py
+permissions:
+  network: []
+  secrets: []
+  fs: true
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: allow_install_into_plugins, title: "Allow Install into plugins/", default: "false", tip: "false = generated packages land in the forge-out jail (data/plugins/plugin-forge/forge-out/). true = the /forge Install button may also write a new folder into plugins/ (never overwrites an existing plugin without Force). Kernel restart / Rescan picks it up."}
+    - {key: max_nodes, title: "Max nodes per graph", default: "200", tip: "Upper bound on nodes in one Forge graph (10..200). Keeps the canvas and the generated skeleton inside a sane size."}
+    - {key: publisher_id, title: "Publisher id in MANIFEST.json", default: "tarelgo", tip: "Free label written into generated MANIFEST.json and SKILL.md publisher field. Trust comes from keys, not labels — see the Skills trust store."}
+actions:
+  - name: forge_validate
+    description: Validate a Forge graph (params.graph, the JSON built on the canvas) against the Forge contract; returns findings into forge_findings.
+    function: action_forge_validate
+  - name: forge_generate
+    description: Generate a full plugin package from a validated graph into the plugin fs jail (forge-out/<name>/); refuses invalid graphs and duplicate names; returns the generated file list with hashes.
+    function: action_forge_generate

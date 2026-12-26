@@ -1,0 +1,42 @@
+name: cn-work-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — China-work edition. One plugin, THREE
+  corporate suites behind a single hardened bridge: WeCom / WeChat Work
+  (corpid + corpsecret -> cached gettoken -> message/send), DingTalk
+  (appkey + appsecret -> cached gettoken -> asyncsend_v2 work
+  notifications) and Feishu / Lark (app_id + app_secret -> cached
+  tenant_access_token -> im/v1/messages). Secrets stay Fernet-encrypted
+  in the panel, https is enforced on the fixed vendor hosts, access
+  tokens are cached in-process and never logged, vendor errcode/code
+  envelopes are surfaced as failures, outbound bodies and inbound answers
+  are capped, and every refusal is audited as custom.cnwork.refused.
+  Actions: cn_providers (the catalog with the exact secret format per
+  suite), cn_test (the token fetch as the ping), cn_call (generic bridge)
+  and cn_send_message (pre-mapped text send; the message id lands in
+  vars["cnwork"]["message_id"]).
+entry: plugin.py
+permissions:
+  network:
+    - qyapi.weixin.qq.com
+    - oapi.dingtalk.com
+    - open.feishu.cn
+  secrets:
+    - wecom_creds
+    - dingtalk_creds
+    - feishu_creds
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+actions:
+  - {name: cn_providers, description: "List supported China-work suites and the exact secret format each one expects — the catalog lands in cnwork.providers", function: action_cn_providers}
+  - {name: cn_test, description: "Cheap authenticated connectivity test for one suite (params.provider) — the access-token fetch itself, no business data read", function: action_cn_test}
+  - {name: cn_call, description: "Generic bridge — one call to any documented endpoint of the suite (params.method, params.path, params.params, params.data); vendor errcode/code failures surface as action failures", function: action_cn_call}
+  - {name: cn_send_message, description: "Send one text message (params.provider, params.text, plus touser/toparty/totag for WeCom, userid for DingTalk, receive_id(+type) for Feishu); the message id lands in cnwork.message_id", function: action_cn_send_message}
+events:
+  - custom.cnwork.refused
+on_failure: fail-open
+default_on: false

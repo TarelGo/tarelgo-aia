@@ -1,0 +1,6 @@
+# Dependencies ONLY for the local WeasyPrint bridge sidecar (`python main.py serve`).
+# The plugin itself runs on the AIA kernel with zero extra dependencies
+# (doc_fill_template and doc_edit_diff are pure stdlib and fully offline).
+fastapi>=0.110
+uvicorn>=0.29
+weasyprint>=60.0

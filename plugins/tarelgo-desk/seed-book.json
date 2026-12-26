@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "signature": "tarelgo:desk:v1",
+  "entries": {
+    "tarelgo-aia": {
+      "kind": "repo",
+      "url": "https://github.com/TarelGo/tarelgo-aia",
+      "path": "",
+      "branch": "main",
+      "tags": ["core", "kernel", "orchestrator"],
+      "notes": "The kernel is sacred. Clean final code only — no patch files. Annotated tags vX.Y.Z, a CHANGELOG entry per version, suites green before any push (tests/test_local_v099.py, tests/test_plugins.py drift-guard). Deploy at the repo root: deploy-my.sh (merge discipline --no-rebase, /health watch, auto-rollback)."
+    },
+    "tarelgo-standards": {
+      "kind": "repo",
+      "url": "https://github.com/TarelGo/tarelgo-standards",
+      "path": "",
+      "branch": "main",
+      "tags": ["standards", "tgs"],
+      "notes": "Six open standards for the agentic web: TRAIL, CONNECT, PROFILE, Skill Pack (TGS-4), Agent Door (TGS-5), Ingest (TGS-6). Data-only specs + JSON Schemas + test vectors; python validate.py must stay ALL GREEN."
+    },
+    "tarelgo-official-plugins": {
+      "kind": "repo",
+      "url": "https://github.com/TarelGo/tarelgo-official-plugins",
+      "path": "",
+      "branch": "main",
+      "tags": ["plugins", "pack"],
+      "notes": "Official pack: 11 plugins (whatsapp/wechat/max adapters, github-bridge, task-composer v3 with the 47-skill catalog, web-eye, pride-call, courier, scribe, atlas, diagnostics-dashboard). 309 offline tests, all green. Publishing rules and the fine-grained PAT recipe live in INSTRUCTIONS-GITHUB.md."
+    },
+    "tarelgo-skill-remote": {
+      "kind": "doc",
+      "url": "",
+      "path": "skills/tarelgo-aia-remote",
+      "branch": "",
+      "tags": ["skill", "tarelgo-skill-1.0"],
+      "notes": "The shipped skill bundle (format tarelgo-skill/1.0): how an external AI agent drives this instance through /api/v1 + OAuth 2.1 PKCE — tasks, approvals, skills, events, the plugin catalog."
+    },
+    "tarelgo-desk-playbook": {
+      "kind": "doc",
+      "url": "",
+      "path": "plugins/tarelgo-desk/README.md",
+      "branch": "",
+      "tags": ["playbook", "agent"],
+      "notes": "How a coding agent moves in: desk_recall FIRST in every fresh session, desk_log after every meaningful step, desk_handoff before stopping. Repo pushes go through tarelgo-github actions with HITL; self-release access = fine-grained PAT scoped to the agent's own repositories only."
+    }
+  }
+}

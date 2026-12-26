@@ -1,0 +1,36 @@
+{
+  "name": "pride-call: call and remind",
+  "description": "Trail: check the limit, a human approves the CALL via a separate wait_approval, the call goes to the deferred queue, tarelgo-pridecall-hitl dials after approve, status is checked with pc_status.",
+  "tree": {
+    "op": "THEN",
+    "steps": [
+      {
+        "op": "ACT",
+        "act": "pc_status",
+        "params": {}
+      },
+      {
+        "op": "ACT",
+        "act": "wait_approval",
+        "params": {
+          "via": "max",
+          "prompt": "Call +79•••4567 and say: 'the meeting is over, you can pick up from daycare now'. Approve?"
+        }
+      },
+      {
+        "op": "ACT",
+        "act": "pc_call",
+        "params": {
+          "to": "+79001234567",
+          "message": "The meeting is over. You can pick up from daycare now.",
+          "hitl": true
+        }
+      },
+      {
+        "op": "ACT",
+        "act": "pc_status",
+        "params": {}
+      }
+    ]
+  }
+}

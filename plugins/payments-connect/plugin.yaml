@@ -1,0 +1,54 @@
+name: payments-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — payments edition. One plugin, SIX payment
+  providers behind a single hardened bridge: Stripe (Bearer, form-encoded),
+  PayPal REST (OAuth2 client credentials with a cached token), YooKassa
+  (HTTP basic + Idempotence-Key), Razorpay (HTTP basic), CloudPayments
+  (HTTP basic) and Alipay (RSA2 request signing implemented with the
+  STANDARD LIBRARY — PKCS#1 v1.5 over `pow`, merchant private key parsed
+  from PKCS#1/PKCS#8 PEM). Secrets stay Fernet-encrypted in the panel,
+  https is enforced on every target, the Alipay gateway must sit under
+  alipay.com / alipaydev.com, OAuth tokens are cached in-process and never
+  logged, outbound bodies and inbound answers are capped, and every
+  refusal is audited as custom.payments.refused. Actions: pay_providers
+  (the catalog with the exact secret format per provider), pay_test (cheap
+  authenticated ping), pay_call (generic bridge), pay_create_payment and
+  pay_get_payment (pre-mapped). Structured answers land in
+  run_ctx vars (vars["payments"]). WeChat Pay is deliberately out of scope
+  (certificate-heavy v3 protocol) — see README.
+entry: plugin.py
+permissions:
+  network:
+    - api.stripe.com
+    - api-m.paypal.com
+    - api-m.sandbox.paypal.com
+    - api.yookassa.ru
+    - api.razorpay.com
+    - api.cloudpayments.ru
+    - openapi.alipay.com
+  secrets:
+    - stripe_token
+    - paypal_creds
+    - yookassa_creds
+    - razorpay_creds
+    - cloudpayments_creds
+    - alipay_creds
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: timeout_note, title: "Timeout note", default: "25", tip: "Requests use a fixed 25 s timeout, inside the kernel AIA_PLUGIN_ACTION_TIMEOUT (20 s default) only when that env var is raised. Keep slow provider calls in asyncsend-style APIs."}
+actions:
+  - {name: pay_providers, description: "List supported payment providers and the exact secret format each one expects — the catalog lands in payments.providers", function: action_pay_providers}
+  - {name: pay_test, description: "Cheap authenticated connectivity test for one provider (params.provider) — a ping endpoint or token fetch, no money movement", function: action_pay_test}
+  - {name: pay_call, description: "Generic REST bridge — one call to any documented endpoint of the provider (params.method, params.path, params.params, params.data); the parsed answer lands in payments.result", function: action_pay_call}
+  - {name: pay_create_payment, description: "Create one payment/order (params.provider, params.data) through the pre-mapped create endpoint; the new payment id lands in payments.payment_id", function: action_pay_create_payment}
+  - {name: pay_get_payment, description: "Fetch one payment/order status (params.provider, params.payment_id) through the pre-mapped status endpoint; the answer lands in payments.result", function: action_pay_get_payment}
+events:
+  - custom.payments.refused
+on_failure: fail-open
+default_on: false

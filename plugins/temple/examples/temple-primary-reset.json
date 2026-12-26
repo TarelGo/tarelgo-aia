@@ -1,0 +1,23 @@
+{
+  "_comment": "Temple v2: the primary-memory reset. Step 1 freezes the CURRENT memory as the primary snapshot (the first snapshot becomes PRIMARY automatically). Step 2 — a clean task for the AIA leader: after the human approves the wait_approval gate, temple_reincarnate resets the agent (confirm:'REINCARNATE' + HITL inside), and all_aiki:true rises every AIKI of the pride back to its own primary memory. The old life is archived (never destroyed); every copy carries the node TGID (tga_...).",
+  "op": "THEN",
+  "items": [
+    {"act": "temple_snapshot", "params": {
+      "label": "birth"
+    }},
+    {"act": "wait_approval", "params": {
+      "prompt": "Перерождение по первичной памяти: текущая жизнь будет заархивирована, сохранённый снимок восстановлен, все AIKI прайда сброшены к своим первичным снимкам. Разрешить?",
+      "timeout_hours": 24
+    }},
+    {"act": "temple_reincarnate", "params": {
+      "confirm": "REINCARNATE"
+    }},
+    {"act": "temple_reincarnate", "params": {
+      "all_aiki": "true",
+      "agent_id": "1",
+      "confirm": "REINCARNATE"
+    }},
+    {"act": "temple_snapshot_list", "params": {}},
+    {"act": "temple_lineage", "params": {}}
+  ]
+}

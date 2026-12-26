@@ -1,0 +1,48 @@
+{
+  "_readme": "task-composer v3 — the classic loop 'a task in words -> a Trail'. Bind it to an AIKI worker or run it from a NEURO chat. Step 2 drafts the plan (a Draft card lands on the planning board); step 4 is the human reading the plan; step 5 submits (self-gated for plans with side effects). Reorder the card's step rectangles on the board BEFORE approving — compose_submit picks up the reordered tree.",
+  "op": "THEN",
+  "items": [
+    {
+      "act": "compose_skills",
+      "params": {}
+    },
+    {
+      "act": "compose_guide",
+      "params": {
+        "goal": "Watch a competitor's pricing page for changes and send a daily digest to Telegram",
+        "skill": "watch-page-changes"
+      }
+    },
+    {
+      "act": "generate_text",
+      "params": {
+        "prompt": "{composer_prompt}"
+      }
+    },
+    {
+      "act": "compose_validate",
+      "params": {}
+    },
+    {
+      "act": "wait_approval",
+      "params": {
+        "prompt": "The Trail plan (steps: {facts.composer_steps}, side effects: {facts.composer_side_effects}). Tree: {composer_tree_json}",
+        "timeout_hours": 24,
+        "via": "telegram"
+      }
+    },
+    {
+      "act": "compose_submit",
+      "params": {
+        "agent": "Hunter-01",
+        "name": "tarelgo: competitor price patrol"
+      }
+    },
+    {
+      "act": "compose_status",
+      "params": {
+        "task": 123
+      }
+    }
+  ]
+}

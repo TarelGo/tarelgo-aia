@@ -1,0 +1,42 @@
+name: calendar-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — calendar & tasks edition. Google Calendar
+  (Calendar API v3), Microsoft Outlook (Microsoft Graph /v1.0/me/events,
+  calendarview) and Todoist (REST v2) behind one hardened bridge with
+  per-provider adapters. https only, secrets stay Fernet-encrypted in the
+  panel, inbound answers capped, every refusal (unknown provider, missing
+  credentials, bad ISO window) is audited as custom.calendar.refused.
+  Actions: cal_providers (the catalog), cal_test (cheap authenticated
+  ping), cal_list_events (the next N days of a calendar), cal_create_event
+  (Google / Outlook with attendees), cal_add_task (Todoist with natural
+  due dates). Structured answers land in run_ctx vars (vars["calendar"]).
+entry: plugin.py
+permissions:
+  network:
+    - www.googleapis.com
+    - graph.microsoft.com
+    - api.todoist.com
+  secrets:
+    - google_token
+    - microsoft_token
+    - todoist_token
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: default_calendar_id, title: "Default Google calendar id", default: "primary", tip: "Calendar API calendarId used by cal_* actions when params.calendar_id is not set (default 'primary'; an alias like your work address works too). Outlook ignores this — it always uses /me."}
+    - {key: default_timezone, title: "Default IANA timezone", default: "UTC", tip: "IANA zone attached to created events when params.timezone is empty (Europe/Moscow, Europe/Berlin, America/New_York, ...). Events without a timezone are interpreted by the calendar's own default."}
+actions:
+  - {name: cal_providers, description: "List supported calendar/task services and the exact secret each one expects — the catalog lands in calendar.providers", function: action_cal_providers}
+  - {name: cal_test, description: "Cheap authenticated connectivity test for one provider (params.provider) — a ping endpoint, no business data read", function: action_cal_test}
+  - {name: cal_list_events, description: "List events of the next N days (params.provider, params.days?, params.calendar_id?) — the window and events land in calendar.events", function: action_cal_list_events}
+  - {name: cal_create_event, description: "Create one event (params.provider google|outlook, params.title, params.start, params.end, params.timezone?, params.description?, params.attendees?) — the created event lands in calendar.result", function: action_cal_create_event}
+  - {name: cal_add_task, description: "Add a Todoist task (params.content, params.due_string?, params.due_date?, params.priority?, params.project_id?) — the task lands in calendar.result", function: action_cal_add_task}
+events:
+  - custom.calendar.refused
+on_failure: fail-open
+default_on: false

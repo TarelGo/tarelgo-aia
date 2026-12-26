@@ -1,0 +1,6 @@
+# Dependencies ONLY for the local IMAP bridge sidecar (`python main.py serve`).
+# The bridge itself is stdlib imaplib inside — no email client libraries needed.
+# The plugin runs on the AIA kernel with zero extra dependencies (Gmail API and
+# Microsoft Graph ride ctx.http directly).
+fastapi>=0.110
+uvicorn>=0.29

@@ -1,0 +1,46 @@
+name: storage-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — cloud storage edition. Google Drive (Drive
+  API v3), Dropbox (files/list_folder, upload, download across the RPC +
+  content hosts) and OneDrive (Microsoft Graph /v1.0/me/drive) behind one
+  hardened bridge. Text/JSON file operations (put_text / get_text /
+  list) with a 100 KB outbound cap and the kernel's 20 KB answer cap —
+  an Action Tree can carry reports and snapshots, not movies. https only,
+  secrets stay Fernet-encrypted in the panel, path shapes are
+  allowlist-validated per provider (no traversal, no %, no CR/LF), every
+  refusal (unknown provider, missing credentials, oversized body, bad
+  path) is audited as custom.storage.refused. Actions: store_providers
+  (the catalog), store_test (cheap authenticated ping), store_list
+  (folder listing), store_put_text, store_get_text. Structured answers
+  land in run_ctx vars (vars["storage"]).
+entry: plugin.py
+permissions:
+  network:
+    - www.googleapis.com
+    - api.dropboxapi.com
+    - content.dropboxapi.com
+    - graph.microsoft.com
+  secrets:
+    - google_token_drive
+    - dropbox_token
+    - microsoft_token_drive
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: max_put_bytes, title: "Max outbound file size, bytes", default: "100000", tip: "Upper bound for store_put_text payloads (10_000..1_000_000). Text/JSON reports and snapshots only — binaries and big media do not belong in an Action Tree."}
+    - {key: default_list_limit, title: "Default folder-listing limit", default: "25", tip: "How many entries store_list returns per page (1..200) when params.limit is not set. Dropbox caps its page at its own server-side limit."}
+actions:
+  - {name: store_providers, description: "List supported storage services and the exact secret each one expects — the catalog lands in storage.providers", function: action_store_providers}
+  - {name: store_test, description: "Cheap authenticated connectivity test for one provider (params.provider) — an account/about endpoint, no file data read", function: action_store_test}
+  - {name: store_list, description: "List one folder (params.provider, params.path or params.folder_id, params.limit?) — the entries land in storage.entries", function: action_store_list}
+  - {name: store_put_text, description: "Write a text/JSON file (params.provider, params.path or params.file_id, params.text, params.content_type?) — the stored file ref lands in storage.file", function: action_store_put_text}
+  - {name: store_get_text, description: "Read a text/JSON file (params.provider, params.path or params.file_id) — the capped content lands in storage.content", function: action_store_get_text}
+events:
+  - custom.storage.refused
+on_failure: fail-open
+default_on: false

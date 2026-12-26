@@ -1,0 +1,46 @@
+{
+  "name": "web-eye: заказать и проверить",
+  "description": "Тропа: открыть страницу бронирования, вычитать текст, человек смотрит карточку, заполняем форму, HITL перед submit, чек читаем обратно через OCR как доказательство.",
+  "tree": {
+    "op": "THEN",
+    "steps": [
+      {
+        "op": "ACT",
+        "act": "we_open",
+        "params": { "url": "https://booking.example.ru/table?date=2026-12-25" }
+      },
+      {
+        "op": "ACT",
+        "act": "we_extract",
+        "params": { "page_id": "from:we_open.page_id", "mode": "text" }
+      },
+      {
+        "op": "ACT",
+        "act": "wait_approval",
+        "params": {
+          "via": "max",
+          "prompt": "Страница бронирования открыта, поля сейчас заполнятся и УЙДУТ на сервер — подтвердить submit?"
+        }
+      },
+      {
+        "op": "ACT",
+        "act": "we_fill",
+        "params": {
+          "page_id": "from:we_open.page_id",
+          "submit": true,
+          "fields": {
+            "#name": "Володимир",
+            "#guests": "4",
+            "#time": "19:30",
+            "#phone": "+7 ••• (в секретах ядра)"
+          }
+        }
+      },
+      {
+        "op": "ACT",
+        "act": "we_ocr",
+        "params": { "page_id": "from:we_open.page_id" }
+      }
+    ]
+  }
+}

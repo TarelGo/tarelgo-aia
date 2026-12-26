@@ -1,0 +1,43 @@
+name: collab-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — collaboration tools edition. Trello (REST
+  v1, key+token in the query — its documented auth), Notion (API v1
+  bearer + Notion-Version header) and Miro (REST v1 bearer) behind one
+  hardened bridge. https only, secrets stay Fernet-encrypted in the
+  panel, board/list/database/board-item ids are allowlist-validated, and
+  every refusal (unknown provider, missing or malformed credentials, bad
+  path) is audited as custom.collab.refused. Actions: collab_providers
+  (the catalog), collab_test (cheap authenticated ping), collab_call
+  (generic bridge to any documented endpoint), collab_create_item (a
+  Trello card, a Notion page or a Miro sticky), collab_search (Trello
+  search, Notion search, Miro board items). Structured answers land in
+  run_ctx vars (vars["collab"]).
+entry: plugin.py
+permissions:
+  network:
+    - api.trello.com
+    - api.notion.com
+    - api.miro.com
+  secrets:
+    - trello_creds
+    - notion_token
+    - miro_token
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: notion_version, title: "Notion-Version header", default: "2022-06-11", tip: "The Notion API version header pinned per request (the API breaks loudly when a version is retired). Keep the pack default unless your integration was built on another version."}
+actions:
+  - {name: collab_providers, description: "List supported collaboration tools and the exact secret format each one expects — the catalog lands in collab.providers", function: action_collab_providers}
+  - {name: collab_test, description: "Cheap authenticated connectivity test for one provider (params.provider) — a ping endpoint, nothing is created", function: action_collab_test}
+  - {name: collab_call, description: "Generic REST bridge — one call to any documented endpoint of the provider (params.method, params.path, params.params, params.data); the parsed answer lands in collab.result", function: action_collab_call}
+  - {name: collab_create_item, description: "Create one item (params.provider, params.text, trello: params.id_list; notion: params.parent_id + params.properties; miro: params.board_id + params.position?) — the new id lands in collab.result", function: action_collab_create_item}
+  - {name: collab_search, description: "Search (params.provider, params.query, trello — global; notion — workspace; miro — params.board_id items) — the results land in collab.result", function: action_collab_search}
+events:
+  - custom.collab.refused
+on_failure: fail-open
+default_on: false

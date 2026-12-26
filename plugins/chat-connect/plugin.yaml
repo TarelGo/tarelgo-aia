@@ -1,0 +1,41 @@
+name: chat-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — chat & mail edition. Microsoft Teams (Graph
+  channel messages) and Gmail
+  (messages.send with a MIME envelope) behind one hardened bridge.
+  https only, secrets stay Fernet-encrypted in the panel, message bodies
+  are size-capped and header-injection safe (Gmail envelopes are RFC-compliant
+  MIME built with the stdlib email package), every refusal (unknown
+  provider, missing credentials, malformed channel/email) is audited as
+  custom.chat.refused. Slack is intentionally NOT here — the pack's
+  slack-adapter owns the Slack transport + posting (kernel contract
+  message.send). Actions: chat_providers (the catalog), chat_test (cheap
+  authenticated ping), chat_post_message (Teams channel), chat_send_mail
+  (Gmail). Structured answers land in run_ctx
+  vars (vars["chat"]).
+entry: plugin.py
+permissions:
+  network:
+    - graph.microsoft.com
+    - gmail.googleapis.com
+  secrets:
+    - microsoft_token
+    - google_token_gmail
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: default_from, title: "Gmail From address", default: "", tip: "From header used by chat_send_mail when params.from_ is empty. The Gmail API always sends AS the OAuth user — this only labels the header; keep it matching the token's account."}
+actions:
+  - {name: chat_providers, description: "List supported chat/mail services and the exact secret each one expects — the catalog lands in chat.providers", function: action_chat_providers}
+  - {name: chat_test, description: "Cheap authenticated connectivity test for one provider (params.provider) — a ping endpoint, nothing is sent", function: action_chat_test}
+  - {name: chat_post_message, description: "Post one message to a Teams channel (params.provider=teams, params.team_id+params.channel_id, params.text) — the answer lands in chat.result", function: action_chat_post_message}
+  - {name: chat_send_mail, description: "Send one plain-text email via Gmail (params.to, params.subject, params.text, params.from_?, params.cc?) — the message id lands in chat.result", function: action_chat_send_mail}
+events:
+  - custom.chat.refused
+on_failure: fail-open
+default_on: false

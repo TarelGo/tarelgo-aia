@@ -1,0 +1,59 @@
+name: crm-connect
+version: 1.1.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — CRM edition. One plugin, TWELVE CRMs behind
+  a single hardened REST bridge: Salesforce, HubSpot, Microsoft Dynamics
+  365, Zoho CRM, Odoo, Pipedrive, SugarCRM, NetSuite (OAuth 1.0a
+  token-based auth, HMAC-SHA256), Freshsales, Insightly, Битрикс24 (the
+  vendor inbound webhook, POST-only) and AmoCRM (OAuth Bearer, API v4
+  with array create payloads). Per-provider auth adapters
+  (Bearer / OAuth access token / Zoho-oauthtoken / API token in query /
+  HTTP basic / Token-token header / JSON-RPC), secrets stay Fernet-encrypted
+  in the panel, https is enforced on every target including the
+  admin-provisioned instance URLs, outbound bodies and inbound answers are
+  capped, and every refusal (unknown provider, missing or malformed
+  credentials, non-https target, bad path) is audited as
+  custom.crm.refused. Actions: crm_providers (the catalog with the exact
+  secret format per CRM), crm_test (cheap authenticated ping), crm_call
+  (generic bridge to any documented endpoint of the provider),
+  crm_create_record and crm_search (pre-mapped high-level endpoints).
+  Structured answers land in run_ctx vars (vars["crm"]).
+entry: plugin.py
+permissions:
+  network:
+    - api.hubapi.com
+    - api.pipedrive.com
+    - www.zohoapis.com
+    - api.na1.insightly.com
+  secrets:
+    - salesforce_creds
+    - hubspot_token
+    - dynamics_creds
+    - zoho_token
+    - odoo_creds
+    - pipedrive_token
+    - sugar_creds
+    - netsuite_creds
+    - freshsales_creds
+    - insightly_token
+    - bitrix24_creds
+    - amocrm_creds
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+  config:
+    - {key: zoho_api_domain, title: "Zoho API domain", default: "https://www.zohoapis.com", tip: "Zoho datacenter API domain (com/eu/in/au/...). Keep https://www.zohoapis.com for the .com DC; switch to the DC domain your OAuth client was issued for."}
+    - {key: insightly_pod, title: "Insightly pod", default: "na1", tip: "Region pod for the api.<pod>.insightly.com host (na1..na5, eu1). Pod label only, lowercase — the plugin validates it."}
+actions:
+  - {name: crm_providers, description: "List supported CRMs and the exact secret format each one expects — the catalog lands in crm.providers", function: action_crm_providers}
+  - {name: crm_test, description: "Cheap authenticated connectivity test for one provider (params.provider) — a ping endpoint, no business data read", function: action_crm_test}
+  - {name: crm_call, description: "Generic REST bridge — one call to any documented endpoint of the CRM (params.method, params.path, params.params, params.data); the parsed answer lands in crm.result", function: action_crm_call}
+  - {name: crm_create_record, description: "Create one record (params.provider, params.object, params.data) through the pre-mapped create endpoint; the new record id lands in crm.result", function: action_crm_create_record}
+  - {name: crm_search, description: "Search one CRM (params.provider, params.query, optional params.object) through the pre-mapped search endpoint; the results land in crm.result", function: action_crm_search}
+events:
+  - custom.crm.refused
+on_failure: fail-open
+default_on: false

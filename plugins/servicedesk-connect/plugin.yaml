@@ -1,0 +1,38 @@
+name: servicedesk-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — service desk edition. One plugin, THREE
+  service desks behind a single hardened REST bridge: Zendesk (HTTP basic
+  <email>/token:<api_token> on your subdomain), Freshdesk (HTTP basic
+  <api_key>:X on your subdomain) and Intercom (Bearer access token).
+  Secrets stay Fernet-encrypted in the panel, https is enforced on every
+  target including the admin-provisioned subdomain hosts, outbound bodies
+  and inbound answers are capped, and every refusal is audited as
+  custom.servicedesk.refused. Actions: sd_providers (the catalog with the
+  exact secret format per desk), sd_test (cheap authenticated ping),
+  sd_call (generic bridge), sd_create_ticket and sd_search (pre-mapped).
+  Structured answers land in run_ctx vars (vars["servicedesk"]).
+entry: plugin.py
+permissions:
+  network:
+    - api.intercom.io
+  secrets:
+    - zendesk_creds
+    - freshdesk_creds
+    - intercom_token
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+actions:
+  - {name: sd_providers, description: "List supported service desks and the exact secret format each one expects — the catalog lands in servicedesk.providers", function: action_sd_providers}
+  - {name: sd_test, description: "Cheap authenticated connectivity test for one desk (params.provider) — a ping endpoint, no business data read", function: action_sd_test}
+  - {name: sd_call, description: "Generic REST bridge — one call to any documented endpoint of the desk (params.method, params.path, params.params, params.data); the parsed answer lands in servicedesk.result", function: action_sd_call}
+  - {name: sd_create_ticket, description: "Create one ticket (params.provider, params.subject, params.body or params.data); the new ticket id lands in servicedesk.ticket_id", function: action_sd_create_ticket}
+  - {name: sd_search, description: "Search one desk (params.provider, params.query) through the pre-mapped search endpoint; the results land in servicedesk.result", function: action_sd_search}
+events:
+  - custom.servicedesk.refused
+on_failure: fail-open
+default_on: false

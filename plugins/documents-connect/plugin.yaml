@@ -1,0 +1,38 @@
+name: documents-connect
+version: 1.0.0
+api: ">=2.1"
+description: >
+  Cross-system integrations — documents & signatures edition. One plugin,
+  TWO e-signature platforms behind a single hardened REST bridge:
+  DocuSign eSignature (OAuth access token + account id, Bearer, the admin
+  api_host pinned to *.docusign.net, {account_id} substituted in paths)
+  and PandaDoc (Bearer API token). Secrets stay Fernet-encrypted in the
+  panel, https is enforced on every target, envelope/document ids are
+  validated, outbound bodies and inbound answers are capped, and every
+  refusal is audited as custom.documents.refused. Actions: dcm_providers
+  (the catalog with the exact secret format per platform), dcm_test
+  (cheap authenticated ping), dcm_call (generic bridge),
+  dcm_create_document and dcm_document_status (pre-mapped). Structured
+  answers land in run_ctx vars (vars["documents"]).
+entry: plugin.py
+permissions:
+  network:
+    - api.pandadoc.com
+  secrets:
+    - docusign_creds
+    - pandadoc_token
+  fs: false
+  approvals: false
+  tasks: false
+  pride: false
+  ingest: false
+actions:
+  - {name: dcm_providers, description: "List supported e-signature platforms and the exact secret format each one expects — the catalog lands in documents.providers", function: action_dcm_providers}
+  - {name: dcm_test, description: "Cheap authenticated connectivity test for one platform (params.provider) — a ping endpoint, no document read", function: action_dcm_test}
+  - {name: dcm_call, description: "Generic REST bridge — one call to any documented endpoint of the platform (params.method, params.path, params.params, params.data); the parsed answer lands in documents.result", function: action_dcm_call}
+  - {name: dcm_create_document, description: "Create one envelope/document (params.provider, params.data); the new envelope/document id lands in documents.document_id", function: action_dcm_create_document}
+  - {name: dcm_document_status, description: "Fetch one envelope/document status (params.provider, params.document_id); the status string lands in documents.status", function: action_dcm_document_status}
+events:
+  - custom.documents.refused
+on_failure: fail-open
+default_on: false
