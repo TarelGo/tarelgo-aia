@@ -1,0 +1,450 @@
+<!doctype html>
+<!--
+  TarelGo AIA — mission-control 2.0 deck panel (ui/deck.html).
+  Dark single-page control panel, vanilla JS only, served by the
+  loopback-only sidecar (mc_deck.py). The access token travels in
+  every /api call; the panel never submits kernel tasks itself —
+  every button queues an op the scheduler thread drains.
+  Everything the fleet writes is rendered with textContent only.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mission-control · fleet deck</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #121722; --panel2: #171e2b; --line: #232c3d;
+    --txt: #c9d4e5; --dim: #7d8aa0; --acc: #4fd1c5; --ok: #38c172;
+    --warn: #f6ad55; --err: #fc8181;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--txt);
+    font: 14px/1.45 "SF Mono", "Cascadia Mono", Consolas, monospace;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 10px 16px;
+    border-bottom: 1px solid var(--line); background: var(--panel);
+    position: sticky; top: 0; z-index: 5; flex-wrap: wrap;
+  }
+  header h1 { font-size: 15px; margin: 0; letter-spacing: 1px; }
+  header h1 b { color: var(--acc); }
+  #fleetline { flex: 1; color: var(--dim); font-size: 12px; overflow: hidden;
+               text-overflow: ellipsis; white-space: nowrap; min-width: 200px; }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  nav button {
+    background: none; border: 1px solid var(--line); color: var(--dim);
+    padding: 4px 10px; border-radius: 6px; cursor: pointer; font: inherit;
+  }
+  nav button.active { color: var(--acc); border-color: var(--acc); }
+  main { padding: 14px 16px 60px; max-width: 1200px; margin: 0 auto; }
+  section { display: none; }
+  section.active { display: block; }
+  h2 { font-size: 13px; color: var(--dim); text-transform: uppercase;
+       letter-spacing: 1.5px; margin: 18px 0 8px; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
+  .tile {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 14px; min-width: 130px;
+  }
+  .tile .v { font-size: 20px; color: var(--acc); }
+  .tile .k { font-size: 11px; color: var(--dim); letter-spacing: 1px; }
+  .tile.bad .v { color: var(--err); }
+  table { width: 100%; border-collapse: collapse; background: var(--panel);
+          border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 6px 9px; border-bottom: 1px solid var(--line);
+           font-size: 12.5px; vertical-align: top; }
+  th { color: var(--dim); font-weight: 600; letter-spacing: 0.5px;
+       background: var(--panel2); user-select: none; }
+  tr:last-child td { border-bottom: none; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px;
+           font-size: 11px; border: 1px solid var(--line); }
+  .b-armed { color: var(--ok); border-color: var(--ok); }
+  .b-paused { color: var(--warn); border-color: var(--warn); }
+  .b-ok { color: var(--ok); border-color: var(--ok); }
+  .b-err { color: var(--err); border-color: var(--err); }
+  .b-dim { color: var(--dim); }
+  button.act {
+    background: none; border: 1px solid var(--line); color: var(--txt);
+    border-radius: 5px; padding: 2px 8px; cursor: pointer; font: inherit;
+    font-size: 12px; margin-right: 4px;
+  }
+  button.act:hover { border-color: var(--acc); color: var(--acc); }
+  button.act.danger:hover { border-color: var(--err); color: var(--err); }
+  button.act.go { border-color: var(--acc); color: var(--acc); }
+  .card { background: var(--panel); border: 1px solid var(--line);
+          border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 12px; color: var(--acc);
+             letter-spacing: 1px; }
+  form { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  form.wide { grid-template-columns: 1fr; }
+  label { display: flex; flex-direction: column; gap: 3px; font-size: 11px;
+          color: var(--dim); }
+  input, textarea, select {
+    background: var(--bg); border: 1px solid var(--line); color: var(--txt);
+    border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px;
+    width: 100%;
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+           background: var(--panel2); border: 1px solid var(--acc);
+           color: var(--txt); padding: 8px 16px; border-radius: 8px;
+           display: none; max-width: 80vw; font-size: 12.5px; z-index: 20; }
+  #toast.err { border-color: var(--err); }
+  .mono { white-space: pre-wrap; word-break: break-word; }
+  .dim { color: var(--dim); }
+  .kill { border-color: var(--err); color: var(--err); font-weight: bold; }
+  #login { max-width: 460px; margin: 12vh auto; text-align: center; }
+  #login input { max-width: 340px; }
+</style>
+</head>
+<body>
+<div id="login">
+  <div class="card">
+    <h3>MISSION-CONTROL DECK</h3>
+    <p class="dim">Loopback-only panel. Paste the deck token
+    (<code>mc_deck op=token</code>) or open the panel via
+    <code>mc_deck op=open</code>.</p>
+    <input id="tokin" placeholder="deck token" autofocus>
+    <p><button class="act go" id="tokgo">OPEN DECK</button></p>
+    <p id="loginerr" class="dim"></p>
+  </div>
+</div>
+<div id="app" style="display:none">
+<header>
+  <h1>MISSION<b>-CONTROL</b> DECK</h1>
+  <div id="fleetline">connecting&#8230;</div>
+  <nav>
+    <button data-tab="fleet" class="active">FLEET</button>
+    <button data-tab="missions">MISSIONS</button>
+    <button data-tab="orders">ORDERS</button>
+    <button data-tab="crew">CREW</button>
+    <button data-tab="journal">JOURNAL</button>
+  </nav>
+</header>
+<main>
+  <!-- FLEET -->
+  <section id="tab-fleet" class="active">
+    <div class="tiles" id="tiles"></div>
+    <div class="card">
+      <h3>FLEET LEVERS (kernel pride_control)</h3>
+      <div class="row">
+        <button class="act danger kill" id="fleetStop">&#9632; STOP EVERYTHING (kill switch)</button>
+        <button class="act go" id="fleetResume">&#9654; RESUME FLEET</button>
+        <input id="squadName" placeholder="squad label" style="max-width:160px">
+        <button class="act" id="squadPause">pause squad</button>
+        <button class="act" id="squadResume">resume squad</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>DECK REQUEST QUEUE (panel + ingest triggers, drained each tick)</h3>
+      <table id="reqTable"><thead><tr>
+        <th>#</th><th>kind</th><th>actor</th><th>state</th><th>result</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+  <!-- MISSIONS -->
+  <section id="tab-missions">
+    <table id="misTable">
+      <thead><tr>
+        <th>mission</th><th>state</th>
+        <th>kind</th><th>squad</th><th>source / target</th>
+        <th>window</th><th>flights</th>
+        <th>ops</th>
+      </tr></thead><tbody></tbody></table>
+    <div class="card" style="margin-top:14px">
+      <h3>ARM A NEW MISSION</h3>
+      <form id="misForm">
+        <label>name<input name="name" placeholder="ai-news" required></label>
+        <label>kind<select name="kind">
+          <option>url</option><option>rss</option><option>tg</option>
+          <option>search</option><option>topic</option><option>relay</option>
+        </select></label>
+        <label>agents (one | a,b | all)
+          <input name="agents" placeholder="Scout or all"></label>
+        <label>source_url / query<input name="source_url"></label>
+        <label>relay_source<input name="relay_source"></label>
+        <label>topic_id<input name="topic_id" placeholder="42"></label>
+        <label>read_last_posts<input name="read_last_posts" placeholder="0"></label>
+        <label>window_start<input name="window_start" placeholder="09:00"></label>
+        <label>days<input name="days" placeholder="1,2,3,4,5"></label>
+        <label>max_chars<input name="max_chars" placeholder="1500"></label>
+        <label>priority<input name="priority" placeholder="0"></label>
+        <label>tags<input name="tags" placeholder="news,daily"></label>
+        <label style="grid-column:1/-1">assignment<textarea name="assignment" required
+          placeholder="WHAT the agent must look for and file"></textarea></label>
+      </form>
+      <div class="row" style="margin-top:8px">
+        <button class="act go" id="misArm">ARM MISSION (dry-check + queue)</button>
+        <span class="dim">relays need a channel-relay source; search needs
+        mc_searxng_url; hitl stays on unless the admin allows auto publish.</span>
+      </div>
+    </div>
+  </section>
+  <!-- ORDERS -->
+  <section id="tab-orders">
+    <div class="card">
+      <h3>mc_say — an order to one agent (or a small squad), right now</h3>
+      <form id="sayForm">
+        <label>agents<input name="agents" placeholder="Scout"></label>
+        <label>topic_id (optional)<input name="topic_id"></label>
+        <label>priority<input name="priority" placeholder="0"></label>
+        <label style="grid-column:1/-1">prompt<textarea name="prompt" required
+          placeholder="WHAT the agent must do"></textarea></label>
+      </form>
+      <p><button class="act go" id="sayGo">SEND ORDER</button></p>
+    </div>
+    <div class="card">
+      <h3>mc_broadcast — squad briefing ('all' = the whole pride)</h3>
+      <form id="bcForm">
+        <label>agents<input name="agents" placeholder="all"></label>
+        <label>label<input name="label" placeholder="standup"></label>
+        <label>topic_id (squad meeting)<input name="topic_id"></label>
+        <label style="grid-column:1/-1">briefing<textarea name="briefing" required
+          placeholder="The briefing every agent answers in its own voice"></textarea></label>
+      </form>
+      <p><button class="act go" id="bcGo">BROADCAST</button></p>
+    </div>
+  </section>
+  <!-- CREW -->
+  <section id="tab-crew">
+    <table id="crewTable"><thead><tr>
+      <th>agent</th><th>forum</th><th>standing role</th><th>ops</th>
+    </tr></thead><tbody></tbody></table>
+    <div class="card" style="margin-top:14px">
+      <h3>CREW ROSTER (notes = the persona line in squad prompts)</h3>
+      <form id="crewForm">
+        <label>agent_name<input name="agent_name" required></label>
+        <label>forum_username<input name="forum_username"></label>
+        <label style="grid-column:1/-1">notes<textarea name="notes"></textarea></label>
+      </form>
+      <p><button class="act go" id="crewSave">SAVE MEMBER</button></p>
+    </div>
+  </section>
+  <!-- JOURNAL -->
+  <section id="tab-journal">
+    <div class="card"><h3>FLIGHT JOURNAL (tail)</h3>
+      <div id="jrnl" class="mono dim"></div></div>
+  </section>
+</main>
+<div id="toast"></div>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const qs = new URLSearchParams(location.search);
+let TOKEN = qs.get("token") || localStorage.getItem("mc_deck_token") || "";
+if (qs.get("token")) { localStorage.setItem("mc_deck_token", TOKEN); }
+
+function toast(msg, isErr) {
+  const t = $("toast");
+  t.textContent = msg; t.className = isErr ? "err" : "";
+  t.style.display = "block";
+  clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = "none"; }, 5000);
+}
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-Deck-Token": TOKEN, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.ok === false) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+async function op(kind, payload, label) {
+  try {
+    const j = await api("/api/op", { op: kind, payload: payload || {} });
+    toast((label || kind) + ": " + (j.detail || "queued"));
+    refresh();
+  } catch (e) { toast(e.message, true); }
+}
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  return n;
+}
+function badge(text, cls) { return el("span", "badge " + (cls || ""), text); }
+
+function render(s) {
+  $("fleetline").textContent = s.status && s.status.text ? s.status.text : "";
+  renderTiles(s); renderMissions(s); renderCrew(s);
+  renderJournal(s); renderRequests(s);
+}
+function renderTiles(s) {
+  const box = $("tiles"); box.textContent = "";
+  const st = s.status || {};
+  const kill = s.fleet && s.fleet.kill_switch;
+  const tiles = [
+    ["SCHEDULER", st.scheduler ? "ON" : "OFF", st.scheduler ? "" : "bad"],
+    ["ARMED / PAUSED", (st.missions_armed || 0) + "/" + (st.missions_paused || 0), ""],
+    ["LAUNCHES TODAY", (st.launches_today || 0) + "/" + (st.daily_submit_cap || 0), ""],
+    ["CREW", st.crew_size || 0, ""],
+    ["QUIET HOURS", st.quiet_hours_now ? "ACTIVE" : "no",
+     st.quiet_hours_now ? "bad" : ""],
+    ["KILL SWITCH", kill ? "ENGAGED" : "off", kill ? "bad" : ""],
+  ];
+  for (const t of tiles) {
+    const tile = el("div", "tile" + (t[2] ? " " + t[2] : ""));
+    tile.appendChild(el("div", "v", t[1]));
+    tile.appendChild(el("div", "k", t[0]));
+    box.appendChild(tile);
+  }
+}
+function renderMissions(s) {
+  const tb = $("misTable").querySelector("tbody"); tb.textContent = "";
+  for (const m of s.missions || []) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "", m.name));
+    tr.appendChild(el("td")).appendChild(
+      badge(m.status, m.status === "armed" ? "b-armed" : "b-paused"));
+    tr.appendChild(el("td", "", m.kind + (m.tags ? " \u00b7 " + m.tags : "")));
+    tr.appendChild(el("td", "", m.squad || m.agent_name || "?"));
+    const src = m.kind === "relay" ? ("cargo " + m.relay_source)
+      : m.kind === "topic" ? ("topic #" + m.topic_id)
+      : (String(m.source_url || "").slice(0, 42) + " \u2192 #" + m.topic_id);
+    tr.appendChild(el("td dim", "", src));
+    tr.appendChild(el("td", "", (m.days || "workdays") + " " + m.window_start));
+    const L = m.launches || {};
+    const fl = el("td");
+    fl.appendChild(badge(String(L.c || 0), L.ok_sum ? "b-ok" : "b-dim"));
+    fl.appendChild(el("div", "dim", "last " + (L.last_day || "\u2014")));
+    tr.appendChild(fl);
+    const ops = el("td");
+    const mk = (label, kind, payload, danger) => {
+      const b = el("button", "act" + (danger ? " danger" : ""), label);
+      b.onclick = () => {
+        if (danger && !confirm(label + " \u2014 sure?")) return;
+        op(kind, payload, label + " " + m.name);
+      };
+      return b;
+    };
+    ops.appendChild(mk("run", "mission_run", { mission: m.name }));
+    ops.appendChild(mk(m.status === "armed" ? "pause" : "resume", "mission_set",
+      { op: m.status === "armed" ? "pause" : "resume", mission: m.name }));
+    ops.appendChild(mk("rm", "mission_set", { op: "remove", mission: m.name }, true));
+    tr.appendChild(ops);
+    tb.appendChild(tr);
+  }
+  if (!(s.missions || []).length) {
+    const tr = el("tr");
+    const td = el("td dim", "", "(no missions \u2014 arm one below)");
+    td.colSpan = 8; tr.appendChild(td); tb.appendChild(tr);
+  }
+}
+function renderCrew(s) {
+  const tb = $("crewTable").querySelector("tbody"); tb.textContent = "";
+  for (const c of s.crew || []) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "", c.agent_name +
+      (c.in_pride ? "" : " \u26a0 not in pride")));
+    tr.appendChild(el("td dim", "", c.forum_username || "auto"));
+    tr.appendChild(el("td", "", c.notes || ""));
+    const ops = el("td");
+    const b = el("button", "act danger", "remove");
+    b.onclick = () => {
+      if (confirm("remove " + c.agent_name + "?"))
+        op("crew_remove", { agent_name: c.agent_name }, "crew remove");
+    };
+    ops.appendChild(b); tr.appendChild(ops);
+    tb.appendChild(tr);
+  }
+  if (!(s.crew || []).length) {
+    const tr = el("tr");
+    const td = el("td dim", "", "(crew is empty)");
+    td.colSpan = 4; tr.appendChild(td); tb.appendChild(tr);
+  }
+}
+function renderJournal(s) {
+  const box = $("jrnl"); box.textContent = "";
+  for (const e of (s.journal || []).slice().reverse()) {
+    const line = el("div", "", "[" + (e.ts || "?") + "] " + (e.event || "?") +
+      " " + [e.mission, e.agent, e.kind, e.op].filter(Boolean).join(" ") +
+      (e.detail ? " \u2014 " + e.detail : ""));
+    if (e.ok === false) line.style.color = "#fc8181";
+    box.appendChild(line);
+  }
+  if (!(s.journal || []).length) box.textContent = "(journal is empty)";
+}
+function renderRequests(s) {
+  const tb = $("reqTable").querySelector("tbody"); tb.textContent = "";
+  for (const r of (s.requests || []).slice(0, 12)) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "", "#" + r.id));
+    tr.appendChild(el("td", "", r.kind));
+    tr.appendChild(el("td dim", "", r.actor));
+    tr.appendChild(el("td")).appendChild(badge(r.state,
+      r.state === "done" ? "b-ok" : r.state === "failed" ? "b-err" : "b-dim"));
+    tr.appendChild(el("td dim", "", String(r.result || "").slice(0, 90)));
+    tb.appendChild(tr);
+  }
+  if (!(s.requests || []).length) {
+    const tr = el("tr");
+    const td = el("td dim", "", "(queue empty)");
+    td.colSpan = 5; tr.appendChild(td); tb.appendChild(tr);
+  }
+}
+// forms ------------------------------------------------------------
+function formVals(id) {
+  const out = {};
+  for (const input of $(id).querySelectorAll("[name]")) {
+    const v = String(input.value || "").trim();
+    if (v !== "") out[input.name] = v;
+  }
+  return out;
+}
+$("misArm").onclick = () => op("mission_add", formVals("misForm"), "arm");
+$("sayGo").onclick = () => op("say", formVals("sayForm"), "say");
+$("bcGo").onclick = () => op("broadcast", formVals("bcForm"), "broadcast");
+$("crewSave").onclick = () => op("crew_add", formVals("crewForm"), "crew save");
+$("fleetStop").onclick = () => {
+  if (confirm("ENGAGE THE KILL SWITCH \u2014 the whole pride stops?"))
+    op("fleet", { op: "stop" }, "fleet stop");
+};
+$("fleetResume").onclick = () => op("fleet", { op: "resume" }, "fleet resume");
+$("squadPause").onclick = () => {
+  const sq = $("squadName").value.trim();
+  if (sq) op("fleet", { op: "squad_pause", squad: sq }, "squad pause");
+};
+$("squadResume").onclick = () => {
+  const sq = $("squadName").value.trim();
+  if (sq) op("fleet", { op: "squad_resume", squad: sq }, "squad resume");
+};
+// tabs -------------------------------------------------------------
+for (const b of document.querySelectorAll("nav button")) {
+  b.onclick = () => {
+    for (const x of document.querySelectorAll("nav button"))
+      x.classList.remove("active");
+    for (const x of document.querySelectorAll("main section"))
+      x.classList.remove("active");
+    b.classList.add("active");
+    $("tab-" + b.dataset.tab).classList.add("active");
+  };
+}
+// auth + polling ---------------------------------------------------
+async function refresh() {
+  try { render(await api("/api/state")); }
+  catch (e) { $("fleetline").textContent = "state error: " + e.message; }
+}
+function openDeck() {
+  $("login").style.display = "none"; $("app").style.display = "block";
+  refresh(); setInterval(refresh, 5000);
+}
+$("tokgo").onclick = async () => {
+  TOKEN = $("tokin").value.trim();
+  localStorage.setItem("mc_deck_token", TOKEN);
+  try { await api("/api/health"); openDeck(); }
+  catch (e) { $("loginerr").textContent = "refused: " + e.message; }
+};
+if (TOKEN) {
+  api("/api/health").then(openDeck).catch(() => {
+    $("loginerr").textContent =
+      "stored token refused \u2014 paste a fresh one (mc_deck op=token)";
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "kind": "aiki-hands-templates",
+  "version": "1.0.0",
+  "templates": [
+    {
+      "name": "save-and-file-the-report",
+      "title": "Save the open document, then drag the file into the shared folder",
+      "steps": [
+        {"type": "tap", "keys": "ctrl+s"},
+        {"type": "wait", "ms": 1500},
+        {"type": "tap", "keys": "alt+f4"},
+        {"type": "wait", "ms": 1500},
+        {"type": "drag", "x1": 420, "y1": 380, "x2": 1180, "y2": 560,
+         "button": "left", "duration_ms": 700},
+        {"type": "wait", "ms": 800},
+        {"type": "shot", "label": "after-filed"}
+      ],
+      "step_count": 7,
+      "fail_policy": "stop",
+      "retry_max": 0,
+      "shot_every": 0,
+      "schedule_mode": "manual",
+      "days": "",
+      "window_start": "00:00",
+      "every_min": 0,
+      "max_runs_day": 0,
+      "report_topic_id": 0,
+      "report_agent": "",
+      "tags": "files,example",
+      "notes": "Reference layout 1920x1080: the document file icon sits at (420,380) on the desktop, the shared-folder window at (1180,560). This one demonstrates drag + save; keep schedule_mode=manual and run it via ah_run when you actually need it.",
+      "version": 1,
+      "status": "armed"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "kind": "aiki-hands-templates",
+  "version": "1.0.0",
+  "templates": [
+    {
+      "name": "hourly-refresh-and-proof",
+      "title": "Every hour: refresh the open dashboard tab and screenshot it",
+      "steps": [
+        {"type": "tap", "keys": "f5"},
+        {"type": "wait", "ms": 4000},
+        {"type": "scroll", "dx": 0, "dy": 3},
+        {"type": "wait", "ms": 1200},
+        {"type": "shot", "label": "dashboard-hourly"}
+      ],
+      "step_count": 5,
+      "fail_policy": "continue",
+      "retry_max": 0,
+      "shot_every": 0,
+      "schedule_mode": "interval",
+      "days": "",
+      "window_start": "00:00",
+      "every_min": 60,
+      "max_runs_day": 12,
+      "report_topic_id": 0,
+      "report_agent": "",
+      "tags": "monitoring,proof",
+      "notes": "Assumes the dashboard tab is the active window (leave it focused). screenshots accumulate in shots/run-<id>/ with automatic retention.",
+      "version": 1,
+      "status": "armed"
+    }
+  ]
+}

@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aiki-hands deck</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #11151f; --panel2: #0e121b;
+    --line: #1d2433; --text: #c7d1e0; --dim: #7b8aa0;
+    --accent: #57c7ff; --ok: #3fb970; --warn: #d9a03c;
+    --bad: #e5586d; --idle: #566b8a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.5 "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  }
+  header {
+    padding: 14px 18px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: baseline; gap: 12px;
+  }
+  header h1 { font-size: 16px; margin: 0; color: var(--accent); }
+  header .now { color: var(--dim); font-size: 11px; }
+  main { padding: 14px 18px 40px; max-width: 1180px; margin: 0 auto; }
+  h2 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 2px;
+    color: var(--dim); margin: 22px 0 8px;
+  }
+  .tiles { display: grid; grid-template-columns:
+    repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .tile {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 10px;
+  }
+  .tile .k { color: var(--dim); font-size: 10px; text-transform: uppercase;
+    letter-spacing: 1px; }
+  .tile .v { font-size: 15px; margin-top: 2px; word-break: break-all; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); }
+  .bad { color: var(--bad); } .idle { color: var(--idle); }
+  .accent { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid
+    var(--panel2); vertical-align: top; }
+  th { color: var(--dim); font-size: 10px; text-transform: uppercase;
+    letter-spacing: 1px; background: var(--panel2); }
+  tr:last-child td { border-bottom: none; }
+  button {
+    background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 4px;
+    font: inherit; font-size: 11px; padding: 2px 8px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { border-color: var(--accent); color: var(--accent); }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  .row-actions { white-space: nowrap; }
+  .row-actions button { margin-right: 4px; }
+  .form {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; padding: 12px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+  }
+  .form label { display: block; color: var(--dim); font-size: 10px;
+    text-transform: uppercase; letter-spacing: 1px; margin-bottom: 3px; }
+  .form input, .form select, .form textarea {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 4px;
+    font: inherit; font-size: 12px; padding: 5px 7px;
+  }
+  .form .wide { grid-column: 1 / -1; }
+  textarea { min-height: 130px; resize: vertical; }
+  .flash {
+    position: fixed; right: 16px; bottom: 16px; max-width: 420px;
+    background: var(--panel); border: 1px solid var(--accent);
+    border-radius: 6px; padding: 10px 14px; font-size: 12px;
+    display: none; z-index: 9;
+  }
+  .flash.bad { border-color: var(--bad); }
+  .journal { background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 10px; font-size: 11px; }
+  .journal div { padding: 1px 0; color: var(--dim); }
+  .journal b { color: var(--text); font-weight: 500; }
+  .note { color: var(--dim); font-size: 11px; margin-top: 6px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>aiki-hands deck</h1>
+  <span class="accent" id="deckstate"></span>
+  <span class="now" id="now"></span>
+</header>
+<main>
+  <div class="tiles" id="tiles"></div>
+
+  <h2>Templates</h2>
+  <table id="templates"><thead><tr>
+    <th>Name</th><th>State</th><th>Schedule</th><th>Steps</th>
+    <th>Today</th><th>Fail</th><th>Tags</th><th>Ops</th>
+  </tr></thead><tbody></tbody></table>
+  <p class="note">Run queues a manual flight; the clock thread is the only
+  bridge caller. Pause freezes the schedule; Remove keeps run history.</p>
+
+  <h2>Runs</h2>
+  <table id="runs"><thead><tr>
+    <th>#</th><th>Template</th><th>Status</th><th>Progress</th>
+    <th>Trigger</th><th>Detail</th><th>Ops</th>
+  </tr></thead><tbody></tbody></table>
+
+  <div class="cols">
+    <div>
+      <h2>New template</h2>
+      <div class="form">
+        <div><label>name (a-z0-9_-)</label><input id="f-name"></div>
+        <div><label>title</label><input id="f-title"></div>
+        <div><label>fail_policy</label>
+          <select id="f-policy">
+            <option>stop</option><option>continue</option>
+            <option>retry</option>
+          </select></div>
+        <div><label>schedule_mode</label>
+          <select id="f-mode">
+            <option>manual</option><option>daily</option>
+            <option>interval</option>
+          </select></div>
+        <div><label>days (daily)</label><input id="f-days"
+          placeholder="1,2,3,4,5"></div>
+        <div><label>window (daily HH:MM)</label><input id="f-window"
+          placeholder="09:00"></div>
+        <div><label>every_min (interval)</label><input id="f-every"
+          placeholder="60"></div>
+        <div><label>shot_every (0=off)</label><input id="f-shot"
+          placeholder="0"></div>
+        <div><label>report_topic_id</label><input id="f-topic"
+          placeholder="0"></div>
+        <div><label>report_agent</label><input id="f-agent"></div>
+        <div><label>tags</label><input id="f-tags"></div>
+        <div><label>retry_max</label><input id="f-retry" placeholder="1"></div>
+        <div class="wide"><label>steps (JSON list)</label><textarea
+          id="f-steps"></textarea></div>
+        <div class="wide"><button class="primary" id="f-add">Queue
+          template_add</button>
+          <span class="note">the op lands in the queue; the clock thread
+          validates and saves it within one tick</span></div>
+      </div>
+    </div>
+    <div>
+      <h2>Deck op queue</h2>
+      <table id="requests"><thead><tr>
+        <th>#</th><th>Op</th><th>State</th><th>Result</th>
+      </tr></thead><tbody></tbody></table>
+      <h2>Journal</h2>
+      <div class="journal" id="journal"></div>
+    </div>
+  </div>
+</main>
+<div class="flash" id="flash"></div>
+<script>
+"use strict";
+var TOKEN = new URLSearchParams(location.search).get("token") || "";
+var $ = function (id) { return document.getElementById(id); };
+
+function el(tag, cls, text) {
+  var node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+function flash(msg, bad) {
+  var box = $("flash");
+  box.textContent = msg;
+  box.className = "flash" + (bad ? " bad" : "");
+  box.style.display = "block";
+  clearTimeout(box._t);
+  box._t = setTimeout(function () { box.style.display = "none"; }, 6000);
+}
+function api(path, body, cb) {
+  fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "Authorization": "Bearer " + TOKEN,
+               "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined
+  }).then(function (r) { return r.json(); })
+    .then(function (data) { cb(data); })
+    .catch(function (err) { flash("network: " + err, true); });
+}
+function op(name, payload) {
+  api("/api/op", { op: name, payload: payload || {} }, function (data) {
+    flash((data.ok ? "queued: " : "refused: ") + (data.detail ||
+          data.error || "?"), !data.ok);
+    refresh();
+  });
+}
+function cell(row, text, cls) {
+  var td = el("td", cls, text);
+  row.appendChild(td);
+  return td;
+}
+function btn(row, label, cls, fn) {
+  var td = el("td", "row-actions");
+  var b = el("button", cls, label);
+  b.addEventListener("click", fn);
+  td.appendChild(b);
+  row.appendChild(td);
+}
+
+function renderTiles(st) {
+  var tiles = $("tiles");
+  tiles.textContent = "";
+  var bridge = st.bridge || {};
+  var live = "idle";
+  var runs = st.runs || [];
+  for (var i = 0; i < runs.length; i++) {
+    if (runs[i].status === "running" || runs[i].status === "paused") {
+      live = "run #" + runs[i].id + " " + runs[i].template_name + " " +
+        runs[i].steps_done + "/" + (runs[i].steps_total || "?");
+      break;
+    }
+  }
+  var items = [
+    ["scheduler", st.status && st.status.text ?
+      (String(st.status.text).indexOf("ARMED") >= 0 ?
+        "ARMED" : "idle") : "?", ""],
+    ["templates", (st.status ? st.status.armed : 0) + " armed / " +
+      (st.status ? st.status.paused : 0) + " paused", ""],
+    ["runs today", (st.status ? st.status.runs_today_ok : 0) + " ok / " +
+      (st.status ? st.status.runs_today_failed : 0) + " failed", ""],
+    ["queue", (st.status ? st.status.queued : 0) + " run(s), " +
+      (st.requests || []).filter(function (r) {
+        return r.state === "pending"; }).length + " op(s)", ""],
+    ["runner", live, live === "idle" ? "idle" : "accent"],
+    ["bridge", bridge.ok ? "UP " + (bridge.screen || "") : "DOWN",
+      bridge.ok ? "ok" : "bad"],
+    ["kill switch", st.fleet && st.fleet.kill_switch ? "ON" : "off",
+      st.fleet && st.fleet.kill_switch ? "bad" : "idle"],
+    ["deck", st.deck_url || "?", "dim"]
+  ];
+  items.forEach(function (pair) {
+    var t = el("div", "tile");
+    t.appendChild(el("div", "k", pair[0]));
+    t.appendChild(el("div", "v " + (pair[2] || ""), pair[1]));
+    tiles.appendChild(t);
+  });
+}
+
+function renderTemplates(list) {
+  var tbody = $("templates").querySelector("tbody");
+  tbody.textContent = "";
+  (list || []).forEach(function (t) {
+    var row = el("tr");
+    cell(row, t.name + (t.title ? " — " + t.title : ""), "accent");
+    cell(row, t.status,
+      t.status === "armed" ? "ok" : "idle");
+    var sched = t.schedule_mode;
+    if (t.schedule_mode === "daily") sched = "daily " + t.days + " " +
+      t.window_start;
+    if (t.schedule_mode === "interval") sched = "every " + t.every_min + "m";
+    cell(row, sched);
+    cell(row, t.step_count + " (v" + t.version + ")");
+    cell(row, t.runs_today + " / total " + t.runs_total);
+    cell(row, t.fail_policy + (t.retry_max && t.fail_policy === "retry" ?
+      " x" + t.retry_max : ""));
+    cell(row, t.tags || "");
+    btn(row, "Run", "primary", function () {
+      op("run", { template: t.name }); });
+    btn(row, t.status === "armed" ? "Pause" : "Resume", "", function () {
+      op("template_set", { op: t.status === "armed" ? "pause" : "resume",
+        template: t.name }); });
+    btn(row, "Clone", "", function () {
+      op("template_set", { op: "clone", template: t.name }); });
+    btn(row, "Remove", "danger", function () {
+      op("template_set", { op: "remove", template: t.name }); });
+    tbody.appendChild(row);
+  });
+  if (!list || !list.length) {
+    var row = el("tr");
+    cell(row, "no templates yet — use the form below", "idle")
+      .colSpan = 8;
+    tbody.appendChild(row);
+  }
+}
+
+function renderRuns(list) {
+  var tbody = $("runs").querySelector("tbody");
+  tbody.textContent = "";
+  (list || []).forEach(function (r) {
+    var row = el("tr");
+    cell(row, "#" + r.id);
+    cell(row, r.template_name, "accent");
+    var cls = r.status === "done" ? "ok" :
+      (r.status === "failed" ? "bad" :
+        (r.status === "running" ? "accent" : "idle"));
+    cell(row, r.status, cls);
+    cell(row, r.steps_done + "/" + r.steps_total +
+      (r.steps_failed ? " (" + r.steps_failed + " failed)" : ""));
+    cell(row, r.trigger);
+    cell(row, r.detail || "");
+    if (r.status === "queued" || r.status === "running" ||
+        r.status === "paused") {
+      btn(row, "Pause", "", function () {
+        op("run_control", { run: r.id, op: "pause" }); });
+      btn(row, "Resume", "", function () {
+        op("run_control", { run: r.id, op: "resume" }); });
+      btn(row, "Cancel", "danger", function () {
+        op("run_control", { run: r.id, op: "cancel" }); });
+    } else {
+      cell(row, "");
+    }
+    tbody.appendChild(row);
+  });
+  if (!list || !list.length) {
+    var row = el("tr");
+    cell(row, "no runs yet", "idle").colSpan = 7;
+    tbody.appendChild(row);
+  }
+}
+
+function renderRequests(list) {
+  var tbody = $("requests").querySelector("tbody");
+  tbody.textContent = "";
+  (list || []).forEach(function (r) {
+    var row = el("tr");
+    cell(row, "#" + r.id);
+    cell(row, r.kind);
+    var cls = r.state === "done" ? "ok" :
+      (r.state === "failed" ? "bad" : "warn");
+    cell(row, r.state, cls);
+    cell(row, r.result || "");
+    tbody.appendChild(row);
+  });
+  if (!list || !list.length) {
+    var row = el("tr");
+    cell(row, "queue is empty", "idle").colSpan = 4;
+    tbody.appendChild(row);
+  }
+}
+
+function renderJournal(list) {
+  var box = $("journal");
+  box.textContent = "";
+  (list || []).forEach(function (r) {
+    var line = el("div");
+    line.appendChild(el("b", null, (r.ts || "?") + " " +
+      (r.event || "?")));
+    var extra = {};
+    Object.keys(r).forEach(function (k) {
+      if (k !== "ts" && k !== "event") extra[k] = r[k]; });
+    line.appendChild(document.createTextNode("  " +
+      JSON.stringify(extra).slice(0, 170)));
+    box.appendChild(line);
+  });
+  if (!list || !list.length) box.appendChild(el("div", null,
+    "(journal is empty)"));
+}
+
+function refresh() {
+  api("/api/state", null, function (st) {
+    if (!st.ok) { flash("state refused: " + (st.error || "?"), true);
+      return; }
+    $("deckstate").textContent = "token ok";
+    $("now").textContent = st.now;
+    renderTiles(st);
+    renderTemplates(st.templates);
+    renderRuns(st.runs);
+    renderRequests(st.requests);
+    renderJournal(st.journal);
+  });
+}
+
+$("f-add").addEventListener("click", function () {
+  var payload = { name: $("f-name").value.trim(),
+    title: $("f-title").value.trim(),
+    steps: $("f-steps").value,
+    fail_policy: $("f-policy").value,
+    schedule_mode: $("f-mode").value };
+  if ($("f-days").value.trim()) payload.days = $("f-days").value.trim();
+  if ($("f-window").value.trim())
+    payload.window_start = $("f-window").value.trim();
+  if ($("f-every").value.trim()) payload.every_min =
+    $("f-every").value.trim();
+  if ($("f-shot").value.trim()) payload.shot_every =
+    $("f-shot").value.trim();
+  if ($("f-topic").value.trim()) payload.report_topic_id =
+    $("f-topic").value.trim();
+  if ($("f-agent").value.trim()) payload.report_agent =
+    $("f-agent").value.trim();
+  if ($("f-tags").value.trim()) payload.tags = $("f-tags").value.trim();
+  if ($("f-retry").value.trim()) payload.retry_max =
+    $("f-retry").value.trim();
+  op("template_add", payload);
+});
+$("f-steps").value = JSON.stringify([
+  { "type": "move", "x": 640, "y": 400, "duration_ms": 200 },
+  { "type": "click", "x": 640, "y": 400, "button": "left", "clicks": 2 },
+  { "type": "wait", "ms": 800 },
+  { "type": "text", "text": "report ready", "interval_ms": 20 },
+  { "type": "tap", "keys": "ctrl+s" },
+  { "type": "shot", "label": "after-save" }
+], null, 1);
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

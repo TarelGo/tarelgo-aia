@@ -1,0 +1,37 @@
+{
+  "kind": "aiki-hands-templates",
+  "version": "1.0.0",
+  "templates": [
+    {
+      "name": "morning-mail-routine",
+      "title": "Morning: open the mail client and skim the inbox",
+      "steps": [
+        {"type": "move", "x": 240, "y": 1066, "duration_ms": 250,
+         "relative": false},
+        {"type": "click", "x": 240, "y": 1066, "button": "left",
+         "clicks": 1, "duration_ms": 120},
+        {"type": "wait", "ms": 6000},
+        {"type": "tap", "keys": "ctrl+shift+tab"},
+        {"type": "wait", "ms": 1500},
+        {"type": "scroll", "dx": 0, "dy": -4},
+        {"type": "wait", "ms": 800},
+        {"type": "shot", "label": "inbox-top"}
+      ],
+      "step_count": 8,
+      "fail_policy": "retry",
+      "retry_max": 1,
+      "shot_every": 0,
+      "schedule_mode": "daily",
+      "days": "1,2,3,4,5",
+      "window_start": "09:00",
+      "every_min": 0,
+      "max_runs_day": 1,
+      "report_topic_id": 0,
+      "report_agent": "",
+      "tags": "morning,mail",
+      "notes": "Reference layout 1920x1080: mail client pinned to the first taskbar slot at (240,1066). Re-measure the coordinates on YOUR screen before arming (ah_template_test first).",
+      "version": 1,
+      "status": "armed"
+    }
+  ]
+}

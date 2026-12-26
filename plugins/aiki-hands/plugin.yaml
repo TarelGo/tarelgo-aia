@@ -1,0 +1,119 @@
+name: aiki-hands
+version: 1.0.0
+api: ">=2.2"
+description: >
+  Official TarelGo Development plugin for TarelGo AIA — the desktop hands
+  of the pride. The AIKI repeat the operator's routine BY TEMPLATE: mouse
+  moves, clicks, drags, scrolls, key combos, typed text, waits and
+  screenshots replayed step by step on the operator's own desktop, then a
+  REPORT is filed (forum topic via a reporter agent, journal, events).
+  TEMPLATES: a validated list of steps (move | click | drag | scroll | tap
+  combo | text | wait | shot | loop) with per-template fail policy
+  (stop | continue | retry), screenshot sampling, tags, versioning,
+  clone, import/export, preflight (ah_template_test — bridge dry check,
+  no execution). RUNS are serial (one desktop = one mouse): queued,
+  running, paused, done, failed, cancelled — pause/resume/cancel between
+  steps, per-step results, timings, screenshots saved in the fs jail.
+  The HANDS BRIDGE is a separate desktop-side sidecar (hands_bridge.py,
+  requirements-bridge.txt: pyautogui + pynput + pyperclip + pillow):
+  loopback bind by default, token-gated, keystrokes/failsafe corner
+  abort, and a RECORDER that turns real operator actions into a steps
+  JSON (record once — the AIKI repeat it). SCHEDULER: daily window
+  (days + HH:MM) or interval mode, daily caps, fleet kill-switch aware.
+  HITL: ah_require_hitl=1 defers scheduled launches behind kernel
+  approvals (silence is a REJECT). THE DECK: optional loopback-only dark
+  control panel (ah_deck.py) — token-gated, queues ops the runner thread
+  drains (the ONLY bridge caller besides admin probes). Fail-closed
+  everywhere: strict step schema, coord/type/length caps, unknown fields
+  refused, no app launching, no shell. Ships disabled — see README.md.
+entry: plugin.py
+priority: 455
+on_failure: fail-closed
+default_on: false
+provides_ui_config: false
+permissions:
+  network:
+    - 127.0.0.1
+    - localhost
+  secrets:
+    - ah_bridge_token
+  fs: true
+  approvals: true
+  tasks: true
+  pride: true
+  config:
+    - {key: ah_bridge_url, title: "Hands bridge base URL", default: "http://127.0.0.1:8797", tip: "Where the desktop sidecar (python hands_bridge.py) listens. Keep it loopback when the bridge shares the kernel host; for a separate desktop PC use an SSH tunnel or VPN endpoint and set ah_bridge_allow_remote=1."}
+    - {key: ah_bridge_timeout_sec, title: "Bridge call timeout, seconds", default: "45", tip: "5..120 — per-step HTTP timeout. Long text steps and screenshots need headroom; the runner retries nothing on its own beyond the template fail policy."}
+    - {key: ah_bridge_allow_remote, title: "Allow non-loopback bridge (1/0)", default: "0", tip: "1 = the bridge URL may point at a LAN/VPN host (your desktop PC). 0 = loopback only. The token is ALWAYS required; prefer a tunnel over a raw open port."}
+    - {key: ah_scheduler_enabled, title: "Launch scheduler (1/0)", default: "0", tip: "0 = the clock is idle (templates only run via ah_run, the deck or an HITL verdict). 1 = armed templates launch inside their window / interval. Fail-closed: nothing moves until you set this."}
+    - {key: ah_poll_tick_s, title: "Scheduler tick (seconds)", default: "30", tip: "15..3600 — how often the clock checks due templates, drains deck ops and the run queue. A daily template launches once per day inside its window."}
+    - {key: ah_default_days, title: "Default flying days", default: "1,2,3,4,5", tip: "ISO weekdays 1=Mon..7=Sun, comma-separated — used when a template omits days. Example: 1,3,5 = Mon/Wed/Fri."}
+    - {key: ah_default_window, title: "Default window start", default: "09:00", tip: "HH:MM (24h) — used when a daily template omits window_start. The launch happens at the first tick after this time."}
+    - {key: ah_max_steps_per_template, title: "Max steps per template", default: "200", tip: "10..500 — top-level steps saved in one template (a loop counts as one step; the expanded count is capped separately by ah_max_steps_per_run)."}
+    - {key: ah_max_steps_per_run, title: "Max expanded steps per run", default: "600", tip: "10..5000 — the cap after loops expand. A template whose expansion exceeds it is refused before the first step (protects your desktop from an infinite loop)."}
+    - {key: ah_max_runs_per_day, title: "Daily run cap (fleet-wide)", default: "60", tip: "1..300 — cap on successful runs across ALL templates per day. Scheduled launches beyond the cap are skipped and journaled."}
+    - {key: ah_step_pause_ms, title: "Pause between steps, ms", default: "150", tip: "0..5000 — pacing sleep the runner inserts between steps so the desktop stays usable and UI animations settle."}
+    - {key: ah_require_hitl, title: "HITL for scheduled launches (1/0)", default: "0", tip: "1 = scheduled (and deck-triggered) launches first ask the kernel for a human approval; the run executes only on 'approve'. Manual ah_run stays immediate — it is already an explicit admin order. Silence before the TTL is a REJECT."}
+    - {key: ah_hitl_ttl_hours, title: "HITL TTL hours", default: "12", tip: "1..72 — a deferred launch older than this is dropped (silence is a REJECT, the web-eye pattern)."}
+    - {key: ah_hitl_poll_interval, title: "HITL poll interval, seconds", default: "20", tip: "5..600 — how often the aiki-hands-hitl thread checks the kernel for verdicts on deferred launches. Minimum 5 s."}
+    - {key: ah_report_agent, title: "Default reporter agent", default: "", tip: "Pride agent name that files run reports into forum topics when a template omits report_agent. Empty = reports stay in the journal / ah_report output."}
+    - {key: ah_max_screenshot_kb, title: "Max screenshot size, KB", default: "800", tip: "100..4000 — screenshots above this size are dropped (metadata is kept). Screenshots live in the fs jail: shots/run-<id>/."}
+    - {key: ah_max_shot_files, title: "Max screenshot files kept", default: "300", tip: "50..5000 — oldest screenshots are rotated out first (fs retention)."}
+    - {key: ah_deck_enabled, title: "Deck sidecar panel (1/0)", default: "0", tip: "1 = a loopback-only dark control panel runs on ah_deck_port (open http://127.0.0.1:8799/?token=... — get the token via ah_deck op=token). The panel queues ops; the runner thread drains them."}
+    - {key: ah_deck_port, title: "Deck port", default: "8799", tip: "1024..65535 — the loopback port of the deck panel. Bind is 127.0.0.1 always; an internet-facing panel is refused by construction."}
+events:
+  - custom.aikihands.template
+  - custom.aikihands.run
+  - custom.aikihands.report
+  - custom.aikihands.hitl
+  - custom.aikihands.deck
+  - custom.aikihands.bridge
+actions:
+  - name: ah_template_add
+    description: "Save a template: name, title?, steps=<JSON list> (move|click|drag|scroll|tap|text|wait|shot|loop), fail_policy=stop|continue|retry, retry_max?, shot_every?, schedule_mode=daily|interval|manual, days?, window_start?, every_min?, max_runs_day?, report_topic_id?, report_agent?, tags?, notes? — steps are validated strictly and dry-checked; the template lands armed (the clock still needs ah_scheduler_enabled=1)."
+    function: ah_template_add
+  - name: ah_template_set
+    description: "op=edit (any add-field, version bumps) | pause | resume | remove | clone (clone accepts name=) — edits re-validate the full step list."
+    function: ah_template_set
+  - name: ah_template_list
+    description: "List templates with run counters and filters (status, tag, schedule) -> {ah.templates} + {ah.text}."
+    function: ah_template_list
+  - name: ah_template_get
+    description: "One template in full: fields + pretty step list + last runs -> {ah.template}."
+    function: ah_template_get
+  - name: ah_template_test
+    description: "Preflight WITHOUT moving anything: validate steps locally, ask the bridge to dry-validate them (POST /api/validate), show the next launch window -> {ah.test}."
+    function: ah_template_test
+  - name: ah_template_export
+    description: "Export templates (template=<name> or all) as JSON (no secrets) -> {ah.export} + a file in the fs jail."
+    function: ah_template_export
+  - name: ah_template_import
+    description: "Import templates: json=<export text> or file=<jail file> — upserted by name, imported schedule lands PAUSED."
+    function: ah_template_import
+  - name: ah_run
+    description: "Run a template NOW (template=<name>, force=1 for a second flight today) — queues a run; the runner thread drives the bridge step by step."
+    function: ah_run
+  - name: ah_runs
+    description: "List recent runs (limit, template?, status?) with progress counters -> {ah.runs} + {ah.text}."
+    function: ah_runs
+  - name: ah_run_status
+    description: "One run in full: status, per-step results with timings and screenshot files, report -> {ah.run}."
+    function: ah_run_status
+  - name: ah_run_control
+    description: "op=pause | resume | cancel on run=<id> — checked between steps; pause freezes the cursor work mid-template."
+    function: ah_run_control
+  - name: ah_report
+    description: "Formatted report text of a run (run=<id>) or of the last N runs of a template (template=<name>, limit) -> {ah.report} + {ah.text}."
+    function: ah_report
+  - name: ah_bridge
+    description: "Hands bridge probe: op=status | ping (health + screen size) | screen (fetch a screenshot into the fs jail). The bridge is validated fail-closed (token, loopback unless ah_bridge_allow_remote=1)."
+    function: ah_bridge
+  - name: ah_deck
+    description: "The sidecar control panel: op=status | token | open | start | stop — loopback-only dark SPA; the token shows once."
+    function: ah_deck
+  - name: ah_status
+    description: "One-glance state: scheduler, armed/paused, runs today vs cap, queue depth, bridge health, deck, kill switch -> {ah.text}."
+    function: ah_status
+  - name: ah_log_tail
+    description: "Tail of the hands journal (limit, event=<substring>) -> {ah.log} + {ah.text}."
+    function: ah_log_tail
