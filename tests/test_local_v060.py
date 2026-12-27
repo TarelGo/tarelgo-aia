@@ -314,8 +314,10 @@ captured: dict = {}
 _orig_call = providers._call_openai_compatible
 
 
-def _stub_call(key, model, base, system, prompt):
-    captured["system"], captured["prompt"] = system, prompt
+def _stub_call(key, model, base, system, prompt, timeout=None,
+               extra=None, suffix="/openai/v1/chat/completions"):
+    # v1.8.2: ask() hands the per-provider path down explicitly (CHAT_SUFFIX)
+    captured["system"], captured["prompt"], captured["suffix"] = system, prompt, suffix
     return captured.get("reply", "A fine draft about lizards."), 42
 
 

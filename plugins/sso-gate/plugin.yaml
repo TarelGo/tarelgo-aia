@@ -1,6 +1,6 @@
 name: sso-gate
 version: 1.0.0
-api: ">=2.1"
+api: ">=1.4"
 description: >
   SSO gate — the instance-side receiver of the Nest single sign-on (ТЗ
   Nest 3.6, variant A). The Nest control plane issues a SELF-CONTAINED

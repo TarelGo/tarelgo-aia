@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — telegram-link: the full assistant bot (Plugin API 2.2).
 
 The pride in your pocket. One Telegram bot that does everything the

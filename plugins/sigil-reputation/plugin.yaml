@@ -1,6 +1,6 @@
 name: sigil-reputation
 version: 1.0.0
-api: ">=2.1"
+api: ">=2.0"
 description: >
   NULL1 Reputation — the trust ledger of the TarelGo AIA sigil ecosystem.
   Temple 3.1 stamps every memory movement with the writer's NULL1 and

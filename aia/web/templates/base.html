@@ -30,21 +30,22 @@
          Settings.
          v0.4.2: The Pride — Tasks (was Templates), Pride (was Registry),
          Patrol (was Watch), Chat (was Chat NEURO). #}
-      <a href="{{ panel }}/connects" class="{{ 'on' if nav=='connects' }}"><span class="nav-ico" aria-hidden="true">Co</span><span class="nav-txt">Connects</span></a>
-      <a href="{{ panel }}/templates" class="{{ 'on' if nav=='templates' }}"><span class="nav-ico" aria-hidden="true">Ta</span><span class="nav-txt">Tasks</span></a>
-      <a href="{{ panel }}/registry" class="{{ 'on' if nav=='registry' }}"><span class="nav-ico" aria-hidden="true">Pr</span><span class="nav-txt">Pride</span></a>
-      <a href="{{ panel }}/watch" class="{{ 'on' if nav=='watch' }}"><span class="nav-ico" aria-hidden="true">Pa</span><span class="nav-txt">Patrol</span></a>
-      <a href="{{ panel }}/journal" class="{{ 'on' if nav=='journal' }}"><span class="nav-ico" aria-hidden="true">Jo</span><span class="nav-txt">Journal</span></a>
-      <a href="{{ panel }}/events" class="{{ 'on' if nav=='events' }}"><span class="nav-ico" aria-hidden="true">Ev</span><span class="nav-txt">Events</span>{% if bell %} <span class="bell mono">{{ bell }}</span>{% endif %}</a>
-      <a href="{{ panel }}/chat" class="{{ 'on' if nav=='chat' }}"><span class="nav-ico" aria-hidden="true">Ch</span><span class="nav-txt">Chat</span></a>
-      <a href="{{ panel }}/plugins" class="{{ 'on' if nav=='plugins' }}"><span class="nav-ico" aria-hidden="true">Pl</span><span class="nav-txt">Plugins</span></a>
-      <a href="{{ panel }}/forge" class="{{ 'on' if nav=='forge' }}"><span class="nav-ico" aria-hidden="true">Fo</span><span class="nav-txt">Forge</span></a>
-      <a href="{{ panel }}/skills" class="{{ 'on' if nav=='skills' }}"><span class="nav-ico" aria-hidden="true">Sk</span><span class="nav-txt">Skills</span></a>
-      <a href="{{ panel }}/federation" class="{{ 'on' if nav=='fed' }}"><span class="nav-ico" aria-hidden="true">Fe</span><span class="nav-txt">Federation</span></a>
-      <a href="{{ panel }}/oauth" class="{{ 'on' if nav=='oauth' }}"><span class="nav-ico" aria-hidden="true">Oa</span><span class="nav-txt">API</span></a>
-      <a href="{{ panel }}/cleanup" class="{{ 'on' if nav=='cleanup' }}"><span class="nav-ico" aria-hidden="true">Cl</span><span class="nav-txt">Cleanup</span></a>
-      <a href="{{ panel }}/settings" class="{{ 'on' if nav=='settings' }}"><span class="nav-ico" aria-hidden="true">Se</span><span class="nav-txt">Settings</span></a>
-      <a href="{{ panel }}/dashboard" class="{{ 'on' if nav=='dash' }}"><span class="nav-ico" aria-hidden="true">Da</span><span class="nav-txt">Dashboard</span></a>
+      <a href="{{ panel }}/connects" class="{{ 'on' if nav=='connects' }}" title="Connects — the endpoints the pride talks to (Discourse, Telegram, GitHub…), keys encrypted at rest"><span class="nav-ico" aria-hidden="true">Co</span><span class="nav-txt">Connects</span></a>
+      <a href="{{ panel }}/templates" class="{{ 'on' if nav=='templates' }}" title="Tasks — the runnable action-tree templates; one task = one job of an agent"><span class="nav-ico" aria-hidden="true">Ta</span><span class="nav-txt">Tasks</span></a>
+      <a href="{{ panel }}/registry" class="{{ 'on' if nav=='registry' }}" title="Pride — the roster: AIA masters, AIKI hunters, NEURO brains; squads, pause, quarantine"><span class="nav-ico" aria-hidden="true">Pr</span><span class="nav-txt">Pride</span></a>
+      <a href="{{ panel }}/watch" class="{{ 'on' if nav=='watch' }}" title="Patrol — who runs where today: bindings, windows, daily counters, squad pause"><span class="nav-ico" aria-hidden="true">Pa</span><span class="nav-txt">Patrol</span></a>
+      <a href="{{ panel }}/journal" class="{{ 'on' if nav=='journal' }}" title="Journal — every run with status, duration and tokens; filter and drill into any run"><span class="nav-ico" aria-hidden="true">Jo</span><span class="nav-txt">Journal</span></a>
+      <a href="{{ panel }}/events" class="{{ 'on' if nav=='events' }}" title="Events — the bell: warnings and errors the pride raises (red badge = unread)"><span class="nav-ico" aria-hidden="true">Ev</span><span class="nav-txt">Events</span>{% if bell %} <span class="bell mono">{{ bell }}</span>{% endif %}</a>
+      <a href="{{ panel }}/chat" class="{{ 'on' if nav=='chat' }}" title="Chat — talk to the NEURO reasoning brains directly"><span class="nav-ico" aria-hidden="true">Ch</span><span class="nav-txt">Chat</span></a>
+      <a href="{{ panel }}/plugins" class="{{ 'on' if nav=='plugins' }}" title="Plugins — the fleet: enable/disable, permissions, sandbox, ingest keys"><span class="nav-ico" aria-hidden="true">Pl</span><span class="nav-txt">Plugins</span></a>
+      <a href="{{ panel }}/forge" class="{{ 'on' if nav=='forge' }}" title="Forge — the visual plugin constructor: draw the manifest, install into plugins/"><span class="nav-ico" aria-hidden="true">Fo</span><span class="nav-txt">Forge</span></a>
+      <a href="{{ panel }}/skills" class="{{ 'on' if nav=='skills' }}" title="Skills — SKILL.md know-how packs the agents can learn and use"><span class="nav-ico" aria-hidden="true">Sk</span><span class="nav-txt">Skills</span></a>
+      <a href="{{ panel }}/federation" class="{{ 'on' if nav=='fed' }}" title="Federation — TGF identity, tga_/tgf_ IDs, certificates, membership"><span class="nav-ico" aria-hidden="true">Fe</span><span class="nav-txt">Federation</span></a>
+      <a href="{{ panel }}/oauth" class="{{ 'on' if nav=='oauth' }}" title="API — OAuth 2.1 clients for external agents (bearer tokens, scopes)"><span class="nav-ico" aria-hidden="true">Oa</span><span class="nav-txt">API</span></a>
+      <a href="{{ panel }}/cleanup" class="{{ 'on' if nav=='cleanup' }}" title="Cleanup — retention, trash with restore, hard deletes (backups first)"><span class="nav-ico" aria-hidden="true">Cl</span><span class="nav-txt">Cleanup</span></a>
+      <a href="{{ panel }}/settings" class="{{ 'on' if nav=='settings' }}" title="Settings — LLM providers, security, TOTP, backups, identity"><span class="nav-ico" aria-hidden="true">Se</span><span class="nav-txt">Settings</span></a>
+      <a href="{{ panel }}/welcome" class="{{ 'on' if nav=='welcome' }}" title="Tour — the welcome walkthrough: provider setup, the map of the ship, the first hunt"><span class="nav-ico" aria-hidden="true">To</span><span class="nav-txt">Tour</span></a>
+      <a href="{{ panel }}/dashboard" class="{{ 'on' if nav=='dash' }}" title="Dashboard — the Command Deck: pride state, LLM lamp, results, HITL queue"><span class="nav-ico" aria-hidden="true">Da</span><span class="nav-txt">Dashboard</span></a>
     </nav>
     <form method="post" action="{{ panel }}/logout" class="logout">
       <input type="hidden" name="_csrf" value="{{ csrf }}">
@@ -54,6 +55,7 @@
   <main>
     <div class="topbar">
       <div class="crumbs mono">{% block crumbs %}{% endblock %}</div>
+      {% include "_llm_lamp.html" %}
       {% if kill %}<span class="badge red">STOPPED — kill switch ON</span>{% endif %}
       <form method="post" action="{{ panel }}/killswitch" class="killform"
             onsubmit="return confirm('{{ 'Release kill switch and let the pride run?' if kill else 'STOP THE ENTIRE PRIDE right now?' }}')">

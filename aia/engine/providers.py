@@ -20,6 +20,11 @@ defensively (kind allowlist, https everywhere except loopback, clamped
 timeout); a failed dynamic provider is just a trace line, the chain
 continues. Internal security traffic (meta._internal) bypasses the hook
 like every other decision point.
+
+v1.8.2 (dragon-lamp): the chain grew a CN tier — DeepSeek, z.ai (GLM),
+Qwen (DashScope), Moonshot (Kimi) — plus OpenAI and a universal CUSTOM
+slot (any OpenAI-compatible base URL). Every OpenAI-flavored member is
+dispatched by the CHAT_SUFFIX map below; gemini keeps its own flavor.
 """
 import time
 from urllib.parse import urlparse
@@ -44,7 +49,8 @@ def _timeout() -> float:
 
 def conf_for(name: str) -> dict:
     """Effective provider configuration: .env base + Settings-page overrides
-    (model plain, key decrypted). Returns {} for unknown providers."""
+    (model plain, key decrypted, v1.8.1: base URL validated+overridden).
+    Returns {} for unknown providers."""
     base = config.PROVIDERS.get(name)
     if not base:
         return {}
@@ -58,6 +64,15 @@ def conf_for(name: str) -> dict:
         key = crypto.decrypt(enc) if enc else ""
         if key:
             conf["key"] = key
+        # v1.8.1: the base URL is editable from the panel too — the welcome
+        # tour makes the local host (Ollama / LM Studio / vLLM) the FIRST
+        # thing an owner configures, no .env editing required. Validated
+        # like every outbound door: https remote, plain http loopback only.
+        raw_base = db.kv_get(f"llm_{name}_base", "").strip()
+        if raw_base:
+            good = valid_base(raw_base)
+            if good:
+                conf["base"] = good
     except Exception:  # noqa: BLE001 — fall back to the .env values
         pass
     return conf
@@ -88,6 +103,31 @@ def _call_gemini(key, model, base, system, prompt, timeout=None):
 
 
 ANTHROPIC_VERSION = "2023-06-01"
+
+# v1.8.1 — provider base-URL validation (one door, every caller): the
+# welcome tour and the Settings page let the owner type a base URL. https
+# for anything remote; plain http only for loopback LLM servers; the cloud
+# metadata endpoint is refused outright. Returns the cleaned base or None.
+META_HOSTS = {"169.254.169.254", "metadata.google.internal"}
+MAX_BASE_LEN = 200
+
+
+def valid_base(url: str) -> str | None:
+    base = (url or "").strip().rstrip("/")
+    if not base or len(base) > MAX_BASE_LEN:
+        return None
+    try:
+        parts = urlparse(base)
+        host = (parts.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return None
+    if not host or host in META_HOSTS:
+        return None
+    if parts.scheme == "https":
+        return base
+    if parts.scheme == "http" and _loopback(host):
+        return base
+    return None
 
 
 def _call_anthropic(key, model, base, system, prompt, timeout=None,
@@ -145,6 +185,24 @@ def _call_openai_compatible(key, model, base, system, prompt, timeout=None,
 def _call_openrouter(key, model, base, system, prompt):
     return _call_openai_compatible(key, model, base, system, prompt,
                                    suffix="/api/v1/chat/completions")
+
+
+# v1.8.2 — the chat-completions path per chain member. Every CN provider
+# and the custom slot speak plain OpenAI (base already carries the version
+# segment, so the suffix is just /chat/completions); groq / openrouter /
+# local keep their historic shapes. An unknown name falls back to the
+# openrouter shape (the v0.x behavior for late additions).
+CHAT_SUFFIX = {
+    "groq": "/openai/v1/chat/completions",
+    "openrouter": "/api/v1/chat/completions",
+    "local": "/v1/chat/completions",
+    "deepseek": "/chat/completions",
+    "zai": "/chat/completions",
+    "qwen": "/chat/completions",
+    "moonshot": "/chat/completions",
+    "openai": "/chat/completions",
+    "custom": "/chat/completions",
+}
 
 
 def available_providers():
@@ -358,16 +416,14 @@ def ask(prompt: str, system: str = "", meta: dict | None = None,
         try:
             if name == "gemini":
                 text, used = _call_gemini(p["key"], p["model"], p["base"], system, final_prompt)
-            elif name == "groq":
-                text, used = _call_openai_compatible(p["key"], p["model"], p["base"], system, final_prompt)
-            elif name == "local":
-                # Ollama / llama.cpp / vLLM / LM Studio: OpenAI-compatible
-                # /v1/chat/completions on the configured base URL.
+            else:
+                # one OpenAI-compatible walk for every other member — the
+                # CHAT_SUFFIX map carries the historic per-provider shapes
+                # (groq / openrouter / local) and the v1.8.2 CN tier + the
+                # universal custom slot all at once.
                 text, used = _call_openai_compatible(
                     p["key"], p["model"], p["base"], system, final_prompt,
-                    suffix="/v1/chat/completions")
-            else:
-                text, used = _call_openrouter(p["key"], p["model"], p["base"], system, final_prompt)
+                    suffix=CHAT_SUFFIX.get(name, "/api/v1/chat/completions"))
             tokens += used
             trace.append({"provider": name, "ok": True, "ms": int((time.time() - t0) * 1000), "tokens": used})
             if not internal:

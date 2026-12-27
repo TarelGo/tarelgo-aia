@@ -1,5 +1,4 @@
 # webhook-hub — universal inbound webhooks
-**Version:** 1.1.0 · **License:** MIT · **Author:** TarelGo
 
 ANY service that can POST JSON — GitHub, Grafana, uptime robots, home
 automation, your own scripts — gets a token-gated door into the pride.

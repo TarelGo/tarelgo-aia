@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — notify-hub: TarelGo Notify Hub (Plugin API 1.3).
 
 The pride's single notification dispatcher. One queue, four channels:

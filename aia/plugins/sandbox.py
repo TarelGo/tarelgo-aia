@@ -1,445 +1,467 @@
-"""TarelGo AIA — the plugin subprocess sandbox (parent side).
+"""TarelGo AIA — Plugin Sandbox (Plugin API 2.3, v1.3.3): subprocess mode.
 
-Kernel 1.3.3 (the sandbox wave). A plugin whose manifest declares
-`sandbox: true` runs in its OWN Python process instead of inside the
-kernel. The kernel keeps the clock and the authority:
+A plugin whose manifest declares `sandbox: true` runs OUT-OF-PROCESS in a
+separate Python interpreter, talking to the kernel over line-delimited
+JSON on stdin/stdout (JSON-RPC style). The kernel keeps the same plugin
+contract (hooks, actions, events) — the only difference is WHERE the code
+runs. In-process stays the default and the recommended mode; the sandbox
+is an opt-in isolation layer for plugins the admin wants extra distance
+from the kernel (see SECURITY.md).
 
-- every call is a JSON-RPC round trip over stdin/stdout with a hard
-  wall-clock deadline — a hung plugin is KILLED and marked degraded,
-  the kernel never waits forever and never falls over with it;
-- the child applies RLIMIT_AS (memory) and a lifetime RLIMIT_CPU floor
-  before the plugin module is imported; the parent adds a per-call CPU
-  budget (rusage delta) — a memory-hung or CPU-hung plugin dies, the
-  kernel lives;
-- secrets reach the child ONLY per-key over IPC, validated against the
-  plugin's declared list on this side — the child's environment carries
-  no kernel env and no .env, so key values never appear in
-  /proc/<pid>/environ or `ps`;
-- if the sandbox is unavailable (AIA_PLUGIN_SANDBOX=0), a `sandbox:
-  true` plugin REFUSES to load (fail-closed) — never a silent
-  in-process fallback.
+Isolation layers (Linux, stdlib only — no new dependencies):
 
-Every kill, limit breach and refusal is journaled and emitted as a
-`custom.sandbox.*` event so security-audit records the evidence.
+  - PROCESS BOUNDARY: the plugin module is imported by a clean child
+    interpreter (isolated mode: no inherited PYTHON* env vars, no user
+    site-packages); the kernel package `aia` is NOT importable there, so
+    a sandbox plugin cannot touch the kernel database at all.
+  - RESOURCE LIMITS (resource.setrlimit, set before the plugin loads):
+    RLIMIT_AS (address space ≈ MemoryMax), RLIMIT_CPU (CPUQuota — the OS
+    raises SIGXCPU), RLIMIT_FSIZE (file size cap — SIGXFSZ) and
+    RLIMIT_NOFILE. Breach = the child dies = the parent marks the plugin
+    DEGRADED and journals the kill; the kernel itself never feels it.
+  - WALL CLOCK: every IPC call (hook or action) has the same timeout the
+    in-process path uses; a hung child is SIGKILLed (whole process group)
+    and the plugin degrades.
+  - SECRETS: the child receives ONLY the plugin's declared, decrypted
+    secret values on its STDIN handshake — never via environment or argv,
+    so they are invisible to `ps` and /proc/<pid>/environ. An undeclared
+    key raises PermissionDenied inside the child like in the kernel.
+  - AUDIT HOOK (PEP 578, installed after the module loads): filesystem
+    access outside the plugin dir + its data dir + interpreter paths is
+    refused (reading /etc/passwd or a foreign .env fails loudly), fresh
+    subprocess/fork/exec is refused, `import aia`/`import ctypes` is
+    refused, and outbound sockets are restricted to the hosts the plugin
+    declares in permissions.network (DNS resolution of anything else is
+    refused).
 
-Honest scope (mirrored in SECURITY.md): the sandbox bounds ACCIDENTS
-(infinite loops, OOM, segfaults) and secret hygiene (environment
-isolation). It is not a prison against deliberately hostile code that
-reads kernel files directly by path; the whole ecosystem rule stands —
-install only plugins you have read or trust.
+Protocol (stdin/stdout of the child, one JSON object per line):
+
+  parent -> child   {"id": n, "op": "on_load"|"on_action"|"on_error"|
+                              "on_unload"|"on_ingest"|"event", "payload": {...}}
+  child  -> parent  {"id": n, "ok": bool, "detail": str}          (reply)
+  child  -> parent  {"op": "log", "level": ..., "msg": ...}       (notify)
+                    {"op": "emit", "event": ..., "data": {...}}
+                    {"op": "subscribe", "event": ...}
+
+Notifications are dispatched by the parent as they arrive (log -> event
+bell, emit -> kernel bus, subscribe -> kernel bus subscription that
+forwards matching envelopes back to the child through a bounded pump
+thread — the emitter's thread never blocks on a sandbox call).
+
+Fail-loud rule: if the sandbox subsystem is unavailable (AIA_SANDBOX=0,
+non-POSIX platform, missing resource module), a plugin with
+`sandbox: true` REFUSES TO LOAD with an explicit error — it never falls
+back to a quiet in-process launch. Plugin with `sandbox: true` also may
+not declare hook-chain hooks (`hooks:`) in v1: the chain runs in-process
+by design; actions + events are the sandbox surface.
+
+Deliberate limits (honest scope for v1):
+  - This is hardening for ACCIDENTS and casual misuse, not a VM: a
+    determined attacker with arbitrary code execution inside the child
+    still fights a Python audit hook, not a hypervisor. Install plugins
+    you trust — the sandbox simply makes accidents survivable.
+  - One request in flight per plugin (lock-step IPC); events queue
+    bounded (drop-oldest, 100).
 """
 import json
 import os
 import pathlib
 import queue
-import resource
+import signal
 import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from .. import config, db
 from . import events as events_mod
 
-# The child is launched DIRECTLY by file path — never `python -m aia...`:
-# importing the package would run aia/plugins/__init__ -> manager -> config,
-# and config's load_dotenv would load .env INTO THE CHILD ENVIRONMENT,
-# defeating the whole secrets contract (keys must never be visible in
-# /proc/<pid>/environ).
-_HOST_FILE = pathlib.Path(__file__).resolve().parent / "sandbox_host.py"
+CHILD = pathlib.Path(__file__).resolve().parent / "sandbox_child.py"
+
+# The bounded per-host event pump: bus envelopes are forwarded to the
+# child on their own thread so the emitter stays non-blocking.
+_PUMP = ThreadPoolExecutor(max_workers=2, thread_name_prefix="aia-sbx-pump")
+_EVENT_QUEUE_CAP = 100
+_EVENT_CALL_TIMEOUT_S = 5
+
+# Auditable lifecycle signals (security-audit 1.3 subscribes to these).
+EV_LAUNCHED = "custom.sandbox.launched"
+EV_KILLED = "custom.sandbox.killed"
+EV_LIMIT = "custom.sandbox.limit_exceeded"
 
 
-class SandboxError(RuntimeError):
-    """The sandbox call failed in a way the caller must handle loudly."""
+class SandboxUnavailable(RuntimeError):
+    """The sandbox subsystem cannot run on this machine/instance."""
 
 
-class SandboxTimeout(SandboxError):
-    """Wall-clock deadline breached — the child was already killed."""
+class SandboxDead(RuntimeError):
+    """The child process died while a call was in flight."""
 
 
-class SandboxDead(SandboxError):
-    """The child died (crash, OOM by its own RLIMIT_AS, SIGKILL, ...)."""
-
-
-class SandboxExceeded(SandboxError):
-    """Per-call CPU budget breached — the child was already killed."""
-
-
-AUDIT_EVENTS = ("custom.sandbox.spawned", "custom.sandbox.exceeded",
-                "custom.sandbox.killed", "custom.sandbox.refused")
-
-_CHILD_ENV_ALLOW = ("PATH", "LANG", "LC_ALL", "PYTHONHASHSEED", "TMPDIR")
-
-
-def _audit(level: str, event: str, data: dict, message: str) -> None:
-    """One sandbox fact = one journal line + one bus event (security-audit
-    journals the custom.sandbox.* family; null1-core archives it)."""
+def available() -> tuple[bool, str]:
+    """Can this instance run sandbox plugins at all? Fail-loud pairing:
+    load() refuses sandbox plugins with the returned reason."""
+    if not config.SANDBOX_ON:
+        return False, "the sandbox subsystem is off (AIA_SANDBOX=0)"
+    if os.name != "posix":
+        return False, f"unsupported platform {os.name!r} (POSIX only)"
     try:
-        db.event(level, "sandbox", message[:400])
-    except Exception:  # noqa: BLE001 — audit trouble never breaks the sandbox
-        pass
+        import resource  # noqa: F401 — availability probe
+    except ImportError:
+        return False, "the resource module is unavailable on this platform"
+    if not CHILD.exists():
+        return False, f"sandbox child bootstrap not found: {CHILD}"
+    if not sys.executable:
+        return False, "no python interpreter available"
+    return True, ""
+
+
+def jsonable(obj, _depth: int = 0) -> dict:
+    """Round-trip an arbitrary kernel object (run_ctx, params) through
+    JSON so it can cross the pipe; unserializable leaves become strings."""
+    if _depth > 6:
+        return {"_": "…too deep"}
     try:
-        events_mod.emit(event, dict(data or {}))
-    except Exception:  # noqa: BLE001
-        pass
+        return json.loads(json.dumps(obj, default=str))
+    except (TypeError, ValueError):
+        return {"_": "unserializable"}
 
 
-class SandboxHandle:
-    """One sandboxed plugin process and its request protocol.
+def _exit_reason(returncode: int | None) -> str:
+    """Human-readable death reason from a negative exit code (signal)."""
+    rc = returncode or 0
+    if rc == -int(signal.SIGXCPU):
+        return "CPU quota exceeded (SIGXCPU)"
+    if rc == -int(signal.SIGKILL):
+        return "killed (SIGKILL — memory limit / wall clock / admin)"
+    if rc == -int(signal.SIGSEGV):
+        return "crashed (SIGSEGV)"
+    if rc == -int(signal.SIGXFSZ):
+        return "file size limit exceeded (SIGXFSZ)"
+    if rc < 0:
+        try:
+            return f"crashed by signal {-rc}"
+        except ValueError:
+            return f"exited rc={rc}"
+    return f"exited rc={rc}"
 
-    The protocol is strictly request/response with nested child requests:
-    while waiting for the answer to OUR call, this side serves whatever
-    the child asks (secret / config / http / subscribe / emit / approvals
-    / tasks / pride), so a plugin that calls ctx.secret() inside an action
-    never deadlocks."""
 
-    def __init__(self, name: str, plugin_dir: str, entry: str, data_dir: str,
-                 permissions: dict, declared_events: list,
-                 memory_mb: int, cpu_sec: int, log_sink=None):
+class SandboxHost:
+    """One live sandbox child process, one per sandbox plugin.
+
+    Lifecycle: start() spawns + handshakes + waits for the module to
+    load; call() exchanges one request/reply (lock-step, notifications
+    dispatched inline); kill()/shutdown() tear it down. Every death
+    (timeout, rlimit breach, segfault, EOF) sets death_reason, flips
+    alive off, fires the on_death callback exactly once and journals
+    custom.sandbox.killed — the manager then marks the plugin degraded.
+    """
+
+    def __init__(self, name: str, spec: dict):
         self.name = name
-        self.cpu_sec = cpu_sec
-        self._popen: subprocess.Popen | None = None
-        self._out = None
-        self._req_seq = 0
-        self._lines: queue.Queue = queue.Queue()
-        self._stderr_tail: list[str] = []
-        self._log_sink = log_sink          # (level, message) -> None
-        limits = {"memory_mb": memory_mb, "cpu_lifetime_sec": 3600}
-        env = {k: os.environ[k] for k in _CHILD_ENV_ALLOW if os.environ.get(k)}
-        env.update({
-            "HOME": data_dir,
-            "AIA_SANDBOX_CHILD": "1",
-            "AIA_PLUGIN_NAME": name,
-        })
-        self._popen = subprocess.Popen(
-            [sys.executable, str(_HOST_FILE),
-             name, str(plugin_dir), entry, str(data_dir),
-             json.dumps(limits)],
-            env=env, cwd=str(data_dir) if os.path.isdir(data_dir) else None,
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, bufsize=1)
-        self._out = self._popen.stdin
-        threading.Thread(target=self._reader_loop, daemon=True,
-                         name=f"aia-sandbox-reader-{name}").start()
+        self.spec = spec
+        self.proc: subprocess.Popen | None = None
+        self.alive = False
+        self.death_reason = ""
+        self.on_death = None              # callback(reason) — set by manager
+        self._io = threading.Lock()       # one request in flight
+        self._seq = 0
+        self._q: queue.Queue = queue.Queue()   # parsed child messages (str | None=EOF)
+        self._pump_queue: list = []       # bounded FIFO of bus envelopes
+        self._pump_lock = threading.Lock()
+        self._dropped_events = 0
+        self._stderr_lines = 0
+
+    # ------------------------------------------------------------ launch
+    def start(self) -> None:
+        ok, why = available()
+        if not ok:
+            raise SandboxUnavailable(why)
+        hosts = self.spec.get("permissions", {}).get("network") or []
+        mem_mb = max(32, int(config.SANDBOX_MAX_MB))
+        cpu_sec = max(2, int(config.SANDBOX_CPU_SEC))
+        fsize_mb = max(1, int(config.SANDBOX_FSIZE_MB))
+        argv = [sys.executable, "-I", str(CHILD),
+                str(config.PLUGINS_DIR / self.name),
+                str((config.DATA_DIR / "plugins" / self.name).resolve()),
+                str(mem_mb), str(cpu_sec), str(fsize_mb),
+                json.dumps(hosts)]
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+               "LANG": "C.UTF-8"}
+        self.proc = subprocess.Popen(
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, env=env, cwd="/",
+            start_new_session=True, text=True, encoding="utf-8")
         threading.Thread(target=self._drain_stderr, daemon=True,
-                         name=f"aia-sandbox-stderr-{name}").start()
-        self.ctx_params = {"name": name, "plugin_dir": str(plugin_dir),
-                           "entry": entry, "data_dir": str(data_dir),
-                           "permissions": permissions or {},
-                           "events": list(declared_events or [])}
-
-    # -------------------------------------------------------------- helpers
-    @property
-    def alive(self) -> bool:
-        return self._popen is not None and self._popen.poll() is None
-
-    def _drain_stderr(self) -> None:
+                         name=f"aia-sbx-{self.name}-stderr").start()
+        # Handshake on stdin (NOT env/argv): config values + the plugin's
+        # own decrypted secrets only. Invisible to ps and /proc/<pid>/environ.
+        handshake = {
+            "plugin": self.name,
+            "entry": self.spec.get("entry") or "plugin.py",
+            "actions": [{"name": a["name"], "function": a["function"]}
+                        for a in self.spec.get("actions", [])],
+            "config": self._config_snapshot(),
+            "secrets": self._secret_snapshot(),
+        }
         try:
-            for line in iter(self._popen.stderr.readline, ""):
-                self._stderr_tail.append(line.rstrip()[:200])
-                del self._stderr_tail[:-50]
-        except Exception:  # noqa: BLE001
-            pass
-
-    def _reader_loop(self) -> None:
-        """The ONLY reader of the child's stdout (a dedicated thread): parsed
-        lines land in the queue, so `call()` can wait with a deadline without
-        fighting the TextIOWrapper's internal buffering (a select() on the
-        raw fd would starve while lines sit in the buffer)."""
-        try:
-            for line in iter(self._popen.stdout.readline, ""):
-                try:
-                    msg = json.loads(line)
-                except ValueError:
-                    continue
-                self._lines.put(msg)
-        except Exception:  # noqa: BLE001 — EOF/closed pipe is a normal death
-            pass
-        finally:
-            self._lines.put({"_eof": True})
-
-    @property
-    def stderr_tail(self) -> str:
-        return " | ".join(self._stderr_tail[-10:])
-
-    def _children_cpu(self) -> float:
-        ru = resource.getrusage(resource.RUSAGE_CHILDREN)
-        return float(ru.ru_utime) + float(ru.ru_stime)
-
-    def _dead_error(self) -> SandboxDead:
-        code = self._popen.poll()
-        tail = self.stderr_tail or "(no stderr)"
-        return SandboxDead(f"sandboxed plugin '{self.name}' died "
-                           f"(exit={code}) — {tail[:200]}")
-
-    # ---------------------------------------------------------------- calls
-    def call(self, method: str, params: dict, timeout: float):
-        """One parent->child request with wall-clock + CPU budgets. On any
-        breach the child is already dead when the exception raises."""
-        if not self.alive:
-            raise self._dead_error()
-        self._req_seq += 1
-        req_id = self._req_seq
-        cpu_before = self._children_cpu()
-        self._out.write(json.dumps({"id": req_id, "method": method,
-                                    "params": params}, default=str) + "\n")
-        self._out.flush()
-        deadline = time.monotonic() + max(0.5, timeout)
+            self.proc.stdin.write(json.dumps(handshake) + "\n")
+            self.proc.stdin.flush()
+        except (OSError, ValueError) as exc:
+            self.kill(f"handshake failed: {exc}")
+            raise SandboxUnavailable(f"handshake failed: {exc}") from exc
+        self.alive = True
+        threading.Thread(target=self._reader, daemon=True,
+                         name=f"aia-sbx-{self.name}-read").start()
+        # Wait for {"op":"ready"} (module loaded) or death, bounded.
+        deadline = time.monotonic() + max(2, config.PLUGIN_HOOK_TIMEOUT_S)
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                self.kill(f"{method} timed out after {timeout:.0f}s")
-                raise SandboxTimeout(
-                    f"sandboxed plugin '{self.name}': {method} timed out "
-                    f"after {timeout:.0f}s — killed")
+                self.kill("load timed out")
+                raise SandboxUnavailable("child did not report ready in time")
             try:
-                msg = self._lines.get(timeout=remaining)
+                raw = self._q.get(timeout=remaining)
             except queue.Empty:
-                if not self.alive:
-                    raise self._dead_error()
                 continue
-            if msg.get("_eof"):
-                raise self._dead_error()
-            if msg.get("notify") == "log":
-                self._log(msg)
+            if raw is None:
+                raise SandboxUnavailable(
+                    f"child died during load: {self.death_reason or _exit_reason(self.proc.poll())}")
+            try:
+                msg = json.loads(raw)
+            except (ValueError, TypeError):
                 continue
-            if "req_id" in msg:
-                self._serve_child_request(msg)
+            if not isinstance(msg, dict):
                 continue
-            if msg.get("id") == req_id:
-                cpu_used = self._children_cpu() - cpu_before
-                if self.cpu_sec and cpu_used > self.cpu_sec:
-                    self.kill(f"CPU budget exceeded: {cpu_used:.1f}s "
-                              f"> {self.cpu_sec}s")
-                    raise SandboxExceeded(
-                        f"sandboxed plugin '{self.name}': {method} used "
-                        f"{cpu_used:.1f}s CPU > {self.cpu_sec}s — killed")
-                if not msg.get("ok"):
-                    raise SandboxError(str(msg.get("error") or "child refused"))
-                return msg.get("result")
+            if msg.get("op") == "ready":
+                self._audit(EV_LAUNCHED, {"plugin": self.name,
+                                          "mem_mb": mem_mb, "cpu_sec": cpu_sec})
+                db.event("info", "sandbox",
+                         f"plugin '{self.name}' runs sandboxed "
+                         f"(pid {self.proc.pid}, mem {mem_mb} MB, "
+                         f"cpu {cpu_sec}s, hosts {hosts or 'none'})")
+                return
+            if msg.get("op") == "load_error":
+                self.shutdown()
+                raise SandboxUnavailable(
+                    f"child failed to load the plugin: {str(msg.get('error'))[:200]}")
+            self._dispatch_notification(msg)
 
-    def _log(self, msg: dict) -> None:
-        if self._log_sink:
-            try:
-                self._log_sink(str(msg.get("level") or "info"),
-                               str(msg.get("message") or "")[:400])
-            except Exception:  # noqa: BLE001
-                pass
-
-    def _serve_child_request(self, msg: dict) -> None:
-        """Nested child request — answered by the SandboxBridge (the parent
-        side owns the permissions). Never raises: an unhandled child
-        request gets an error answer so the child never deadlocks."""
+    def _reader(self) -> None:
+        """The ONLY stdout reader: parses lines into the queue; None on EOF.
+        Callers block on the queue — the watchdog timer guarantees that a
+        hung child turns into a kill (EOF) instead of a hung parent."""
         try:
-            value, ok, error = self.bridge.serve(msg.get("method") or "",
-                                                 msg.get("params") or {})
-            out = {"reply_to": msg.get("req_id"), "ok": ok, "value": value}
-            if error:
-                out["error"] = error
-        except Exception as exc:  # noqa: BLE001
-            out = {"reply_to": msg.get("req_id"), "ok": False,
-                   "error": f"{type(exc).__name__}: {exc}"[:200]}
-        try:
-            self._out.write(json.dumps(out, default=str) + "\n")
-            self._out.flush()
-        except Exception:  # noqa: BLE001 — the child is dying, nothing to serve
+            for line in self.proc.stdout:
+                self._q.put(line)
+        except (OSError, ValueError):
             pass
+        self._q.put(None)   # EOF: the pipe is closed (child died/closed)
 
-    # ----------------------------------------------------------- lifecycle
-    def kill(self, reason: str) -> None:
-        if self._popen is None:
-            return
-        if self._popen.poll() is None:
-            try:
-                self._popen.kill()
-            except OSError:
-                pass
-        try:
-            self._popen.wait(timeout=5)
-        except Exception:  # noqa: BLE001
-            pass
-        _audit("warn", "custom.sandbox.killed",
-               {"plugin": self.name, "reason": reason[:200]},
-               f"sandboxed plugin '{self.name}' killed: {reason}")
+    def _config_snapshot(self) -> dict:
+        """Declared, non-secret config values (default or admin-edited)."""
+        out = {}
+        for c in self.spec.get("permissions", {}).get("config", []):
+            key = c["key"]
+            out[key] = db.kv_get(f"plugin_config:{self.name}:{key}",
+                                 c.get("default", ""))
+        return out
 
-    def terminate(self) -> None:
-        """Graceful shutdown: stdin EOF (the host exits its read loop)."""
-        try:
-            if self._out:
-                self._out.close()
-        except Exception:  # noqa: BLE001
-            pass
-        if self._popen is not None and self._popen.poll() is None:
-            try:
-                self._popen.wait(timeout=5)
-            except Exception:  # noqa: BLE001
+    def _secret_snapshot(self) -> dict:
+        """ONLY the declared secrets, decrypted at handshake time, sent
+        over the local stdin pipe — never env, never argv, nothing else."""
+        from .. import crypto
+        out = {}
+        for key in self.spec.get("permissions", {}).get("secrets", []):
+            token = db.kv_get(f"plugin_secret:{self.name}:{key}")
+            if token:
                 try:
-                    self._popen.kill()
-                except OSError:
-                    pass
+                    out[key] = crypto.decrypt(token)
+                except Exception:  # noqa: BLE001 — a broken secret is a missing one
+                    out[key] = ""
+        return out
 
+    # --------------------------------------------------------------- io
+    def call(self, op: str, payload: dict, timeout: float) -> tuple[bool, str]:
+        """One lock-step request/reply. The watchdog kills the whole
+        process group on timeout (wall-clock fuse). Returns (ok, detail);
+        a dead child yields (False, sandbox killed: ...)."""
+        with self._io:
+            if not self.alive:
+                return False, (f"sandbox of '{self.name}' is not running "
+                               f"({self.death_reason or 'dead'})")
+            self._seq += 1
+            req_id = self._seq
+            timer = threading.Timer(timeout, self._watchdog, args=(op, timeout))
+            timer.daemon = True
+            timer.start()
+            try:
+                self.proc.stdin.write(json.dumps({"id": req_id, "op": op,
+                                                  "payload": payload}) + "\n")
+                self.proc.stdin.flush()
+                reply = self._read_reply(req_id)
+            except SandboxDead as exc:
+                return False, str(exc)
+            except (OSError, ValueError) as exc:
+                self._mark_dead(_exit_reason(self.proc.poll()))
+                return False, f"sandbox io failed: {exc}"
+            finally:
+                timer.cancel()
+            return bool(reply.get("ok")), str(reply.get("detail", ""))
 
-class SandboxModuleProxy:
-    """Stands in for `plugin.module` in the hook chain: attribute access
-    returns a forwarder that ships the call over IPC. Undeclared names
-    raise AttributeError, so `getattr(module, hook, None)` stays honest
-    for hooks the manifest does not declare."""
+    def _read_reply(self, req_id: int) -> dict:
+        """Pull messages until the reply with our id; notifications dispatch
+        inline. EOF (child died) raises SandboxDead with the exit reason.
+        Blocks on the queue — safe: the watchdog kills a hung child and EOF
+        wakes this loop."""
+        while True:
+            msg = self._q.get()
+            if msg is None:
+                reason = self.death_reason or \
+                    _exit_reason(self.proc.poll() if self.proc else None)
+                self._mark_dead(reason)
+                raise SandboxDead(f"sandbox of '{self.name}' died: {reason}")
+            try:
+                parsed = json.loads(msg)
+            except (ValueError, TypeError):
+                continue  # corrupt line — skip, keep waiting for the reply
+            if parsed.get("id") == req_id:
+                return parsed
+            self._dispatch_notification(parsed)
 
-    def __init__(self, handle: SandboxHandle, declared: list):
-        self._handle = handle
-        self._declared = set(declared or [])
+    def _watchdog(self, op: str, timeout: float) -> None:
+        if self.alive:
+            self.kill(f"wall-clock timeout: {op} exceeded {timeout:.0f}s")
 
-    def __getattr__(self, attr: str):
-        declared = {"on_load", "on_unload", "on_error", "on_ingest"}
-        hooks = getattr(self, "_declared", set())
-        if attr not in hooks and attr not in declared:
-            raise AttributeError(attr)
-        handle = getattr(self, "_handle", None)
+    def _dispatch_notification(self, msg: dict) -> None:
+        op = msg.get("op")
+        if op == "log":
+            level = msg.get("level") if msg.get("level") in ("info", "warn", "error") else "info"
+            db.event(level, "sandbox",
+                     f"[{self.name}] {str(msg.get('msg', ''))[:400]}")
+        elif op == "emit":
+            event = str(msg.get("event") or "")
+            declared = self.spec.get("events") or []
+            if event in declared and event.startswith("custom."):
+                events_mod.emit(event, msg.get("data") or {})
+            else:
+                db.event("warn", "sandbox",
+                         f"plugin '{self.name}' tried to emit undeclared "
+                         f"event '{event}' — dropped")
+        elif op == "subscribe":
+            event = str(msg.get("event") or "")
+            if event in (self.spec.get("events") or []):
+                events_mod.subscribe(self.name, event, self._event_entry)
+            else:
+                db.event("warn", "sandbox",
+                         f"plugin '{self.name}' tried to subscribe to "
+                         f"undeclared event '{event}' — dropped")
+        # unknown ops are ignored (forward compatibility)
 
-        def _forward(*args):
-            payload = args[0] if args and isinstance(args[0], dict) else {}
-            extra = args[1] if len(args) > 1 else None
-            params = {"name": attr, "payload": payload}
-            if extra is not None:
-                params["extra"] = extra
-            return handle.call("hook", params,
-                               timeout=config.PLUGIN_HOOK_TIMEOUT_S)
+    # ------------------------------------------------------------ events
+    def _event_entry(self, envelope: dict) -> None:
+        """Kernel bus -> bounded queue -> pump thread -> child. The emitter
+        NEVER blocks on a sandbox child (drop-oldest, counted)."""
+        with self._pump_lock:
+            if len(self._pump_queue) >= _EVENT_QUEUE_CAP:
+                self._pump_queue.pop(0)
+                self._dropped_events += 1
+            self._pump_queue.append(envelope)
+        _PUMP.submit(self._pump_one)
 
-        _forward.__name__ = f"sandbox_hook_{attr}"
-        return _forward
+    def _pump_one(self) -> None:
+        while True:
+            with self._pump_lock:
+                if not self._pump_queue or not self.alive:
+                    return
+                envelope = self._pump_queue.pop(0)
+            if self._io.locked():
+                # an action/hook call is in flight — re-queue (bounded) and
+                # try later; an event must NEVER interrupt or kill a live
+                # action call
+                with self._pump_lock:
+                    if len(self._pump_queue) >= _EVENT_QUEUE_CAP:
+                        self._pump_queue.pop(0)
+                        self._dropped_events += 1
+                    self._pump_queue.append(envelope)
+                time.sleep(0.1)
+                continue
+            ok, detail = self.call("event", {"envelope": envelope},
+                                   timeout=_EVENT_CALL_TIMEOUT_S)
+            if not ok and not self.alive:
+                return   # death was reported by the call path
 
+    # ------------------------------------------------------------- death
+    def _mark_dead(self, reason: str) -> None:
+        """Idempotent death bookkeeping + one audit line + one callback."""
+        if not self.alive and self.death_reason:
+            return
+        self.alive = False
+        self.death_reason = reason or "unknown"
+        self._audit(EV_KILLED, {"plugin": self.name,
+                                "reason": self.death_reason})
+        db.event("warn", "sandbox",
+                 f"plugin '{self.name}' sandbox process died: "
+                 f"{self.death_reason}")
+        cb = self.on_death
+        if cb:
+            try:
+                cb(self.death_reason)
+            except Exception:  # noqa: BLE001 — the callback must not spread
+                pass
 
-class SandboxBridge:
-    """Parent-side authority for the nested child requests: a REAL
-    PluginContext does every permission check; this bridge only forwards."""
+    def kill(self, reason: str) -> None:
+        """SIGKILL the whole process group now (wall-clock watchdog /
+        admin path) and record why."""
+        if self.proc is not None:
+            try:
+                os.killpg(os.getpgid(self.proc.pid), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+        self._mark_dead(reason)
 
-    def __init__(self, name: str, ctx, declared_events: list):
-        self.name = name
-        self.ctx = ctx
-        self.declared_events = list(declared_events or [])
-        self._subscriptions: dict[str, object] = {}
+    def shutdown(self) -> None:
+        """Polite teardown after on_unload: close stdin, wait, SIGKILL."""
+        if self.proc is None:
+            return
+        self.alive = False
+        self.death_reason = self.death_reason or "shutdown"
+        try:
+            self.proc.stdin.close()
+        except (OSError, ValueError):
+            pass
+        try:
+            self.proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(os.getpgid(self.proc.pid), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+            try:
+                self.proc.wait(timeout=2)
+            except Exception:  # noqa: BLE001
+                pass
 
-    def serve(self, method: str, params: dict) -> tuple:
-        """Returns (value, ok, error)."""
-        ctx = self.ctx
-        if method == "secret":
-            return ctx.secret(str(params.get("key") or "")), True, ""
-        if method == "config":
-            return ctx.config(str(params.get("key") or "")), True, ""
-        if method == "http":
-            return ctx.http(str(params.get("method") or "GET"),
-                            str(params.get("url") or ""),
-                            headers=params.get("headers") or {},
-                            body=params.get("body"),
-                            timeout=float(params.get("timeout") or 20.0)), True, ""
-        if method == "subscribe":
-            event = str(params.get("event") or "")
-            if event not in self.declared_events:
-                return None, False, (f"event '{event}' is not declared in the "
-                                     f"manifest of plugin '{self.name}'")
-            if event not in self._subscriptions:
-                def shim(envelope, _event=event):
-                    # The parent pushes one bus event to the child over IPC;
-                    # bounded by the hook timeout, never raises into the bus.
-                    try:
-                        self._handle_ref.call(
-                            "hook", {"name": "on_event", "event": _event,
-                                     "data": envelope},
-                            timeout=config.PLUGIN_HOOK_TIMEOUT_S)
-                    except SandboxError as exc:
-                        db.event("warn", "sandbox",
-                                 f"sandboxed plugin '{self.name}' event "
-                                 f"delivery failed: {exc}")
-                self._subscriptions[event] = shim
-                ctx.on_event(event, shim)
-            return True, True, ""
-        if method == "emit":
-            return ctx.event_emit(str(params.get("event") or ""),
-                                  params.get("data")), True, ""
-        if method == "approval_request":
-            return ctx.approval_request(str(params.get("prompt") or ""),
-                                        params.get("ttl_hours")), True, ""
-        if method == "approval_result":
-            return ctx.approval_result(params.get("approval_id")), True, ""
-        if method == "approvals_pending":
-            return ctx.approvals_pending(), True, ""
-        if method == "approval_resolve":
-            value = ctx.approval_resolve(params.get("approval_id"),
-                                         bool(params.get("approved")),
-                                         str(params.get("by") or ""))
-            return [bool(value[0]), str(value[1] or "")], True, ""
-        if method == "tasks_submit":
-            value = ctx.tasks_submit(params.get("agent_id"),
-                                     str(params.get("name") or ""),
-                                     params.get("tree") or {},
-                                     params.get("priority") or 0)
-            return [bool(value[0]), str(value[1] or "")], True, ""
-        if method == "tasks_status":
-            return ctx.tasks_status(params.get("task_id"),
-                                    int(params.get("limit") or 5)), True, ""
-        if method == "pride_list":
-            return ctx.pride_list(), True, ""
-        if method == "pride_control":
-            return ctx.pride_control(str(params.get("action") or ""),
-                                     str(params.get("squad") or ""),
-                                     str(params.get("by") or "")), True, ""
-        return None, False, f"unknown child request {method!r}"
+    # ------------------------------------------------------------ stderr
+    def _drain_stderr(self) -> None:
+        """Tracebacks of the child land in the event bell (bounded: the
+        first 200 lines per host life) — usable logs, no log flooding."""
+        try:
+            for raw in self.proc.stderr:
+                if self._stderr_lines >= 200:
+                    break
+                line = raw.strip()[:400]
+                if line:
+                    self._stderr_lines += 1
+                    db.event("error", "sandbox",
+                             f"[{self.name}] {line}")
+        except (OSError, ValueError):
+            pass
 
-    _handle_ref = None   # wired by spawn()
-
-    def close(self) -> None:
-        pass
-
-
-def spawn(name: str, spec: dict, data_dir: str, log_sink=None) -> tuple:
-    """Spawn the child and run the load round trip (import + on_load).
-
-    Returns (handle, bridge). Raises SandboxError on any failure — the
-    caller (PluginManager) turns that into the fail-closed refusal path.
-    """
-    if not config.PLUGIN_SANDBOX_ON:
-        _audit("error", "custom.sandbox.refused",
-               {"plugin": name,
-                "reason": "sandbox unavailable (AIA_PLUGIN_SANDBOX=0)"},
-               f"plugin '{name}' refused: sandbox:true is fail-closed — "
-               f"enable the sandbox (AIA_PLUGIN_SANDBOX) or clear the flag")
-        raise SandboxError(
-            f"plugin '{name}' declares sandbox: true but the sandbox is "
-            f"unavailable (AIA_PLUGIN_SANDBOX=0) — refusing to load it "
-            f"in-process (fail-closed)")
-    from .context import PluginContext
-    ctx = PluginContext(name, spec["permissions"], events=spec.get("events") or [])
-    bridge = SandboxBridge(name, ctx, spec.get("events") or [])
-    try:
-        handle = SandboxHandle(
-            name=name, plugin_dir=config.PLUGINS_DIR / name, entry=spec["entry"],
-            data_dir=data_dir, permissions=spec["permissions"],
-            declared_events=spec.get("events") or [],
-            memory_mb=config.PLUGIN_SANDBOX_MEMORY_MB,
-            cpu_sec=config.PLUGIN_SANDBOX_CPU_SEC, log_sink=log_sink)
-    except (OSError, ValueError) as exc:
-        _audit("error", "custom.sandbox.refused",
-               {"plugin": name, "reason": f"spawn failed: {exc}"},
-               f"plugin '{name}' sandbox spawn failed: {exc}")
-        raise SandboxError(f"sandbox spawn failed: {exc}") from exc
-    bridge._handle_ref = handle
-    handle.bridge = bridge
-    try:
-        result = handle.call("load", {"permissions": spec["permissions"],
-                                      "events": spec.get("events") or []},
-                             timeout=config.PLUGIN_HOOK_TIMEOUT_S)
-    except SandboxError as exc:
-        handle.kill(f"load failed: {exc}")
-        raise
-    if not isinstance(result, dict) or not result.get("ok"):
-        detail = (result or {}).get("error") or "on_load refused"
-        handle.kill(f"on_load failed: {detail}")
-        raise SandboxError(f"on_load failed in sandbox: {detail}")
-    _audit("info", "custom.sandbox.spawned",
-           {"plugin": name, "pid": handle._popen.pid,
-            "memory_mb": config.PLUGIN_SANDBOX_MEMORY_MB,
-            "cpu_sec": config.PLUGIN_SANDBOX_CPU_SEC},
-           f"sandboxed plugin '{name}' v{spec.get('version', '?')} spawned "
-           f"(pid {handle._popen.pid}, mem {config.PLUGIN_SANDBOX_MEMORY_MB}MB, "
-           f"cpu {config.PLUGIN_SANDBOX_CPU_SEC}s/call)")
-    return handle, bridge
+    # ------------------------------------------------------------- audit
+    def _audit(self, event: str, data: dict) -> None:
+        try:
+            events_mod.emit(event, data)
+        except Exception:  # noqa: BLE001 — audit must never break the host
+            pass

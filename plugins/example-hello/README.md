@@ -1,5 +1,4 @@
 # example-hello (free reference plugin, Plugin API >= 1.2)
-**Version:** 1.1.0 · **License:** MIT · **Author:** TarelGo
 
 The minimal, deliberately boring reference plugin for TarelGo AIA. It does
 one safe thing: registers the `hello_ping` action, greets the event bell on
@@ -44,12 +43,3 @@ and the *degraded* flag.
 MIT — (c) 2026 TarelGo ecosystem. See [LICENSE](LICENSE).
 
 **Powered by TarelGo** — [tarelgo.com](https://tarelgo.com)
-
-
-## Usage
-
-```json
-{"act": "hello_ping", "params": {}}
-```
-
-See `plugin.yaml` for the full parameter contract of every action.

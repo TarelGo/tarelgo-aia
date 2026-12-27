@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% set nav = 'welcome' %}
+{% block crumbs %}welcome{% endblock %}
+{% block body %}
+{# TarelGo AIA 1.8.2 — THE WELCOME TOUR (dragon-lamp).
+   Step 1 meets the pride, Step 2 is THE primary setting (the LLM provider:
+   the catalog grid is ordered by the owner's priority — the CN cloud tier
+   first (DeepSeek, z.ai), then the LOCAL host with one-click server
+   presets, then the global flavors, then the universal CUSTOM slot — each
+   card tested live and saved to the same kv store Settings uses), Step 3
+   is the map of the ship, Step 4 is the first hunt. The stepper is vanilla
+   JS (wizardInit in app.js); every POST is a normal CSRF-guarded panel
+   form, the live test is a fetch to POST /welcome/test (FormData + _csrf,
+   nothing persisted until Save). #}
+<div id="wizard" data-csrf="{{ csrf }}" data-panel="{{ panel }}" data-start="{{ start_step }}" data-current="{{ llm.active or '' }}">
+  <div class="deck-head">
+    <h1 class="grad-text">WELCOME TO THE PRIDE</h1>
+    <div class="wiz-dots" role="tablist" aria-label="tour steps">
+      <button class="wiz-dot" data-go="1" title="Step 1 — meet the pride">1</button>
+      <button class="wiz-dot" data-go="2" title="Step 2 — give the pride a mind (the primary setting)">2</button>
+      <button class="wiz-dot" data-go="3" title="Step 3 — the map of the ship">3</button>
+      <button class="wiz-dot" data-go="4" title="Step 4 — the first hunt">4</button>
+    </div>
+  </div>
+
+  {# ---------------------------------------------------------- STEP 1 #}
+  <section class="card wiz-step" data-step="1">
+    <h2>Meet your agents</h2>
+    <p>This kernel is <b>TarelGo AIA</b> — one orchestrator that runs a whole pride of
+      autonomous agents for you. Three breeds, three jobs:</p>
+    <div class="wiz-breeds">
+      <div class="wiz-breed" title="The master agent: decomposes your orders into concrete tasks and herds the workers">
+        <span class="wiz-breed-name grad-text">AIA</span>
+        <span class="wiz-breed-role">Prime · the manager</span>
+        <p class="muted small">Reads your orders on the Deck, breaks them into concrete tasks and keeps the herd on target.</p>
+      </div>
+      <div class="wiz-breed" title="The worker agents: they execute — post, comment, watch, publish, collect">
+        <span class="wiz-breed-name grad-text">AIKI</span>
+        <span class="wiz-breed-role">Hunter · the worker</span>
+        <p class="muted small">Executes: forum replies, page watches, publishing, lead collection. The hands of the pride.</p>
+      </div>
+      <div class="wiz-breed" title="The reasoning agents: chat-based thinkers you talk to directly in Chat">
+        <span class="wiz-breed-name grad-text">NEURO</span>
+        <span class="wiz-breed-role">Advisor · the thinker</span>
+        <p class="muted small">Chat-based brains you talk to directly on the Chat page — analysis, drafts, advice.</p>
+      </div>
+    </div>
+    <p class="muted small">This tour runs once (2 minutes) and can be reopened any time from
+      <a href="{{ panel }}/settings">Settings</a> or the Tour link in the sidebar. Nothing here is sent anywhere:
+      every setting stays in this node's encrypted store.</p>
+    <div class="wiz-nav">
+      <form method="post" action="{{ panel }}/welcome/done">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="skip" value="1">
+        <button class="btn ghost" title="Mark the tour as done and go straight to the Dashboard — you can always come back from Settings">Skip tour</button>
+      </form>
+      <button class="btn go" data-go="2">Next: give the pride a mind →</button>
+    </div>
+  </section>
+
+  {# ---------------------------------------------------------- STEP 2 #}
+  <section class="card wiz-step hidden" data-step="2">
+    <h2>Give the pride a mind <span class="badge amber">the primary setting</span></h2>
+    <p class="muted" title="Every thought of every agent — an AIKI replying on a forum, a NEURO drafting a post, the AIA decomposing an order — is one call to an LLM. No provider = a pride that cannot think.">
+      Every thought of every agent is one call to a language model. Pick a card below — the
+      <b>China cloud</b> tier first (DeepSeek, z.ai), then your own <b>local host</b>, then the
+      global flavors, then <b>any other</b> OpenAI-compatible endpoint. Paste a key, hit
+      <b>Test connection</b>, see the lamp go green. This is the one setting the whole pride
+      stands on; everything else can wait.</p>
+
+    <div class="prov-grid" id="prov-grid" role="radiogroup" aria-label="LLM provider catalog">
+      {% set ns = namespace(region='') %}
+      {% for c in catalog_rows %}
+      {% if c.region != ns.region %}{% set ns.region = c.region %}
+      <h3 class="prov-group-title prov-group-{{ c.region }}">
+        {{ {'cn': 'China cloud', 'local': 'Local · your machine', 'global': 'Global cloud',
+            'custom': 'Any other LLM'}[c.region] }}
+        <span class="muted small">{{ {'cn': 'the priority tier — DeepSeek and z.ai head the chain',
+            'local': 'zero cost, offline, no key', 'global': 'free tiers and one-key-many-models',
+            'custom': 'any OpenAI-compatible endpoint'}[c.region] }}</span></h3>
+      {% endif %}
+      <button type="button" class="prov-card" data-kind="{{ c.name }}"
+              data-base="{{ c.base }}" data-model="{{ c.model }}"
+              data-needs-base="{{ '1' if c.needs_base else '' }}"
+              data-region="{{ c.region }}"
+              data-key-url="{{ c.key_url }}" data-key-label="{{ c.key_label }}"
+              data-models="{{ c.models | join(',') }}"
+              data-presets='{{ c.presets | tojson }}'
+              title="{{ c.tip }}{{ ' Last probe: ' + c.check_status + (' · ' + c.check_ms | string + 'ms') if c.check_ms else '' }}"
+              aria-pressed="false">
+        <span class="prov-name mono">{{ c.label }}</span>
+        {% if c.is_active %}<span class="prov-tag badge green" title="This provider heads the OR-chain right now">on duty</span>
+        {% elif c.ready %}<span class="prov-tag badge blue" title="Configured — joins the OR-chain">configured</span>{% endif %}
+        {% if c.balance_str %}<span class="prov-tag badge green mono" title="Remaining balance as the provider itself reports it">{{ c.balance_str }} left</span>{% endif %}
+        {% if c.check_status == 'ok' and not c.is_active %}<span class="prov-tag badge green" title="{{ c.check_detail }}">live {{ c.check_ms }}ms</span>
+        {% elif c.check_status and c.check_status != 'ok' and c.ready %}<span class="prov-tag badge red" title="{{ c.check_detail }}">{{ c.check_status | replace('_',' ') }}</span>{% endif %}
+        <span class="muted small">{{ c.blurb }}</span>
+      </button>
+      {% endfor %}
+    </div>
+
+    <div class="prov-form hidden" id="prov-form">
+      <div class="row-form hidden" id="pf-presets" style="gap:6px;flex-wrap:wrap">
+        <span class="muted small">one click:</span>
+        <span id="pf-presets-row"></span>
+      </div>
+      <div id="pf-base" class="pf-row">
+        <label for="pf-base-in">Base URL <span class="muted small">— server root; plain http allowed for 127.0.0.1 / localhost only</span></label>
+        <input id="pf-base-in" class="mono" type="text" placeholder="http://127.0.0.1:11434" autocomplete="off"
+               spellcheck="false">
+      </div>
+      <div id="pf-model" class="pf-row">
+        <label for="pf-model-in">Model <span class="muted small" id="pf-model-hint">— the model id the providers receive</span></label>
+        <input id="pf-model-in" class="mono" type="text" autocomplete="off" spellcheck="false"
+               placeholder="llama3.1" list="pf-models">
+        <datalist id="pf-models"></datalist>
+      </div>
+      <div id="pf-key" class="pf-row hidden">
+        <label for="pf-key-in">API key <span class="muted small">— stored Fernet-encrypted, never shown again</span></label>
+        <input id="pf-key-in" class="mono" type="password" placeholder="paste the key" autocomplete="off">
+        <span class="muted small" id="pf-key-link-row">get the key: <a id="pf-key-link" target="_blank" rel="noopener" href="#">—</a></span>
+      </div>
+      <div class="row-form" style="margin-top:10px">
+        <button class="btn" id="pf-test" type="button"
+                title="Probe the provider with exactly what is typed above — nothing is saved. Green lamp = the pride can think.">Test connection</button>
+        <span id="wiz-lamp" class="lamp-preview" data-state="idle" aria-live="polite">
+          <span class="led" aria-hidden="true"></span><span class="lamp-preview-txt mono">pick a provider first</span>
+        </span>
+      </div>
+    </div>
+
+    <form method="post" action="{{ panel }}/welcome/provider" id="wiz-save" class="hidden">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <input type="hidden" name="kind" value="">
+      <input type="hidden" name="model" value="">
+      <input type="hidden" name="key" value="">
+      <input type="hidden" name="base" value="">
+    </form>
+
+    <p class="muted small" style="margin-top:8px" title="The saved values are kv overrides — they win over .env immediately, no restart. The OR-chain walks deepseek → zai → local → gemini → groq → openrouter → qwen → moonshot → openai → custom and falls through providers until one answers.">
+      Saved values win over .env instantly, no restart. The chain
+      (deepseek → zai → local → gemini → groq → openrouter → qwen → moonshot → openai → custom)
+      falls through until one answers; the lamp in the topbar always shows who is on duty.</p>
+
+    <div class="wiz-nav">
+      <button class="btn ghost" data-go="1">← Back</button>
+      <button class="btn go" id="wiz-save-btn" title="Save this provider as the configuration of the pride — the lamp goes live right after">Save &amp; continue →</button>
+    </div>
+  </section>
+
+  {# ---------------------------------------------------------- STEP 3 #}
+  <section class="card wiz-step hidden" data-step="3">
+    <h2>The map of the ship</h2>
+    <p class="muted">Fifteen pages, one job each. Hover anything in the panel — every control carries a tooltip.</p>
+    <div class="feat-grid">
+      <a class="feat" href="{{ panel }}/connects" title="Open Connects"><b>Connects</b><span class="muted small">Endpoints the pride talks to: your Discourse, Telegram bots, GitHub, RSS. Secrets encrypted at rest.</span></a>
+      <a class="feat" href="{{ panel }}/templates" title="Open Tasks"><b>Tasks</b><span class="muted small">Runnable action-tree templates — IF/THEN/OR logic with real actions (post, reply, watch, fetch).</span></a>
+      <a class="feat" href="{{ panel }}/registry" title="Open Pride"><b>Pride</b><span class="muted small">The roster: create AIA / AIKI / NEURO agents, squad them, pause, quarantine, bind tasks.</span></a>
+      <a class="feat" href="{{ panel }}/watch" title="Open Patrol"><b>Patrol</b><span class="muted small">Who runs where today: schedule windows, daily counters, run-away watch, squad pause.</span></a>
+      <a class="feat" href="{{ panel }}/journal" title="Open Journal"><b>Journal</b><span class="muted small">Every run ever: status, duration, tokens per run. Click a row for the full trace.</span></a>
+      <a class="feat" href="{{ panel }}/events" title="Open Events"><b>Events</b><span class="muted small">The bell: warnings and errors the pride raises while you are away.</span></a>
+      <a class="feat" href="{{ panel }}/chat" title="Open Chat"><b>Chat</b><span class="muted small">Direct line to the NEURO brains — ask, draft, reason, with the same provider under the hood.</span></a>
+      <a class="feat" href="{{ panel }}/plugins" title="Open Plugins"><b>Plugins</b><span class="muted small">The fleet: capabilities (actions, hooks, events), permissions, optional sandboxing.</span></a>
+      <a class="feat" href="{{ panel }}/forge" title="Open Forge"><b>Forge</b><span class="muted small">Visual plugin constructor — draw a manifest, generate code, install without leaving the panel.</span></a>
+      <a class="feat" href="{{ panel }}/skills" title="Open Skills"><b>Skills</b><span class="muted small">SKILL.md know-how packs — teach the pride new tricks as data, not code.</span></a>
+      <a class="feat" href="{{ panel }}/federation" title="Open Federation"><b>Federation</b><span class="muted small">TGF identity: permanent tga_/tgf_ IDs, certificates, membership of this node.</span></a>
+      <a class="feat" href="{{ panel }}/oauth" title="Open API"><b>API</b><span class="muted small">OAuth 2.1 doors for external agents — bearer tokens with scopes, rate limits on.</span></a>
+      <a class="feat" href="{{ panel }}/cleanup" title="Open Cleanup"><b>Cleanup</b><span class="muted small">Retention done right: trash with restore, hard deletes after a backup, nightly sweeps.</span></a>
+      <a class="feat" href="{{ panel }}/settings" title="Open Settings"><b>Settings</b><span class="muted small">Providers (this step, later too), the token budget, security, TOTP, backups, identity, tooltips on/off.</span></a>
+      <a class="feat" href="{{ panel }}/dashboard" title="Open the Dashboard"><b>Dashboard</b><span class="muted small">The Command Deck: the lamp, the pride counters, 24h results, HITL queue, token spend and what is left.</span></a>
+    </div>
+    <div class="wiz-nav">
+      <button class="btn ghost" data-go="2">← Back</button>
+      <button class="btn go" data-go="4">Next: the first hunt →</button>
+    </div>
+  </section>
+
+  {# ---------------------------------------------------------- STEP 4 #}
+  <section class="card wiz-step hidden" data-step="4">
+    <h2>The first hunt</h2>
+    <p class="muted">Four moves and the pride is alive:</p>
+    <ol class="wiz-check">
+      <li title="Pride → create agent → breed AIKI. Daily limit keeps a fresh agent tame."><b>Create an AIKI</b> in <a href="{{ panel }}/registry">Pride</a> — give it a name and a squad (a squad is a pause button for a whole team).</li>
+      <li title="Connects → add endpoint. For a Discourse forum you need the base URL + an API key of a moderator-grade account."><b>Add a Connect</b> in <a href="{{ panel }}/connects">Connects</a> — the endpoint the hunter will work on.</li>
+      <li title="Tasks → pick or clone a template, bind it to the agent. The action tree is the plan."><b>Bind a Task</b> in <a href="{{ panel }}/templates">Tasks</a> — clone one of the templates, adjust the tree.</li>
+      <li title="Patrol shows the binding live; Journal logs every run with its tokens."><b>Watch it run</b> in <a href="{{ panel }}/watch">Patrol</a> — the schedule window opens and the hunter goes to work; every run lands in the <a href="{{ panel }}/journal">Journal</a> with its token cost.</li>
+    </ol>
+    <div class="warn-box" title="The kill switch is the big red button: scheduler and every run stop immediately, one click to resume.">
+      Safety net: <b>STOP ALL</b> in the topbar freezes the whole pride instantly (the kill switch);
+      a single squad can be paused alone on Patrol. Tokens per run are capped by the action fuse
+      ({{ tree_max_actions }} actions/run) — a looping agent cannot burn your quota.</div>
+    <div class="wiz-nav">
+      <button class="btn ghost" data-go="3">← Back</button>
+      <form method="post" action="{{ panel }}/welcome/done">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <button class="btn go" title="Finish the tour — the Dashboard lamp takes it from here">Finish — to the Command Deck</button>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

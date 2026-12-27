@@ -120,6 +120,9 @@ crypto.fernet()  # lazily mint data/master.key (0600) — the same bootstrap a b
 security.set_admin("the-kernel-is-sacred-passphrase")
 sess_token = security.new_session()
 csrf = security.csrf_for_session(security.read_session(sess_token))
+# v1.8.1: the Deck bounces the very first visit into the welcome tour —
+# this suite tests the DECK, so the tour is already finished here.
+db.kv_set("tour_done", "1")
 
 anon = TestClient(app)
 r = anon.get(PANEL + "/dashboard", follow_redirects=False)
@@ -154,14 +157,15 @@ client.cookies.set(security.SESSION_COOKIE, sess_token, path=PANEL)
 r = client.get(PANEL + "/dashboard")
 check("deck: dashboard renders", r.status_code == 200, str(r.status_code))
 for mark in ("COMMAND DECK", "PRIDE", "AIKI HUNTERS", "NEURO BRAINS", "RUNS · 24H",
-             "HITL QUEUE", "TOKENS · 7D", "EVENT BELL", "PLUGIN FLEET",
-             "NEXT WINDOWS", "ORDER TO AIA", "RECENT RUNS", "SYSTEM READOUT"):
+             "HITL QUEUE", "TOKENS · 24H", "EVENT BELL", "PLUGIN FLEET",
+             "NEXT WINDOWS", "ORDER TO AIA", "RECENT RUNS", "SYSTEM READOUT",
+             "LLM PROVIDER"):
     check(f"deck: tile '{mark}' present", mark in r.text)
 check("deck: 24h numbers 3/1 of 4, rate 75", "3<span class=\"t-dim\">/1</span>" in r.text
       and "ok/fail of 4" in r.text and 'width: 75%' in r.text)
 check("deck: HITL queue shows 1 approval + 1 waiting", "1 approval(s) · 1 waiting" in r.text
       and 'tile-alert' in r.text)
-check("deck: tokens 7d shown", "350" in r.text)
+check("deck: tokens 7d shown (7d line on the tokens tile)", "7d " in r.text and "350" in r.text)
 check("deck: flags (sched off, plugins warn, 1 squad paused)", "SCHED OFF" in r.text
       and "PLUGINS OFF" in r.text and "SQUADS PAUSED: 1" in r.text)
 check("deck: every lazy tile points at the partial door",

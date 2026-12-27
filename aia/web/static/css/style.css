@@ -325,6 +325,7 @@ details.import[open] form input[type=text] { width: 100%; margin-bottom: 8px; }
 .chip-flag.ok   { color: var(--green); border-color: rgba(34,197,94,.35); }
 .chip-flag.warn { color: var(--amber); border-color: rgba(245,158,11,.4); }
 .chip-flag.off  { color: var(--red);   border-color: rgba(239,68,68,.4); }
+.chip-flag.red  { color: var(--red);   border-color: rgba(239,68,68,.4); }
 
 .deck {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -444,4 +445,146 @@ a.tile:hover { border-color: var(--green); text-decoration: none; }
 @media (max-width: 640px) {
   .deck { grid-template-columns: 1fr; }
   .tile.t2, .tile.t3, .tile.t4 { grid-column: auto; }
+}
+
+/* ==========================================================================
+   v1.8.1 — THE LLM LAMP + THE WELCOME TOUR
+   The lamp: topbar chip on every page + the first tile of the Command Deck.
+   The tour: a 4-step first-run wizard (vanilla JS, no deps).
+   ========================================================================== */
+.inlineform { display: inline; margin: 0; }
+
+.led.off { background: var(--muted); opacity: .55; box-shadow: none; }
+
+.llmlamp {
+  display: inline-flex; align-items: center; gap: 8px;
+  border: 1px solid var(--line2); border-radius: 999px;
+  padding: 4px 12px; background: var(--panel2);
+  color: var(--text2); text-decoration: none;
+  white-space: nowrap; flex-shrink: 0; max-width: 46vw;
+  overflow: hidden;
+}
+.llmlamp:hover { text-decoration: none; border-color: var(--green); }
+.llmlamp-name { font-size: 12px; color: var(--text); letter-spacing: .05em; }
+.llmlamp-sub { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.llmlamp.lamp-green { border-color: rgba(34,197,94,.4); }
+.llmlamp.lamp-red   { border-color: rgba(239,68,68,.45); }
+.llmlamp.lamp-amber { border-color: rgba(245,158,11,.45); }
+.llmlamp.lamp-grey  { opacity: .85; }
+
+/* the provider tile rows on the Deck */
+.t-k-mid { font-size: 22px !important; line-height: 1.3; }
+.llm-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; margin-top: 2px; }
+.llm-row .llm-left { color: var(--green); }
+
+/* first-run banner on the Deck */
+.banner-welcome {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  border-color: rgba(34,197,94,.4); background: rgba(34,197,94,.08);
+  color: var(--text2);
+}
+.banner-welcome .btn { flex-shrink: 0; }
+
+/* the tour: dots, steps, breed cards, provider cards, feature map */
+.wiz-dots { display: flex; gap: 6px; align-items: center; }
+.wiz-dot {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 1px solid var(--line2); background: var(--panel2);
+  color: var(--muted); font-family: 'Share Tech Mono', monospace;
+  font-size: 12px; cursor: pointer;
+}
+.wiz-dot:hover { border-color: var(--green); color: var(--text); }
+.wiz-dot.done { color: var(--green); border-color: rgba(34,197,94,.4); }
+.wiz-dot.on {
+  color: #04140b; font-weight: 600; border-color: transparent;
+  background: linear-gradient(135deg, var(--green), var(--green2));
+}
+.wiz-nav {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 10px; margin-top: 16px; flex-wrap: wrap;
+}
+.wiz-nav form { display: contents; }
+.wiz-breeds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0; }
+.wiz-breed {
+  border: 1px solid var(--line2); border-radius: 10px;
+  background: var(--panel2); padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.wiz-breed-name { font-size: 22px; display: block; }
+.wiz-breed-role { color: var(--text2); font-size: 12px; }
+.wiz-breed p { margin: 4px 0 0; }
+
+.prov-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0; }
+/* v1.8.2 — catalog group headers span the whole grid; the CN tier gets the
+   warm accent (the owner's priority tier), local stays grey, custom cyan */
+.prov-group-title {
+  grid-column: 1 / -1; margin: 10px 0 0; font-size: 13px;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--text2);
+  border-bottom: 1px solid var(--line2); padding-bottom: 6px;
+  display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap;
+}
+.prov-group-title .muted { text-transform: none; letter-spacing: 0; }
+.prov-group-cn { color: #f59e0b; border-bottom-color: rgba(245,158,11,.35); }
+.prov-group-local { color: var(--text); }
+.prov-group-global { color: var(--cyan); border-bottom-color: rgba(6,182,212,.3); }
+.prov-group-custom { color: var(--cyan); }
+.prov-card {
+  text-align: left; border: 1px solid var(--line2); border-radius: 10px;
+  background: var(--panel2); color: var(--text2);
+  padding: 12px; cursor: pointer; font-family: inherit; font-size: 13px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.prov-card:hover { border-color: var(--green); }
+.prov-card.on {
+  border-color: var(--green); color: var(--text);
+  box-shadow: 0 0 0 2px rgba(34,197,94,.15);
+}
+.prov-name { font-size: 14px; color: var(--text); letter-spacing: .04em; }
+.prov-card .badge { align-self: flex-start; }
+.pf-row { margin: 8px 0; }
+.lamp-preview {
+  display: inline-flex; align-items: center; gap: 8px;
+  border: 1px solid var(--line2); border-radius: 999px;
+  padding: 4px 12px; background: var(--panel2);
+  max-width: 60vw; overflow: hidden;
+}
+.lamp-preview .led { background: var(--muted); opacity: .5; box-shadow: none; }
+.lamp-preview[data-state="busy"] .led { background: var(--amber); opacity: 1; box-shadow: 0 0 6px rgba(245,158,11,.8); }
+.lamp-preview[data-state="ok"] .led { background: var(--green); opacity: 1; box-shadow: 0 0 6px rgba(34,197,94,.8); }
+.lamp-preview[data-state="err"] .led { background: var(--red); opacity: 1; box-shadow: 0 0 6px rgba(239,68,68,.8); }
+.lamp-preview-txt { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v1.8.2 — the balance / budget-left pill: the number the owner watches,
+   glowing green so it reads at a glance on the Deck and in the topbar */
+.pill-left {
+  display: inline-block; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid rgba(34,197,94,.35); color: var(--green);
+  background: rgba(34,197,94,.1); font-size: 11px; white-space: nowrap;
+}
+/* one-click server / region presets under the provider form */
+.pf-chip {
+  border: 1px solid var(--line2); border-radius: 999px; cursor: pointer;
+  background: var(--panel2); color: var(--text2); padding: 2px 10px;
+  font-size: 12px; font-family: inherit;
+}
+.pf-chip:hover { border-color: var(--green); color: var(--text); }
+
+.feat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; }
+.feat {
+  border: 1px solid var(--line2); border-radius: 10px;
+  background: var(--panel2); padding: 10px 12px;
+  color: inherit; text-decoration: none;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.feat:hover { border-color: var(--green); text-decoration: none; }
+.feat b { color: var(--text); font-weight: 600; }
+.wiz-check li { margin: 8px 0; }
+
+@media (max-width: 1100px) {
+  .prov-grid { grid-template-columns: repeat(2, 1fr); }
+  .wiz-breeds { grid-template-columns: 1fr; }
+  .feat-grid { grid-template-columns: repeat(2, 1fr); }
+  .llmlamp { max-width: 60vw; }
+}
+@media (max-width: 640px) {
+  .prov-grid, .feat-grid { grid-template-columns: 1fr; }
 }

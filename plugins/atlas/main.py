@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — atlas plugin v1.0.0 (Plugin API 2.x, free pack).
 
 The mapreader of the pride. "Show New Year fairs on the map", "Find a

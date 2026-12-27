@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — courier plugin v1.0.0 (Plugin API 2.x, official TarelGo Development pack).
 
 The carrier pigeon of the pride. "Find the urgent emails of the past week",

@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — sigil-directory v1.0 (Plugin API 2.0, opt-in).
 
 NULL1 Directory — the white pages of the sigil ecosystem. Temple 3.1 issues

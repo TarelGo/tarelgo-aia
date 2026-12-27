@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """sso-gate — the instance-side receiver of the Nest single sign-on.
 
 Flow (ТЗ Nest 3.6, variant A, kernel untouched):

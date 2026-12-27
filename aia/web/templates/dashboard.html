@@ -2,41 +2,86 @@
 {% set nav = 'dash' %}
 {% block crumbs %}dashboard{% endblock %}
 {% block body %}
-{# TarelGo AIA v1.0.0 — THE COMMAND DECK.
-   Tier 1 (pride, fleet, 24h results, HITL queue, 7d token spend) renders
-   inline from the context the dashboard route computed; everything below
-   the fold is a lazy HTMX tile that fills itself when scrolled into view
-   (GET {{ panel }}/partials/dash/<section> — the hardcoded whitelist in
-   routes_ops._DASH_SECTIONS, 404 for anything else). The mandatory TGF
-   §11.1 Federation Membership block sits under the deck. #}
+{# TarelGo AIA — THE COMMAND DECK.
+   v1.8.2: the FIRST tile is the LLM PROVIDER lamp — can the pride think
+   right now, at what latency, tokens spent 24h, the balance the provider
+   reports (DeepSeek /user/balance, OpenRouter credits) and what is LEFT of
+   the owner's monthly token budget. Tier 1 (pride, fleet, 24h results, HITL
+   queue) renders inline from the context the dashboard route computed;
+   everything below the fold is a lazy HTMX tile that fills itself when
+   scrolled into view (GET {{ panel }}/partials/dash/<section> — the
+   hardcoded whitelist in routes_ops._DASH_SECTIONS, 404 for anything else).
+   The mandatory TGF §11.1 Federation Membership block sits under the deck. #}
+{% if not tour_done %}
+<div class="flash banner-welcome" title="The welcome tour: provider setup, the map of the ship and the first hunt. Runs once; reopen from Settings or the Tour link in the sidebar.">
+  <b>Welcome aboard.</b> Finish the 2-minute setup — give the pride a mind
+  (a cloud API key or your own local host), then take the tour of the ship.
+  <a class="btn go tiny" href="{{ panel }}/welcome">Start the setup</a>
+  <form method="post" action="{{ panel }}/welcome/done" class="inlineform">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <button class="btn ghost tiny" title="Hide this banner — the tour stays reachable from Settings / the sidebar">Hide this</button>
+  </form>
+</div>
+{% endif %}
+
 <div class="deck-head">
   <h1 class="grad-text">COMMAND DECK</h1>
   <div class="deck-flags" aria-label="kernel flags">
-    <span class="chip-flag {{ 'ok' if kill else 'off' }}" title="Kill switch state — STOP ALL in the topbar engages it">{{ 'STOPPED' if kill else 'PRIDE ON' }}</span>
+    <span class="chip-flag {{ 'off' if kill else 'ok' }}" title="Kill switch state — STOP ALL in the topbar engages it">{{ 'STOPPED' if kill else 'PRIDE ON' }}</span>
     <span class="chip-flag {{ 'ok' if scheduler_on else 'off' }}" title="The grazing scheduler (AIA_SCHEDULER)">{{ 'SCHED ON' if scheduler_on else 'SCHED OFF' }}</span>
     <span class="chip-flag {{ 'ok' if plugins_on else 'off' }}" title="The plugin system (AIA_PLUGINS)">{{ 'PLUGINS ON' if plugins_on else 'PLUGINS OFF' }}</span>
     <span class="chip-flag {{ 'warn' if squads_paused else 'ok' }}" title="Squads paused on the Patrol page">SQUADS PAUSED: {{ squads_paused }}</span>
+    <span class="chip-flag {{ 'ok' if llm.status == 'ok' else 'warn' if llm.status == 'checking' else 'red' if llm.status != 'no_provider' else 'off' }}" title="The mind of the pride: the provider heading the LLM OR-chain — same state as the topbar lamp">{{ 'LLM ' + (llm.active | upper) if llm.active else ('LLM NONE' if llm.status == 'no_provider' else 'LLM …') }}</span>
   </div>
 </div>
 
 <div class="deck">
+  {# the mind of the pride — always tile #1, cache-rendered, network never
+     on the page path. "Test now" probes synchronously (<= 8s). #}
+  <div class="tile t2 {{ 'tile-alert' if llm.status not in ('ok', 'checking') }}" id="tile-llm"
+       title="The mind of the pride: the provider that heads the LLM OR-chain. Green = answers now; red = down / bad key / rate limit; grey = nothing configured yet.">
+    <div class="t-top">
+      <span class="t-l">LLM PROVIDER</span>
+      <span class="led {{ llm.lamp }}" aria-hidden="true"></span>
+      {% if llm.active %}
+      <form method="post" action="{{ panel }}/settings/llm-test" class="t-act inlineform">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="provider" value="{{ llm.active }}">
+        <button class="btn ghost tiny t-refresh" title="Probe this provider right now (up to 8s) — the result updates every lamp on the panel">Test now</button>
+      </form>
+      {% endif %}
+    </div>
+    <div class="t-k mono t-k-mid">{{ (llm.active or 'NO LLM') | upper }}{% if llm.model %} <span class="t-dim">{{ llm.model }}</span>{% endif %}</div>
+    <div class="t-sub muted" title="The human line from the last probe: what was checked and what came back">{{ llm.detail or 'no probe yet' }}</div>
+    <div class="llm-row mono small">
+      <span title="Latency of the last probe">{{ llm.latency_ms }}ms</span>
+      <span title="Tokens burned by the pride in the last 24 hours — from the run journal, the honest local source">24h {{ tokens24_h }} tok</span>
+      {% if llm.balance_str %}<span class="llm-left pill-left" title="Remaining balance as the provider itself reports it (DeepSeek /user/balance prints CNY or USD; OpenRouter credits; local servers are free)">{{ llm.balance_str }}</span>{% endif %}
+      {% if llm_budget.on %}<span class="llm-left" title="Your monthly token budget minus the rolling 30-day spend from the run journal — set it on the Settings page">{{ llm_budget.left }} tok left of {{ llm_budget.limit }}</span>{% endif %}
+    </div>
+    <div class="t-foot">
+      <a href="{{ panel }}/settings" title="Configure providers: keys, models, base URLs, the call timeout">Configure →</a>
+      {% if llm.status == 'no_provider' %}<a href="{{ panel }}/welcome" title="Open the welcome tour — the provider is THE primary setting"><b>Set up now →</b></a>{% endif %}
+    </div>
+  </div>
+
   <div class="tile" title="The pride: one master AIA herds the AIKI hunters and NEURO brains">
     <div class="t-top"><span class="t-l">PRIDE</span>
       <span class="led {{ 'stop' if kill else 'on' }}" aria-hidden="true"></span></div>
     <div class="t-k mono">{{ counts.aia }}</div>
     <div class="t-sub muted">master AIA · the herd follows</div>
   </div>
-  <a class="tile" href="{{ panel }}/registry" title="AIKI hunters — the action agents">
+  <a class="tile" href="{{ panel }}/registry" title="AIKI hunters — the action agents; click to open the Pride roster">
     <div class="t-top"><span class="t-l">AIKI HUNTERS</span></div>
     <div class="t-k mono">{{ counts.aiki }}</div>
     <div class="t-sub muted">active hunters</div>
   </a>
-  <a class="tile" href="{{ panel }}/registry" title="NEURO brains — the reasoning agents">
+  <a class="tile" href="{{ panel }}/registry" title="NEURO brains — the reasoning agents; click to open the Pride roster">
     <div class="t-top"><span class="t-l">NEURO BRAINS</span></div>
     <div class="t-k mono">{{ counts.neuro }}</div>
     <div class="t-sub muted">active brains</div>
   </a>
-  <div class="tile" title="Run results over the last 24 hours">
+  <div class="tile" title="Run results over the last 24 hours: ok vs fail, the green bar is the success rate">
     <div class="t-top"><span class="t-l">RUNS · 24H</span></div>
     <div class="t-k mono">{{ ok24 }}<span class="t-dim">/{{ fail24 }}</span></div>
     <div class="t-bar" aria-hidden="true"><span style="width: {{ ok_rate }}%"></span></div>
@@ -44,50 +89,57 @@
   </div>
 
   <div class="tile {{ 'tile-alert' if (approvals_pending or waiting_runs) else '' }}"
-       title="Human-in-the-loop: approvals waiting for the owner + runs parked in waiting">
+       title="Human-in-the-loop: approvals waiting for the owner + runs parked in waiting. Resolve them from the run page.">
     <div class="t-top"><span class="t-l">HITL QUEUE</span></div>
     <div class="t-k mono">{{ approvals_pending }}</div>
     <div class="t-sub {{ 'muted' if not (approvals_pending or waiting_runs) else '' }}">{{ approvals_pending }} approval(s) · {{ waiting_runs }} waiting</div>
   </div>
-  <div class="tile" title="Token spend over the rolling 7 days">
-    <div class="t-top"><span class="t-l">TOKENS · 7D</span></div>
-    <div class="t-k mono">{{ tokens_h }}</div>
-    <div class="t-sub muted">{{ tokens7 }} tokens · rolling 7d</div>
+  <div class="tile" title="Token spend as recorded in the run journal: the last 24 hours big, the rolling 7 and 30 days and the all-time total in the sub-line. Set a monthly budget on Settings and the green bar shows what is LEFT of it.">
+    <div class="t-top"><span class="t-l">TOKENS · 24H</span>
+      {% if llm.balance_str %}<span class="pill-left mono" title="Remaining balance as the provider itself reports it">{{ llm.balance_str }}</span>{% endif %}</div>
+    <div class="t-k mono">{{ tokens24_h }}</div>
+    {% if llm_budget.on %}
+    {% set pct = ((llm_budget.left * 100 / llm_budget.limit) | round | int) if llm_budget.limit else 0 %}
+    <div class="t-bar" aria-hidden="true"><span title="What is left of the monthly token budget ({{ llm_budget.left }} of {{ llm_budget.limit }})" style="width: {{ pct }}%"></span></div>
+    <div class="t-sub muted">left {{ llm_budget.left }} of {{ llm_budget.limit }} · 7d {{ tokens_h }} · all {{ tokens_all_h }}</div>
+    {% else %}
+    <div class="t-sub muted">7d {{ tokens_h }} · 30d {{ tokens30_h }} · all {{ tokens_all_h }}</div>
+    {% endif %}
   </div>
-  <div class="tile t2" id="tile-events">
+  <div class="tile t2" id="tile-events" title="The event bell: the latest warnings and errors the pride raised — the red number in the sidebar is the unread count">
     <div class="t-top"><span class="t-l">EVENT BELL</span></div>
     <div class="tile-body" hx-get="{{ panel }}/partials/dash/events" hx-trigger="revealed" hx-swap="innerHTML">
       <div class="hx-spin" role="status" aria-label="loading events"></div>
     </div>
   </div>
 
-  <div class="tile t2" id="tile-orders">
+  <div class="tile t2" id="tile-orders" title="Your order box: write an order for the master AIA and let it decompose the order into concrete AIKI tasks">
     <div class="t-top"><span class="t-l">ORDER TO AIA</span></div>
     <div class="tile-body" hx-get="{{ panel }}/partials/dash/orders" hx-trigger="revealed" hx-swap="innerHTML">
       <div class="hx-spin" role="status" aria-label="loading orders"></div>
     </div>
   </div>
-  <div class="tile t2" id="tile-runs">
+  <div class="tile t2" id="tile-runs" title="The freshest runs across the whole pride — click a row to open its full trace in the Journal">
     <div class="t-top"><span class="t-l">RECENT RUNS</span></div>
     <div class="tile-body" hx-get="{{ panel }}/partials/dash/runs" hx-trigger="revealed" hx-swap="innerHTML">
       <div class="hx-spin" role="status" aria-label="loading runs"></div>
     </div>
   </div>
 
-  <div class="tile t2" id="tile-plugins">
+  <div class="tile t2" id="tile-plugins" title="The plugin fleet: enabled / loaded / degraded / error counts and the chip roster — the full table with secrets and switches lives on the Plugins page">
     <div class="t-top"><span class="t-l">PLUGIN FLEET</span></div>
     <div class="tile-body" hx-get="{{ panel }}/partials/dash/plugins" hx-trigger="revealed" hx-swap="innerHTML">
       <div class="hx-spin" role="status" aria-label="loading plugins"></div>
     </div>
   </div>
-  <div class="tile t2" id="tile-schedule">
+  <div class="tile t2" id="tile-schedule" title="Next grazing windows: what runs next today, what is done, what was missed — from the bindings on Patrol">
     <div class="t-top"><span class="t-l">NEXT WINDOWS</span></div>
     <div class="tile-body" hx-get="{{ panel }}/partials/dash/schedule" hx-trigger="revealed" hx-swap="innerHTML">
       <div class="hx-spin" role="status" aria-label="loading schedule"></div>
     </div>
   </div>
 
-  <div class="tile t4" id="tile-system">
+  <div class="tile t4" id="tile-system" title="The technical readout: kernel version, uptime, storage, provider chain, security posture, retention and backups">
     <div class="t-top"><span class="t-l">SYSTEM READOUT</span></div>
     <div class="tile-body" hx-get="{{ panel }}/partials/dash/system" hx-trigger="revealed" hx-swap="innerHTML">
       <div class="hx-spin" role="status" aria-label="loading system readout"></div>

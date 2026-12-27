@@ -1,5 +1,4 @@
 # tarelgo-desk — the agent's coding desk
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 **TarelGo Development** · plugin v1.0.0 · Plugin API `>=1.3` · MIT
 

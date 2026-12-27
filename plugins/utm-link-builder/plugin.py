@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — utm-link-builder: the campaign link builder (Plugin API 1.2).
 
 Every publisher tree ends with a link the world clicks. A link without

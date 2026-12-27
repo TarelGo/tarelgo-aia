@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — whatsapp-adapter (free community plugin).
 
 TarelGo AIA adapter for the WhatsApp Cloud API. Implements the kernel

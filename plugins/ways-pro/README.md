@@ -1,5 +1,4 @@
 # ways-pro — the Ways Hub actions (AIA 1.3.0)
-**Version:** 1.3.0 · **License:** MIT · **Author:** TarelGo
 
 External participants (`tgw_`) of the TarelGo Federation. **Ships installed
 and disabled** — enable it on the Plugins page.
@@ -68,12 +67,3 @@ All doors answer `503 ways_closed` unless
 `TARELGO_GATE_AI_PROXY_URL`.
 
 Wire protocol and the security model: [README-WAYS.md](../README-WAYS.md).
-
-
-## Usage
-
-```json
-{"act": "ways_status", "params": {}}
-```
-
-See `plugin.yaml` for the full parameter contract of every action.

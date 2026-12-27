@@ -1,5 +1,4 @@
 # notify-hub — TarelGo Notify Hub
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 One queued dispatcher for every notification channel the pride uses.
 Trees call **one** action — `notify_send` — and the hub handles dedupe,

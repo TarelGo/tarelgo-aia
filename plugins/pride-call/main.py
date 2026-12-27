@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — pride-call plugin v1.0.0 (Plugin API 2.x, official TarelGo Development pack).
 
 The voice of the pride. "Call me as soon as you leave the meeting",

@@ -1,5 +1,4 @@
 # net-doctor — network & LLM connectivity diagnostics
-**Version:** 1.1.0 · **License:** MIT · **Author:** TarelGo
 
 The eyes of the pride. Five actions that answer, on schedule or before an
 important tree: **is the network healthy, is DNS lying, are the LLM APIs

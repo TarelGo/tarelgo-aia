@@ -8,16 +8,24 @@ runs, system readout) lazy-load into their tiles through HTMX from
 GET /partials/dash/<section> as they scroll into view. The partial door is
 GET-only over a hardcoded whitelist — an unknown section is a 404, the deck
 fails closed like every other surface.
+
+v1.8.1: the first tile of the Deck is the LLM PROVIDER lamp — can the pride
+think right now, at what latency, how many tokens went where and what is
+left on the provider (aia/engine/provider_health.py; page renders never
+block on the network). The welcome tour bounces the very first visit once
+(aia/web/routes_welcome.py), then degrades to a banner.
 """
 import json
 import time
+from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from .. import config, crypto, db, security
-from ..engine import cleanup, providers, runner, scheduler
+from ..engine import cleanup, provider_health, providers, runner, scheduler
 from .app import BOOT_TS, PANEL, audit, form_of, order_sql, render, sort_args
+from .provider_catalog import CATALOG, group_of
 
 router = APIRouter()
 
@@ -93,9 +101,16 @@ def _plugins_summary() -> dict:
 
 @router.get("/dashboard")
 def dashboard(request: Request):
-    """The Command Deck: tier 1 tiles render inline — pride/kill state, the
-    AIKI/NEURO counts, 24h run results, the HITL queue and the 7d token
-    spend. Everything below the fold is a lazy HTMX tile."""
+    """The Command Deck: tier 1 tiles render inline — the LLM provider lamp
+    (the mind of the pride), pride/kill state, the AIKI/NEURO counts, 24h
+    run results, the HITL queue and the token spend. Everything below the
+    fold is a lazy HTMX tile. The very first visit bounces to the welcome
+    tour exactly once."""
+    # v1.8.1: the one-time bounce into the welcome tour. tour_seen is set by
+    # the tour page itself, tour_done by its finish button — after that the
+    # Deck only shows a dismissible banner, never a lockout.
+    if db.kv_get("tour_done", "") != "1" and db.kv_get("tour_seen", "") == "":
+        return RedirectResponse(PANEL + "/welcome", status_code=302)
     counts = {
         "aia": db.one("SELECT COUNT(*) c FROM agents WHERE breed='aia'")["c"],
         "aiki": db.one("SELECT COUNT(*) c FROM agents WHERE breed='aiki' AND status='active'")["c"],
@@ -112,10 +127,23 @@ def dashboard(request: Request):
     squads = [r["squad"] for r in db.q(
         "SELECT DISTINCT squad FROM agents WHERE squad<>'' ORDER BY squad COLLATE NOCASE")]
     paused = [s for s in db.kv_get("paused_squads", "").split(",") if s.strip()]
+    # v1.8.2: one snapshot read feeds the whole Deck — the lamp, the spend
+    # rows and the monthly token budget (what is LEFT) all come from it.
+    snap = provider_health.snapshot()
+    spend = snap.get("spend") or provider_health.spend()
     return render(request, "dashboard.html", {
         "counts": counts, "ok24": ok24, "fail24": fail24, "total24": total24,
         "ok_rate": ok_rate, "tokens7": tokens7,
         "tokens_h": _human_tokens(int(tokens7 or 0)),
+        "tokens24_h": _human_tokens(int(spend["h24"])),
+        "tokens30_h": _human_tokens(int(spend["d30"])),
+        "tokens_all": spend["all"],
+        "tokens_all_h": _human_tokens(spend["all"]),
+        "llm": snap,
+        "llm_budget": snap.get("budget") or {},
+        "llm_lamp": snap.get("lamp") or provider_health.lamp_class(snap),
+        "llm_balance": provider_health.fmt_balance(snap.get("balance")),
+        "tour_done": db.kv_get("tour_done", "") == "1",
         "approvals_pending": db.one("SELECT COUNT(*) c FROM approvals WHERE status='pending'")["c"],
         "waiting_runs": db.one("SELECT COUNT(*) c FROM runs WHERE mode='run' AND status='waiting'")["c"],
         "squads_total": len(squads), "squads_paused": len(paused),
@@ -531,29 +559,51 @@ async def trash_purge_all(request: Request):
 def _llm_rows() -> list[dict]:
     """v0.4.2: what the Settings page shows for each provider — the effective
     model (kv override or .env default), the masked stored key (if any) and
-    whether the provider is ready. The clear key never leaves the server."""
+    whether the provider is ready. The clear key never leaves the server.
+    v1.8.1: the effective base URL + the kv-override flag + the last lamp
+    check ride along, and the row order is the OR-chain order.
+    v1.8.2: each row carries its catalog card (region badge, label, the key
+    desk URL) — the Settings table and the tour grid stay one source of
+    truth (aia/web/provider_catalog.py)."""
+    snap = provider_health.snapshot()
     rows = []
-    for name in ("local", "gemini", "groq", "openrouter"):
+    for name in provider_health.NAMES:
         conf = providers.conf_for(name)
         enc = db.kv_get(f"llm_{name}_key", "")
         stored = crypto.decrypt(enc) if enc else ""
         is_local = name == "local"
+        card = CATALOG.get(name) or {}
+        needs_base = bool(card.get("needs_base"))
         ready = bool(conf.get("key")) or \
-            (is_local and conf.get("base") and conf.get("model"))
+            ((is_local or needs_base) and conf.get("base") and conf.get("model"))
+        region = group_of(name)
         hint = ("base URL set — joins the OR-chain (no API key needed)"
-                if is_local and ready else
-                "set LOCAL_LLM_BASE_URL in .env to join the chain"
+                if (is_local or name == "custom") and ready else
+                "set a base URL here or LOCAL_LLM_BASE_URL in .env to join the chain"
                 if is_local else
+                "the universal slot: base + model required, key optional — joins the chain when both are set"
+                if name == "custom" else
                 "key found (.env or Settings) — joins the OR-chain"
                 if conf.get("key") else
                 "no key yet: paste one here or set it in .env")
+        check = (snap.get("providers") or {}).get(name) or {}
         rows.append({
             "name": name,
+            "label": card.get("label") or name.upper(),
+            "region": region,
             "model": conf.get("model", ""),
+            "base": conf.get("base", ""),
+            "base_kv": bool(db.kv_get(f"llm_{name}_base", "")),
             "key_mask": crypto.mask(stored) if stored else "",
             "has_env_key": bool(config.PROVIDERS[name]["key"]),
             "key_ok": ready,
+            "key_url": card.get("key_url", ""),
+            "key_label": card.get("key_label", ""),
+            "models_hint": ", ".join(card.get("models") or []),
             "status_hint": hint,
+            "check_status": check.get("status", ""),
+            "check_detail": (check.get("detail") or "")[:160],
+            "check_ms": check.get("latency_ms", 0),
         })
     return rows
 
@@ -578,9 +628,10 @@ def settings_page(request: Request):
         "auto_quarantine": auto_quarantine_enabled(),
         "fail_streak": config.RUNAWAY_FAIL_STREAK,
         "llm_providers": _llm_rows(),
+        "llm_budget": provider_health.budget(),
         "llm_timeout": int(providers.timeout()),
         "llm_timeout_env": config.LLM_TIMEOUT_SEC,
-        "provider_order_env": config.PROVIDER_ORDER and ",".join(config.PROVIDER_ORDER) or "local,gemini,groq,openrouter",
+        "provider_order_env": config.PROVIDER_ORDER and ",".join(config.PROVIDER_ORDER) or "deepseek,zai,local,gemini,groq,openrouter,qwen,moonshot,openai,custom",
     })
 
 
@@ -590,9 +641,14 @@ async def settings_llm(request: Request):
     Settings page. Overrides live in the kv store (keys Fernet-encrypted)
     and win over .env immediately — no restart. An empty key field keeps
     the stored value; the 'remove' checkbox deletes it; a model field is
-    only saved when non-empty."""
+    only saved when non-empty.
+    v1.8.1: the base URL is editable too (https remote, plain http loopback
+    only — providers.valid_base is the single validator).
+    v1.8.2: the loop walks all ten chain members (the CN tier, the local
+    host, the global flavors and the custom slot) and the monthly token
+    budget joins the timeout at the bottom of the table."""
     form = await form_of(request)
-    for name in ("local", "gemini", "groq", "openrouter"):
+    for name in provider_health.NAMES:
         model = (form.get(f"{name}_model") or "").strip()
         if model:
             db.kv_set(f"llm_{name}_model", model[:120])
@@ -601,13 +657,52 @@ async def settings_llm(request: Request):
             db.kv_set(f"llm_{name}_key", crypto.encrypt(key))
         if form.get(f"{name}_key_clear"):
             db.kv_del(f"llm_{name}_key")
+        base = (form.get(f"{name}_base") or "").strip()
+        if base:
+            good = providers.valid_base(base)
+            if not good:
+                return RedirectResponse(
+                    PANEL + "/settings?err="
+                    f"{name}:+base+URL+must+be+https+or+a+loopback+http+address",
+                    status_code=302)
+            db.kv_set(f"llm_{name}_base", good)
+        if form.get(f"{name}_base_clear"):
+            db.kv_del(f"llm_{name}_base")
     t = (form.get("llm_timeout") or "").strip()
     if t.isdigit():
         db.kv_set("llm_timeout_sec", str(max(10, min(600, int(t)))))
-    audit(request, "settings.llm", "models/keys/timeout updated")
+    # v1.8.2: the monthly token budget (tokens; 0 = off) — the "tokens left"
+    # line on the Deck counts against the rolling 30-day spend.
+    b = (form.get("llm_budget") or "").strip()
+    if b.isdigit():
+        db.kv_set("llm_budget_tokens", str(max(0, min(10000000000, int(b)))))
+    audit(request, "settings.llm", "models/keys/bases/timeout/budget updated")
     db.event("info", "settings",
              "LLM providers updated from Settings — overrides are live, no restart needed")
     return RedirectResponse(PANEL + "/settings?msg=LLM+settings+saved", status_code=302)
+
+
+@router.post("/settings/llm-test")
+async def settings_llm_test(request: Request):
+    """v1.8.1: the 'Test now' button (Settings table + the Deck lamp tile).
+    One synchronous probe of ONE provider (<= 8s), the result lands in the
+    cached snapshot so every lamp on the panel updates at once."""
+    form = await form_of(request)
+    name = (form.get("provider") or "").strip()
+    if name not in provider_health.NAMES:
+        return RedirectResponse(PANEL + "/settings?err=Unknown+provider", status_code=302)
+    res = provider_health.refresh_sync(name)
+    head = (res.get("providers") or {}).get(name) or {}
+    ok = head.get("status") == "ok"
+    detail = (head.get("detail") or head.get("status") or "unknown")[:120]
+    audit(request, "settings.llm-test", f"{name}: {head.get('status')}")
+    if ok:
+        ok_text = f"{name}: OK {head.get('latency_ms', 0)}ms — {detail}"
+        return RedirectResponse(PANEL + "/settings?msg=" + quote(ok_text),
+                                status_code=302)
+    err_text = f"{name}: {head.get('status')} — {detail}"
+    return RedirectResponse(PANEL + "/settings?err=" + quote(err_text),
+                            status_code=302)
 
 
 @router.post("/settings/quarantine")

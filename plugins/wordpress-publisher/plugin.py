@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — wordpress-publisher: posts through the WordPress REST
 API with Application Passwords (Plugin API 1.2).
 

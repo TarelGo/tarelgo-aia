@@ -1,6 +1,6 @@
 name: wechat-adapter
 version: 1.0.0
-api: ">=2.1"
+api: ">=2.0"
 description: >
   Free TarelGo AIA adapter (community pack): WeChat Official / Service Account
   transport for the kernel contract message.send / hitl.request / chat.read —

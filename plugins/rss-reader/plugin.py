@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — rss-reader: feeds in, events out (Plugin API 1.3).
 
 The pride reads the web so you don't have to: RSS 2.0 and Atom feeds

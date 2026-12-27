@@ -1,5 +1,4 @@
 # security-regression-runner — the proof that protection works
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 Keeps a library of known attack scenarios — prompt injection, tool-call
 hijacking, exfiltration bait, ghost params, data dumps — as **tests**, and
@@ -46,12 +45,3 @@ weakens the posture shows up as a red line.
 
 Ships **default on** (Wave S3 security set). Run `sec_regress` after every
 plugin or kernel update — the report is the receipt.
-
-
-## Usage
-
-```json
-{"act": "sec_regress", "params": {}}
-```
-
-See `plugin.yaml` for the full parameter contract of every action.

@@ -1,5 +1,4 @@
 # discourse-lead-tracker (lead.capture → `discourse_leads`)
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 The `lead.capture` contract adapter over YOUR OWN forum: reads one
 Discourse topic through the documented JSON API, counts posts per

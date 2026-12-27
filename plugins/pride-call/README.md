@@ -1,5 +1,4 @@
 # pride-call — the pride's voice and telephony for TarelGo AIA
-**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
 
 Official TarelGo Development plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 The adapters give AIKI a *voice* in the messengers and github-bridge gives it *hands*;

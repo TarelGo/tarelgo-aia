@@ -14,10 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-# v1.3.3 (sandbox wave): additive kernel changes only — the plugin subprocess
-# sandbox, the federation graceful-degradation knobs and the per-NULL1 budget
-# snapshot key. No breaking change: in-process plugins load exactly as before.
-VERSION = "1.3.3"
+VERSION = "1.8.2"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -53,17 +50,73 @@ IP_ALLOWLIST = [x for x in env("AIA_IP_ALLOWLIST", "").split(",") if x]
 
 # --- LLM provider OR-chain ---
 # v1.3.2 (pack wave 1.3.6): a LOCAL LLM server (Ollama / llama.cpp / vLLM /
-# LM Studio) joins the chain FIRST when LOCAL_LLM_BASE_URL is set — an
-# instance with zero cloud keys still runs its Patrols fully offline.
-# Unset the env and the entry is skipped entirely: the behavior of earlier
-# releases is preserved byte for byte.
-PROVIDER_ORDER = [x for x in env("PROVIDER_ORDER", "local,gemini,groq,openrouter").split(",") if x]
+# LM Studio) joins the chain when LOCAL_LLM_BASE_URL is set — an instance
+# with zero cloud keys still runs its Patrols fully offline.
+# v1.8.2 (dragon-lamp): the CN cloud tier heads the default chain — DeepSeek
+# first, z.ai (GLM) second — then the local host, then the global flavors,
+# then Qwen / Moonshot / OpenAI and the universal custom slot. Only
+# CONFIGURED providers join the walk (a provider without a key/base is
+# skipped), so a longer order costs nothing for old instances. Unset the env
+# and the entries are skipped entirely: the behavior of earlier releases is
+# preserved byte for byte.
+PROVIDER_ORDER = [x for x in env("PROVIDER_ORDER",
+            "deepseek,zai,local,gemini,groq,openrouter,qwen,moonshot,openai,custom").split(",") if x]
 # v0.4.2: gemini-flash-latest regularly thinks for over a minute; the old
 # hard 60s cap cut healthy completions mid-read ("The read operation timed
 # out"). Default raised to 120s and configurable; the Settings page can
 # override it at runtime (kv llm_timeout_sec).
 LLM_TIMEOUT_SEC = max(10, int(env("LLM_TIMEOUT_SEC", "120")))
 PROVIDERS = {
+    # v1.8.2 (dragon-lamp) — the CN cloud tier. DeepSeek and z.ai head the
+    # default chain; Qwen (DashScope) and Moonshot (Kimi) ride behind. All
+    # four are OpenAI-compatible: POST {base}/chat/completions, GET /models
+    # where the vendor serves one. Keys and models stay overridable from the
+    # Settings page / the welcome tour (kv llm_<name>_*), same as before.
+    "deepseek": {
+        # platform.deepseek.com — the ledger door GET /user/balance lets the
+        # panel lamp show the REMAINING balance (CNY or USD) without asking.
+        "key": env("DEEPSEEK_API_KEY"),
+        "model": env("DEEPSEEK_MODEL", "deepseek-chat"),
+        "base": env("DEEPSEEK_BASE", "https://api.deepseek.com"),
+    },
+    "zai": {
+        # z.ai — Zhipu's international GLM open platform. A mainland account
+        # (open.bigmodel.cn) just overrides the base URL — same API shape.
+        "key": env("ZAI_API_KEY"),
+        "model": env("ZAI_MODEL", "glm-4.6"),
+        "base": env("ZAI_BASE", "https://api.z.ai/api/paas/v4"),
+    },
+    "qwen": {
+        # Alibaba DashScope, OpenAI-compatible mode. A CN account overrides
+        # the base with https://dashscope.aliyuncs.com/compatible-mode/v1.
+        "key": env("QWEN_API_KEY"),
+        "model": env("QWEN_MODEL", "qwen-plus"),
+        "base": env("QWEN_BASE", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+    },
+    "moonshot": {
+        # Moonshot AI (Kimi). A CN account overrides the base with
+        # https://api.moonshot.cn/v1.
+        "key": env("MOONSHOT_API_KEY"),
+        "model": env("MOONSHOT_MODEL", "kimi-latest"),
+        "base": env("MOONSHOT_BASE", "https://api.moonshot.ai/v1"),
+    },
+    "openai": {
+        "key": env("OPENAI_API_KEY"),
+        "model": env("OPENAI_MODEL", "gpt-4o-mini"),
+        "base": env("OPENAI_BASE", "https://api.openai.com/v1"),
+    },
+    "custom": {
+        # v1.8.2 — the universal slot: ANY OpenAI-compatible endpoint the
+        # catalog does not name (SiliconFlow, MiniMax, Doubao/Ark, Hunyuan,
+        # ERNIE/Qianfan v2, Mistral, xAI, DeepInfra, Together, Fireworks, a
+        # self-hosted LiteLLM proxy…). Base + model REQUIRED, key optional
+        # (keyless gateways welcome). No env default base — it is always set
+        # from the panel (tour or Settings) and stored in the kv store.
+        "key": env("CUSTOM_LLM_API_KEY"),
+        "model": env("CUSTOM_LLM_MODEL", ""),
+        "base": env("CUSTOM_LLM_BASE_URL"),
+        "no_key_required": True,
+    },
     "local": {
         # Ollama serves an OpenAI-compatible API and needs NO key; LM Studio
         # / vLLM / llama.cpp work the same way. Point LOCAL_LLM_BASE_URL at
@@ -160,7 +213,7 @@ PRIDE_MAX_PER_TOPIC = max(0, int(env("AIA_PRIDE_MAX_PER_TOPIC", "0")))
 # Master switch: AIA_PLUGINS=0 hard-disables the whole plugin system.
 PLUGINS_ON = env("AIA_PLUGINS", "1") == "1"
 PLUGINS_DIR = pathlib.Path(env("AIA_PLUGINS_DIR", str(ROOT / "plugins"))).resolve()
-PLUGIN_API_VERSION = "2.2"          # 2.2 (v0.8.0): ctx.pride_control — a pride-permitted plugin (telegram-link) may read the kill switch and paused squads and flip them from chat (/stop, /go, /squad); additive, read-or-set, always audited in the event bell. 2.1 (v0.7.0): provider_select — one new OPTIONAL decision point in the LLM call path: a plugin may answer with a complete dynamic provider spec (kind/base_url/model/key/params, plus fallbacks) and the kernel serves the call through it before falling back to the built-in OR-chain; internal security traffic (meta._internal) bypasses it like every other hook. 2.0 (v0.6.0): security extension points — kernel hooks (before/after llm+tool), the event bus, data provenance, wait_approval as a plugin primitive, per-plugin failure policy (on_failure), manifest fields priority/hooks/events/default_on/provides_ui_config; 1.4: ingest (inbound webhooks -> on_ingest hook); 1.3: tasks (submit/status) + pride (roster); 1.2: per-key tooltips (tip:) in config; 1.1: config keys + approvals transport
+PLUGIN_API_VERSION = "2.3"          # 2.3 (v1.3.3): sandbox — an OPTIONAL per-manifest out-of-process mode (sandbox: true → separate Python child, rlimits MemoryMax/CPUQuota/FSIZE, PEP 578 audit-hook jail for fs/socket/subprocess/aia-imports, JSON stdin/stdout IPC, per-call wall-clock kill, secrets only via the stdin handshake; sandbox plugins take actions + events, never hook-chain hooks; fail-loud when the subsystem is unavailable). 2.2 (v0.8.0): ctx.pride_control — a pride-permitted plugin (telegram-link) may read the kill switch and paused squads and flip them from chat (/stop, /go, /squad); additive, read-or-set, always audited in the event bell. 2.1 (v0.7.0): provider_select — one new OPTIONAL decision point in the LLM call path: a plugin may answer with a complete dynamic provider spec (kind/base_url/model/key/params, plus fallbacks) and the kernel serves the call through it before falling back to the built-in OR-chain; internal security traffic (meta._internal) bypasses it like every other hook. 2.0 (v0.6.0): security extension points — kernel hooks (before/after llm+tool), the event bus, data provenance, wait_approval as a plugin primitive, per-plugin failure policy (on_failure), manifest fields priority/hooks/events/default_on/provides_ui_config; 1.4: ingest (inbound webhooks -> on_ingest hook); 1.3: tasks (submit/status) + pride (roster); 1.2: per-key tooltips (tip:) in config; 1.1: config keys + approvals transport
 # v0.4.5 (API 1.3): a plugin with permissions.tasks may create REAL tasks in
 # the kernel (and read their runs). A chatty MCP host must not be able to
 # flood the pride with work, so submissions are capped per plugin per day.
@@ -176,17 +229,17 @@ PLUGIN_INGESTS_PER_DAY = max(1, int(env("AIA_PLUGIN_INGESTS_PER_DAY", "500")))
 PLUGIN_HOOK_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_HOOK_TIMEOUT", "15")))
 PLUGIN_ACTION_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_ACTION_TIMEOUT", "20")))
 PLUGIN_TASK_NAME_CAP = 120          # max chars of a plugin-submitted task name
-# v1.3.3 (sandbox wave): the plugin subprocess sandbox. Master switch:
-# AIA_PLUGIN_SANDBOX=0 makes the mechanism UNAVAILABLE — a manifest with
-# `sandbox: true` then REFUSES to load (fail-closed), it never falls back
-# to a silent in-process run.
-PLUGIN_SANDBOX_ON = env("AIA_PLUGIN_SANDBOX", "1") == "1"
-# Hard memory ceiling of a sandboxed plugin process (RLIMIT_AS, applied
-# inside the child before the plugin module is imported).
-PLUGIN_SANDBOX_MEMORY_MB = max(64, int(env("AIA_PLUGIN_SANDBOX_MEMORY_MB", "256")))
-# Per-call CPU budget of a sandboxed plugin (rusage delta, kernel-side
-# kill on breach). The lifetime RLIMIT_CPU floor is applied in the child.
-PLUGIN_SANDBOX_CPU_SEC = max(1, int(env("AIA_PLUGIN_SANDBOX_CPU_SEC", "15")))
+# v1.3.3 (API 2.3): the plugin sandbox — an OPTIONAL out-of-process mode for
+# plugins whose manifest declares sandbox: true. Master switch first: with
+# AIA_SANDBOX=0 a sandbox plugin REFUSES to load (fail-loud, never a quiet
+# in-process fallback). The rlimits are the MemoryMax/CPUQuota/FSIZE caps of
+# the child process (breach = SIGKILL/SIGXCPU = plugin degraded, kernel
+# untouched). The per-call wall-clock fuse reuses PLUGIN_HOOK_TIMEOUT_S /
+# PLUGIN_ACTION_TIMEOUT_S — the same budgets an in-process plugin has.
+SANDBOX_ON = env("AIA_SANDBOX", "1") == "1"
+SANDBOX_MAX_MB = max(32, int(env("AIA_SANDBOX_MAX_MB", "256")))     # RLIMIT_AS
+SANDBOX_CPU_SEC = max(2, int(env("AIA_SANDBOX_CPU_SEC", "60")))     # RLIMIT_CPU
+SANDBOX_FSIZE_MB = max(1, int(env("AIA_SANDBOX_FSIZE_MB", "64")))   # RLIMIT_FSIZE
 # v0.6.0 (API 2.0): security hook chain. Every security plugin hook answers
 # within the same budget as ordinary hooks; a chain is a sequence of such
 # calls, so AIA_SECURITY_HOOK_TIMEOUT keeps each ONE bounded. The event bus
@@ -347,10 +400,6 @@ TARELGO_GATE_AI_PROXY_URL = env("TARELGO_GATE_AI_PROXY_URL")        # Ecosystem 
 TARELGO_REPLAY_MAX_AGE = _int("TARELGO_REPLAY_MAX_AGE", 300, 10, 3600)
 TARELGO_REPLAY_MAX_SKEW = _int("TARELGO_REPLAY_MAX_SKEW", 60, 1, 600)
 TARELGO_REVOCATION_CACHE_TTL = _int("TARELGO_REVOCATION_CACHE_TTL", 300, 10, 3600)
-# v1.3.3 (federation graceful degradation): the client-side cache of the hub
-# discovery/certificate material. Older than this TTL = stale (served with a
-# "last verified HH:MM" mark, never silently fresh).
-TARELGO_FED_CACHE_TTL = _int("TARELGO_FED_CACHE_TTL", 600, 60, 86400)
 TARELGO_JOIN_RATE_LIMIT = env("TARELGO_JOIN_RATE_LIMIT", "10/min")
 TARELGO_VERIFY_RATE_LIMIT = env("TARELGO_VERIFY_RATE_LIMIT", "60/min")
 TARELGO_REVOCATION_RATE_LIMIT = env("TARELGO_REVOCATION_RATE_LIMIT", "60/min")

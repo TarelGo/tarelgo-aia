@@ -1,0 +1,27 @@
+{# TarelGo AIA 1.8.2 — THE LLM LAMP: the mind of the pride, visible on
+   EVERY page in the topbar, the first thing the owner sees.
+   Green  = the provider heading the OR-chain answers right now.
+   Amber  = no probe data yet (warming up in the background).
+   Red    = the provider failed (down / bad key / rate limited).
+   Grey   = nothing configured — the chip leads straight to the welcome
+   tour. The chip also shows the provider's reported balance (DeepSeek
+   CNY/USD ledger, OpenRouter credits) and what is left of the monthly
+   token budget — the two numbers the owner actually watches. Click for
+   the full state; the render path is cache-only, a page never waits on
+   the network for this chip. #}
+<a class="llmlamp lamp-{{ 'green' if llm.status == 'ok' else 'grey' if llm.status == 'no_provider' else 'amber' if llm.status == 'checking' else 'red' }}"
+   href="{{ panel }}{{ '/welcome' if llm.status == 'no_provider' else '/settings' }}"
+   title="The mind of the pride — the provider heading the LLM OR-chain. Green: answers now. Red: down, bad key or rate limit. Amber: the first probe is still warming up. Click for the full card: latency, tokens spent, balance left, budget left.">
+  <span class="led {{ 'on' if llm.status == 'ok' else 'warn' if llm.status in ('checking',) else 'off' if llm.status == 'no_provider' else 'stop' }}"
+        aria-hidden="true"></span>
+  <span class="llmlamp-name mono">{{ 'NO LLM' if llm.status == 'no_provider' else (llm.active or 'LLM') | upper }}</span>
+  {% if llm.status == 'ok' %}
+    <span class="llmlamp-sub mono" title="Latency of the last probe of the chain head">{{ llm.latency_ms }}ms{% if llm.balance_str %} · {{ llm.balance_str }}{% endif %}{% if llm.budget_str %} · {{ llm.budget_str }}{% endif %}</span>
+  {% elif llm.status == 'no_provider' %}
+    <span class="llmlamp-sub">set up</span>
+  {% elif llm.status == 'checking' %}
+    <span class="llmlamp-sub">warming up</span>
+  {% else %}
+    <span class="llmlamp-sub">{{ llm.status | replace('_', ' ') }}</span>
+  {% endif %}
+</a>

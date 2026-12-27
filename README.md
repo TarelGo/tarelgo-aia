@@ -36,7 +36,7 @@ Part of the **TarelGo** ecosystem — [tarelgo.com](https://tarelgo.com)
 | [QUICKSTART.md](QUICKSTART.md) | From zero to your first useful agent in 15 minutes |
 | [RECIPES.md](RECIPES.md) | 5 real-world Connects recipes (Notion, Google Sheets, Solana, page-watch, Telegram) |
 | [PLAYBOOKS.md](PLAYBOOKS.md) | Full scenario playbooks: forum swarm, outreach, conversation, onboarding, flight recorder |
-| [PLUGINS.md](PLUGINS.md) | Full catalog of 80 bundled plugins |
+| [PLUGINS.md](PLUGINS.md) | Full catalog of 72 bundled plugins |
 | [OPEN_CORE.md](OPEN_CORE.md) | Free vs Pro vs Enterprise matrix + roadmap |
 | [SECURITY.md](SECURITY.md) | Vulnerability reporting policy and OS hardening checklist |
 | [docs/PLUGIN_API.md](docs/PLUGIN_API.md) | Plugin contract (API 2.1) |
@@ -97,9 +97,9 @@ Every page below is a **static preview with sample data** (v1.3.1): same layout,
 
 Snapshots of the running panel — the full-resolution set lives in
 [`docs/screenshots/`](docs/screenshots/), and **every plugin's README embeds
-its own panel card** (all 80 plugins).
+its own panel card** (all 72 plugins).
 
-| Command Deck | Plugins (80 loaded) |
+| Command Deck | Plugins (72 loaded) |
 |---|---|
 | ![Command Deck](docs/screenshots/panel/dashboard.png) | ![Plugins](docs/screenshots/panel/plugins.png) |
 | **Journal** | **Federation** |
@@ -149,6 +149,7 @@ Core concepts:
 - **GitHub for the pride (`tarelgo-github`):** read repos/files/branches, push one-file commits, open/comment/merge PRs, manage issues and releases, search GitHub — and signed webhooks (HMAC fail-closed, retry dedupe) hand issues/PRs/pushes/releases off into REAL kernel tasks.
 - **Forge (visual plugin constructor):** drag blocks on a canvas at `/forge`, press Export — get a ready plugin package (manifest, runnable hook skeletons, a `tarelgo-skill/1.0` procedure, tests, sha256 MANIFEST.json); graphs are data, generation is Jinja2-only, auto-HITL enforces approvals before side effects, `Trail` exports `tarelgo-trail/1.0` (see [TarelGo Standards](https://github.com/TarelGo/tarelgo-standards)).
 - **Interface:** sidebar ordered by daily usage, hover tooltips on every field, copy-paste JSON examples, one-click template autofill, sortable tables, live UTC clock, brand mark linking to Dashboard.
+- **The mind of the pride on every page (1.8.x):** a topbar LLM lamp (green / warming / red / grey) + a Command Deck tile with the probe latency, the tokens spent and what is LEFT — the provider's own ledger (DeepSeek CNY/USD `/user/balance`, OpenRouter credits) and the owner's monthly token budget. The provider catalog is **CN-first** (DeepSeek, z.ai/GLM, Qwen/DashScope, Moonshot/Kimi), then the local host (Ollama / LM Studio / vLLM / llama.cpp, one-click port presets), then the global flavors (Gemini, Groq, OpenRouter, OpenAI) and a universal CUSTOM slot for any OpenAI-compatible endpoint. The welcome tour configures the provider as step one, tests it live, and the chain (`deepseek → zai → local → … → custom`) falls through until one answers.
 
 Full plugin catalog: [PLUGINS.md](PLUGINS.md).  
 Plugin contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
@@ -441,7 +442,7 @@ All plugin actions join the same tree.
 See [OPEN_CORE.md](OPEN_CORE.md) for the full free/Pro/Enterprise matrix and roadmap.
 
 **TL;DR:**
-- **Free (MIT):** core orchestrator, Pride/Connects/Trails/Patrol/HITL, all bundled free plugins (80), channels, security suite, MCP, observability.
+- **Free (MIT):** core orchestrator, Pride/Connects/Trails/Patrol/HITL, all bundled free plugins (72), channels, security suite, MCP, observability.
 - **Paid / Enterprise (OCVSAL):** SSO/SAML, RBAC, enterprise audit exports, advanced memory, priority support, Pro plugins (`TarelGo Ways`, `smtp-mailer`, `rss-monitor-pro`).
 - **Managed Cloud:** *TarelGo Cloud* for those who don't want to administer a VPS.
 - **Rules:** free tier stays full-featured; never move free functionality behind a paywall; organizations pay, not individual engineers.

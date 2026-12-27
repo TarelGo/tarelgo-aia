@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — sigil-reputation v1.0 (Plugin API 2.0, opt-in).
 
 NULL1 Reputation — the trust ledger of the sigil ecosystem. Temple 3.1

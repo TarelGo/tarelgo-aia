@@ -473,7 +473,9 @@ events.subscribe("ask-probe", "custom.limiter.exceeded",
                  lambda ev: ask_probe.append(ev["data"]))
 
 
-def _stub_call(key, model, base_url, system, prompt):
+def _stub_call(key, model, base_url, system, prompt, timeout=None,
+               extra=None, suffix="/openai/v1/chat/completions"):
+    # v1.8.2: ask() hands the per-provider path down explicitly (CHAT_SUFFIX)
     return "fine.", 42
 
 

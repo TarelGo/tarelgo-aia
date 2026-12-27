@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — x-commenter: replies via the X API v2 (Plugin API 1.2).
 
 The `social.comment` contract adapter for X: `POST /2/tweets` with a

@@ -1,5 +1,4 @@
 # sso-gate 1.0 — the instance-side receiver of the Nest SSO
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 The Nest control plane issues a self-contained SSO JWT (HS256, 60 s TTL,
 one-time jti) when the owner presses **Open**. This plugin is the
@@ -52,12 +51,3 @@ into Nest: dashboard → Limits card → "SSO ingest URL" → `PUT
 
 `custom.sso.login`, `custom.sso.denied` — security-audit subscribes and
 the trail lands in the instance's flight recorder.
-
-
-## Usage
-
-```json
-{"act": "sso_verify", "params": {}}
-```
-
-See `plugin.yaml` for the full parameter contract of every action.

@@ -1,5 +1,4 @@
 # scribe — documents and PDF for TarelGo AIA
-**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
 
 Official TarelGo Development plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 **scribe — the notary of the pride**: turns the text of a task into paper the

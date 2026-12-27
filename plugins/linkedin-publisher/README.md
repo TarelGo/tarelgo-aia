@@ -1,5 +1,4 @@
 # linkedin-publisher (content.publish → `linkedin_post`)
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 Publishes feed posts through the **versioned Posts API** (`POST
 https://api.linkedin.com/rest/posts`) with a member access token.

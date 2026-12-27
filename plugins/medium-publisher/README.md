@@ -1,5 +1,4 @@
 # medium-publisher
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 **TarelGo Medium Publisher** — articles through the Medium API with an
 integration token: the author id is fetched once and cached, markdown

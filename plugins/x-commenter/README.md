@@ -1,5 +1,4 @@
 # x-commenter (social.comment → `x_comment`)
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 Replies to tweets through the **X API v2** (`POST
 https://api.x.com/2/tweets` with a `reply.in_reply_to_tweet_id` field)

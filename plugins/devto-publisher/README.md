@@ -1,5 +1,4 @@
 # devto-publisher
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 **TarelGo dev.to Publisher** — developer-audience articles through the
 Forem API with an `api-key`: markdown passes through untouched, tags

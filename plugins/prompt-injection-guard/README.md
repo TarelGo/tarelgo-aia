@@ -1,5 +1,4 @@
 # prompt-injection-guard
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 The **default-ON, free** security plugin of TarelGo AIA (Plugin API 2.0,
 kernel v0.6.0+). It closes the indirect prompt injection class — text from
@@ -71,12 +70,3 @@ Zero network access for the base layers, zero new dependencies, zero new
 ports/daemons — it runs inside the kernel process on the weakest 2 GB VPS.
 Turn it off on the Plugins page if you really want the pre-0.6.0 behavior;
 the kernel itself never contains detector logic (thin kernel, thick plugins).
-
-
-## Usage
-
-```json
-{"act": "", "params": {}}
-```
-
-See `plugin.yaml` for the full parameter contract of every action.

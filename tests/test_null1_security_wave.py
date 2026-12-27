@@ -73,9 +73,8 @@ SECRET = "token: sk-abcdefghijklmnopqrst1234"
 
 print("== security-audit 1.2: the sigil column ==")
 spec = manifest("security-audit")
-ver = str(spec["version"]).split(".")
-check_("version carries the sigil family (>= 1.2)",
-       (int(ver[0]), int(ver[1])) >= (1, 2))
+check_("version is the 1.2 family (1.2.x)",
+       str(spec["version"]).startswith("1.2"))
 check_("custom.logs.pruned declared (the log-deck gc audit trail)",
        "custom.logs.pruned" in (spec.get("events") or []))
 check_("custom.temple.denied declared",
@@ -117,7 +116,7 @@ check_("legacy agent_sigil maps onto the sigil column",
 
 print("== dlp-redaction 1.1: per-sigil policies ==")
 dspec = manifest("dlp-redaction")
-check_("version bumped to 1.1.x", str(dspec["version"]).startswith("1.1"))
+check_("version bumped to 1.1.0", dspec["version"] == "1.1.0")
 check_("sigil_policies config declared",
        "sigil_policies" in {c["key"] for c in
                             (dspec.get("permissions") or {}).get("config", [])})

@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — wechat-adapter (free community plugin).
 
 TarelGo AIA adapter for the WeChat Official / Service Account API. Implements

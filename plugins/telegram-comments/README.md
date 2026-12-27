@@ -1,5 +1,4 @@
 # telegram-comments (social.comment → `tg_comment`)
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 Replies in a channel's **linked discussion group** through the Bot API
 (`sendMessage` with `reply_to_message_id`). This is the CONTENT-traffic

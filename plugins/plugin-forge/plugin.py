@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo Forge — the plugin surface of the visual plugin constructor.
 
 The heavy lifting lives in forge_core.py (validation + generation, Jinja2

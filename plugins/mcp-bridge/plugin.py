@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — mcp-bridge: Model Context Protocol client as a plugin.
 
 The bridge turns any MCP (Model Context Protocol) server into plain AIA

@@ -1,5 +1,4 @@
 # discord-comments (social.comment → `discord_comment`)
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 Replies to Discord messages through the **Bot API** (`POST
 https://discord.com/api/v10/channels/{id}/messages` with a

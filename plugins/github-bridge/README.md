@@ -1,5 +1,4 @@
 # github-bridge — AIKI's hands on GitHub (REST API) for TarelGo AIA
-**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
 
 Official TarelGo Development plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 Not a messenger transport — the adapters give AIKI a *voice*; this one gives

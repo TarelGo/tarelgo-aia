@@ -1,6 +1,6 @@
 name: github-bridge
 version: 1.0.1
-api: ">=2.1"
+api: ">=2.0"
 description: >
   Official TarelGo Development bridge for TarelGo AIA that gives AIKI hands on GitHub
   (api.github.com): read code, push atomic commits, pull, branches, merges,

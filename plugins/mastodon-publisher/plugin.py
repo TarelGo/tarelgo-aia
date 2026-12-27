@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — mastodon-publisher: content publishing to Mastodon
 (Plugin API 1.2).
 

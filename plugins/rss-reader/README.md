@@ -1,5 +1,4 @@
 # rss-reader — feeds in, events out
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 The pride reads the web: RSS 2.0 and Atom feeds polled on a schedule, new
 items journaled into the fs jail and — when a feed declares a trigger —

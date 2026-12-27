@@ -1,5 +1,4 @@
 # mastodon-publisher
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 **TarelGo Mastodon Publisher** — content publishing to any Mastodon
 instance through the public REST API: visibility levels, language tags,

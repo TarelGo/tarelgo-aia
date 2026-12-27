@@ -1,5 +1,4 @@
 # hashtag-tracker (mention.listen → `hashtag_check`)
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 The `mention.listen` contract adapter for hashtags: polls **official,
 free, no-auth public APIs** — Mastodon hashtag timelines on

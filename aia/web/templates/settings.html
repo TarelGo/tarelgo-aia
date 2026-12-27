@@ -33,34 +33,59 @@
 </div>
 
 <div class="card">
-  <h2>LLM providers <span class="muted small">— minds of the pride</span></h2>
-  <p class="muted small" title="Values saved here live in the encrypted kv store and win over .env immediately — no restart needed. Leave a key field empty to keep the stored one; tick 'remove' to delete it. Keys are never shown in the clear, only masked.">Models, keys and the call timeout for the whole OR-chain, editable right here (v0.4.2). Saved overrides win over .env without a restart; the timeout caps one LLM call (gemini-flash-latest regularly thinks for over a minute — keep it at 120s or higher).</p>
+  <h2>LLM providers <span class="muted small">— minds of the pride</span>
+    <a class="btn ghost tiny" href="{{ panel }}/welcome" style="float:right" title="Replay the welcome tour: provider setup (this card, step by step), the map of the ship and the first hunt">Replay the tour</a></h2>
+  <p class="muted small" title="Values saved here live in the encrypted kv store and win over .env immediately — no restart needed. Leave a key field empty to keep the stored one; tick 'remove' to delete it. Keys are never shown in the clear, only masked. Base URLs: https for remote, plain http only for 127.0.0.1 / localhost. The chain walks deepseek → zai → local → gemini → groq → openrouter → qwen → moonshot → openai → custom and falls through until one answers.">Models, keys, base URLs and the call timeout for the whole OR-chain, editable right here — the CN tier first (DeepSeek, z.ai), the local host, the global flavors and the universal custom slot. Saved overrides win over .env without a restart; the timeout caps one LLM call (gemini-flash-latest regularly thinks for over a minute — keep it at 120s or higher).</p>
   <form method="post" action="{{ panel }}/settings/llm">
     <input type="hidden" name="_csrf" value="{{ csrf }}">
     <table>
-      <thead><tr><th>Provider</th><th>Model</th><th>API key</th><th>Status</th></tr></thead>
+      <thead><tr><th>Provider</th><th>Base URL</th><th>Model</th><th>API key</th><th>Lamp</th><th>Test</th></tr></thead>
       <tbody>
       {% for p in llm_providers %}
       <tr>
-        <td><b>{{ p.name }}</b></td>
-        <td><input name="{{ p.name }}_model" value="{{ p.model }}" class="mono" style="min-width:260px" title="Model id sent to the provider, e.g. gemini-2.5-flash / llama-3.3-70b-versatile / google/gemma-4-31b-it:free"></td>
+        <td><b>{{ p.label }}</b> <span class="badge {{ 'green' if p.region == 'cn' else 'grey' if p.region == 'local' else 'blue' if p.region == 'global' else 'cyan' }}" title="Region tier: cn = the priority CN cloud tier, local = your own machine, global = worldwide cloud, custom = the universal OpenAI-compatible slot">{{ p.region | upper }}</span>
+          {% if p.key_url %}<br><a class="muted small" href="{{ p.key_url }}" target="_blank" rel="noopener" title="The provider's key desk — get or manage the API key there">get key: {{ p.key_label }}</a>{% endif %}</td>
         <td>
-          <input name="{{ p.name }}_key" type="password" class="mono" placeholder="{{ p.key_mask or ('stored in .env' if p.has_env_key else 'not set') }}" autocomplete="off" style="min-width:220px" title="Paste to store a key (Fernet-encrypted at rest); empty = keep the current one. The masked value is never displayed in the clear.">
+          <input name="{{ p.name }}_base" value="{{ p.base }}" class="mono" style="min-width:190px" placeholder="https://… or http://127.0.0.1:11434" autocomplete="off" spellcheck="false"
+                 title="Effective base URL ({{ 'stored in the panel' if p.base_kv else 'from .env' }}). The lamp probes this address: {{ p.check_detail or 'not probed yet' }}">
+          {% if p.base_kv %}<label class="muted small" style="display:block"><input type="checkbox" name="{{ p.name }}_base_clear" value="1"> remove stored base</label>{% endif %}
+        </td>
+        <td><input name="{{ p.name }}_model" value="{{ p.model }}" class="mono" style="min-width:210px" title="Model id sent to the provider. {{ p.models_hint or 'any id the endpoint serves' }}"></td>
+        <td>
+          <input name="{{ p.name }}_key" type="password" class="mono" placeholder="{{ p.key_mask or ('stored in .env' if p.has_env_key else 'not set') }}" autocomplete="off" style="min-width:180px" title="Paste to store a key (Fernet-encrypted at rest); empty = keep the current one. The masked value is never displayed in the clear. {{ 'A keyless gateway is fine here — base + model are enough.' if p.region in ('local', 'custom') else '' }}">
           {% if p.key_mask %}<label class="muted small" style="display:block"><input type="checkbox" name="{{ p.name }}_key_clear" value="1"> remove stored key</label>{% endif %}
         </td>
-        <td><span class="badge {{ 'green' if p.key_ok else 'grey' }}" title="{{ p.status_hint }}">{{ 'ready' if p.key_ok else 'no key' }}</span></td>
+        <td><span class="badge {{ 'green' if p.key_ok else 'grey' }}" title="{{ p.status_hint }}">{{ 'ready' if p.key_ok else 'no key' }}</span>
+          {% if p.check_status == 'ok' %}<br><span class="muted small mono" title="{{ p.check_detail }}">● {{ p.check_ms }}ms</span>
+          {% elif p.check_status and p.key_ok %}<br><span class="muted small mono" title="{{ p.check_detail }}">● {{ p.check_status }}</span>{% endif %}</td>
+        <td><button class="btn ghost tiny" form="llm-test-{{ p.name }}" title="Probe this provider now (up to 8s): reachability + key + latency; the result feeds every lamp on the panel">Test</button></td>
       </tr>
       {% endfor %}
       <tr>
         <td><b>timeout, s</b></td>
-        <td><input name="llm_timeout" type="number" min="10" max="600" value="{{ llm_timeout }}" class="mono" title="One LLM call, seconds (10..600). Default 120. Applied to every provider in the chain."></td>
-        <td colspan="2" class="muted small">default {{ llm_timeout_env }}s (LLM_TIMEOUT_SEC)</td>
+        <td colspan="4"><input name="llm_timeout" type="number" min="10" max="600" value="{{ llm_timeout }}" class="mono w90" title="One LLM call, seconds (10..600). Default 120. Applied to every provider in the chain."> <span class="muted small">default {{ llm_timeout_env }}s (LLM_TIMEOUT_SEC)</span></td>
+        <td></td>
+      </tr>
+      <tr>
+        <td><b>token budget</b></td>
+        <td colspan="4">
+          <input name="llm_budget" type="number" min="0" step="1000" value="{{ llm_budget.limit if llm_budget.on else 0 }}" class="mono w90" title="Monthly token budget for the whole pride, tokens (0 = off). The Deck shows what is LEFT: the budget minus the rolling 30-day spend from the run journal."> <span class="muted small" title="Where the number comes from: the runs table records the tokens of every run; the lamp subtracts the last 30 days from this budget.">monthly tokens, 0 = off{% if llm_budget.on %} · spent 30d: {{ llm_budget.used30 }} · left: {{ llm_budget.left }}{% endif %}</span>
+        </td>
+        <td></td>
       </tr>
       </tbody>
     </table>
     <button class="btn go">Save LLM settings</button>
     <span class="muted small">chain order (PROVIDER_ORDER): <span class="mono">{{ provider_order_env }}</span></span>
   </form>
+  {# the Test buttons live outside the big form (HTML forbids nested forms) —
+     each joins its row via the form= attribute #}
+  {% for p in llm_providers %}
+  <form method="post" action="{{ panel }}/settings/llm-test" id="llm-test-{{ p.name }}" class="hidden">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="provider" value="{{ p.name }}">
+  </form>
+  {% endfor %}
 </div>
 
 <div class="card">

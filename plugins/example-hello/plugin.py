@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — example plugin (Plugin API 1.2).
 
 The smallest complete plugin. Contract:

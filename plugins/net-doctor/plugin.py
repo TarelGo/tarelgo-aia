@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — net-doctor: network & LLM connectivity diagnostics.
 
 The eyes of the pride: is the network healthy, is DNS lying, are the LLM

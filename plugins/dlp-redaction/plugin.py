@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — dlp-redaction v1.1 (Plugin API 2.0, default ON).
 
 The data-loss-prevention layer of the security wave (Wave S2).

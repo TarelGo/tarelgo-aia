@@ -1,4 +1,4 @@
-"""temple 3.1.0 — offline unit suite (fake kernel + fake Discourse, no AIA).
+"""temple 3.2.0 — offline unit suite (fake kernel + fake Discourse, no AIA).
 
 Covers: manifest validity, store/retrieve/list/search roundtrip (FTS5),
 search mode=all|any and the LIKE fallback, DLP redaction (string + structured,
@@ -36,7 +36,7 @@ RUN_B = {"agent_id": "agentB", "agent_name": "Beta"}
 def test_manifest_valid(tmp_path):
     spec = spec_parse(HERE / "plugin.yaml")
     assert spec["name"] == "temple"
-    assert spec["version"] == "3.1.0"
+    assert spec["version"] == "3.2.0"
     assert spec["api"] == ">=2.0"
     assert spec["entry"] == "main.py"
     assert spec["permissions"]["fs"] is True
@@ -527,7 +527,7 @@ def test_stats_and_event_signatures(tmp_path):
     body = json.loads(detail)
     assert body["fragments"]["total"] == 1
     assert body["fragments"]["by_kind"] == {"fact": 1}
-    assert body["backend"] == "sqlite-fts" and body["version"] == "3.1.0"
+    assert body["backend"] == "sqlite-fts" and body["version"] == "3.2.0"
     emitted = {name for name, _ in ctx.events}
     assert emitted <= declared, (emitted, declared)
     assert "custom.temple.store" in emitted

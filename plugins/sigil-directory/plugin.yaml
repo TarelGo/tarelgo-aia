@@ -1,6 +1,6 @@
 name: sigil-directory
 version: 1.0.0
-api: ">=2.1"
+api: ">=2.0"
 description: >
   NULL1 Directory — the white pages of the TarelGo AIA sigil ecosystem.
   Temple 3.1 issues ONE NULL1-XXXXX-...-C identifier per entity; this plugin

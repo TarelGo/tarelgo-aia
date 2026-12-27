@@ -146,6 +146,16 @@ def render(request: Request, name: str, ctx: dict):
         # TGF 1.1.0 (§11): identity + federation membership context
         **_fed_context(),
     }
+    # v1.8.1: the LLM lamp rides EVERY page (the topbar chip). Cache only —
+    # a page render never touches the network; a stale snapshot quietly
+    # schedules a background probe for the next page.
+    try:
+        from ..engine import provider_health as _ph
+        base["llm"] = _ph.snapshot()
+    except Exception:  # noqa: BLE001 — the lamp must never break a page
+        base["llm"] = {"status": "checking", "active": "", "model": "",
+                       "latency_ms": 0, "detail": "", "balance": None,
+                       "spend": {"h24": 0, "d7": 0, "d30": 0, "all": 0}}
     base.update(ctx)
     return templates.TemplateResponse(request, name, base)
 
@@ -341,7 +351,7 @@ def _shutdown():
 
 
 # ------------------------------------------------------------------ routers
-from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat, routes_plugins, routes_ingest, routes_skills, routes_oauth, routes_api, routes_forge, routes_federation, routes_ways  # noqa: E402
+from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat, routes_plugins, routes_ingest, routes_skills, routes_oauth, routes_api, routes_forge, routes_federation, routes_ways, routes_welcome  # noqa: E402
 
 prefix = PANEL
 app.include_router(routes_auth.router, prefix=prefix)
@@ -349,6 +359,10 @@ app.include_router(routes_agents.router, prefix=prefix)
 app.include_router(routes_endpoints.router, prefix=prefix)
 app.include_router(routes_tasks.router, prefix=prefix)
 app.include_router(routes_ops.router, prefix=prefix)
+# v1.8.1: the welcome tour — the first-run door that greets the owner,
+# configures the LLM provider (cloud API or the local host) and walks the
+# key features before the first hunt. Session + CSRF enforced by the Guard.
+app.include_router(routes_welcome.router, prefix=prefix)
 app.include_router(routes_chat.router, prefix=prefix)
 app.include_router(routes_plugins.router, prefix=prefix)
 # v0.9.99: Skills + OAuth 2.1 — the panel-side management pages and the

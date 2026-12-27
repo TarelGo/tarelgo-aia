@@ -1,5 +1,4 @@
 # dlp-redaction
-**Version:** 1.1.0 · **License:** MIT · **Author:** TarelGo
 
 The free, **default-on** data-loss-prevention plugin of TarelGo AIA
 (Plugin API 2.0, Wave S2). It screens credentials and personal data
@@ -52,12 +51,3 @@ plugin — only family names and counts.
   screened (bounded work per hook on a 2 GB VPS).
 - Masked text is not recoverable by the agent — by design. The admin owns
   the original data.
-
-
-## Usage
-
-```json
-{"act": "", "params": {}}
-```
-
-See `plugin.yaml` for the full parameter contract of every action.

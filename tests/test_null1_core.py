@@ -89,12 +89,9 @@ check_("action names match the kernel regex",
        all(re.match(r"^[a-z][a-z0-9_]{1,39}$", n) for n in names),
        str(names))
 check_("actions unique", len(names) == len(set(names)))
-check_("twelve viewer/gc/budget actions (the budget wave added six)",
+check_("six viewer/gc actions",
        set(names) == {"null1_logs", "null1_logs_tail", "null1_logs_summary",
-                      "null1_logs_export", "null1_gc", "null1_gc_status",
-                      "null1_limit_set", "null1_limit_get",
-                      "null1_limit_check", "null1_usage", "null1_report",
-                      "null1_top"})
+                      "null1_logs_export", "null1_gc", "null1_gc_status"})
 declared = set(spec.get("events") or [])
 check_("identity event declared", "custom.temple.sigil" in declared)
 check_("pruned event declared", "custom.logs.pruned" in declared)
@@ -223,7 +220,7 @@ check_("apply without explicit dry_run=false refused",
 print("== null1-core: gc — apply ==")
 rc = run()
 ok, d = CORE.action_null1_gc({"apply": "true", "dry_run": "false"}, rc)
-check_("explicit apply runs", ok and "DONE" in d, d[:200])
+check_("explicit apply runs", ok and "ВЫПОЛНЕНО" in d, d[:200])
 check_("expired CORE debug gone (TTL 7d)",
        not rows(ev="tool.call.started"))
 check_("expired CORE error gone (TTL 365d)",
@@ -253,7 +250,7 @@ rc = run()
 ok, d = CORE.action_null1_gc({"apply": "true", "dry_run": "false",
                               "force_protected": "true"}, rc)
 check_("force_protected refused loudly",
-       not ok and "REFUSED" in d and "security_audit" in d, d[:200])
+       not ok and "ОТКАЗ" in d and "security_audit" in d, d[:200])
 check_("the refusal itself is audited (a kind=audit capsule)",
        len(rows(ev="null1.gc.refused")) == 1,
        str(len(rows(ev="null1.gc.refused"))))

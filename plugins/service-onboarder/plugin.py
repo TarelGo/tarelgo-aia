@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — service-onboarder plugin (Plugin API 1.2, free pack).
 
 The onboarding desk for external services. Two halves, one honest rule:

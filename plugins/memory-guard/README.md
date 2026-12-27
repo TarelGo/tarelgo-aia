@@ -1,5 +1,4 @@
 # memory-guard — the long-term memory guard
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 The pride's memory plane is the `store` action: values an agent keeps for
 later actions, later feeds prompts. **Poisoned memory is a delayed injection**
@@ -42,12 +41,3 @@ secret-shape provenance, a quarantine ledger and a JSONL store history.
 
 Ships **default on** (Wave S4 security finale). Flip `mode` to `guard` when
 you trust the patterns — until then it is a sensor, not a wall.
-
-
-## Usage
-
-```json
-{"act": "mem_report", "params": {}}
-```
-
-See `plugin.yaml` for the full parameter contract of every action.

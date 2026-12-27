@@ -1,5 +1,4 @@
 # discourse-bridge — maximum Discourse integration
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 The inbound half of the forum integration plus every read action the pride
 needs. The outbound half (posts and replies) already lives in the kernel's

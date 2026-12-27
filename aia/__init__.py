@@ -8,6 +8,6 @@ Family:
 Powered by TarelGo — https://tarelgo.com
 """
 
-__version__ = "1.3.3"
+__version__ = "1.8.2"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"

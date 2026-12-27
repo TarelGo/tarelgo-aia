@@ -4,145 +4,144 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
-## [1.3.10-pack] — tunnel-keeper + the Windows 10 offline bundle
+## [1.8.2] — dragon-lamp: the CN tier first, tokens left on the panel
 
-The **bundled pack** (`plugins/`) is refreshed with **tunnel-keeper 1.0.0**
-from [tarelgo-aia-plugins](https://github.com/tarelgo-aia-plugins)
-**v1.3.10**: the SSH port forwarding supervisor — the domain-free way to
-reach admin panels that live on plain ports (Nest 1.1 port mode 8001-8099,
-Temple Issuer 9100, a second AIA instance). A supervisor daemon thread
-inside the kernel process is the ONLY owner of ssh children; trees and the
-stdlib sidecar panel (`tunnel_board.py`) feed it through one shared SQLite
-ops deck; every value that reaches an ssh argv passes strict fullmatch
-gates (the Nest 1.1 argv-barrier discipline); ssh runs as an argv LIST with
-`BatchMode=yes` + `ExitOnForwardFailure=yes` (key auth only, no passwords
-in the deck, a failed bind is a failed tunnel); remote ends are
-loopback-only until `allow_remote_any=1`; auto_up tunnels restart with
-backoff up to `max_restarts`; surviving ssh children are adopted by pid
-after a hard kernel restart; every forwarded port is TCP-verified; every
-transition is journaled and emitted (`custom.tunnel.*`). Twelve `tunnel_*`
-actions, snapshot export/import, a dark single-page sidecar panel on
-127.0.0.1 with one-click open links
-(`http://127.0.0.1:8001/<panel-path>/`). Ships disabled — enable it on the
-Plugins page. Catalog drift-guard story stays ONE truth:
-**README + PLUGINS.md == 80 manifests on disk**. The kernel itself is NOT
-touched (stays **1.3.3**).
+The provider chain and the lamp learn the owner's priority: **Chinese LLM
+APIs and the local host first**. DeepSeek (the key the owner already
+bought) and z.ai (GLM) head the default OR-chain; Qwen (DashScope),
+Moonshot (Kimi), OpenAI and a universal CUSTOM slot join behind them. The
+lamp now answers **how many tokens are LEFT** as loudly as it answers
+whether the pride can think.
 
-## [1.3.9-pack] — the composition wave merge (bundled pack + Nest argv gate)
+### Added
 
-The **bundled pack** (`plugins/`) is refreshed from
-[tarelgo-aia-plugins](https://github.com/TarelGo/tarelgo-aia-plugins)
-**v1.3.9**: six new opt-in plugins (slack-adapter, broadcast,
-feedback-loop, oauth-token-manager, eval-runner, mobile-bridge) plus
-the earlier null1-nexus that the bundled copy was still missing —
-the catalog drift-guard story stays ONE truth:
-**README + PLUGINS.md == 79 manifests on disk**. The kernel itself is
-NOT touched (stays **1.3.3**).
+- **The CN cloud tier** (`aia/config.py`): `deepseek`, `zai`, `qwen`,
+  `moonshot` chain members with vendor-default base URLs and models
+  (DeepSeek `deepseek-chat`, z.ai `glm-4.6`, DashScope `qwen-plus`,
+  Moonshot `kimi-latest`). All four are OpenAI-compatible; keys, models
+  and bases stay overridable from the panel without a restart. A mainland
+  account is one base-URL override away (bigmodel.cn / dashscope.cn /
+  moonshot.cn).
+- **The universal CUSTOM slot**: any OpenAI-compatible endpoint the catalog
+  does not name — SiliconFlow, MiniMax, Doubao/Ark, Hunyuan, ERNIE/Qianfan
+  v2, Mistral, xAI, DeepInfra, Together, Fireworks, a self-hosted LiteLLM
+  proxy. Base + model required, key optional (keyless gateways welcome).
+- **OpenAI** as a first-class chain member (`gpt-4o-mini` by default).
+- **The DeepSeek ledger on the lamp** (`aia/engine/provider_health.py`):
+  the probe reads `GET /user/balance` and prints the REMAINING balance
+  (CNY or USD) straight on the topbar chip, the Deck tile and the tour
+  cards — the owner bought the key, the panel shows the change.
+- **The monthly token budget**: set `llm_budget_tokens` on the Settings
+  page (tokens, 0 = off); the Deck's LLM tile and the Tokens tile show
+  what is LEFT (budget minus the rolling 30-day spend from the run
+  journal), with a green bar. The universal "tokens left" for providers
+  that expose no ledger.
+- **The provider catalog** (`aia/web/provider_catalog.py`, new): ONE list
+  the welcome tour and the Settings page both render, so they can never
+  drift apart. Grouped by the owner's priority — **China cloud** (DeepSeek,
+  z.ai, Qwen, Kimi) → **Local · your machine** → **Global cloud** →
+  **Any other LLM**. Every card carries the vendor's key-desk URL, the
+  default model (with a datalist of alternates), one-click presets
+  (Ollama / LM Studio / llama.cpp / vLLM ports; mainland base URLs for
+  zai/qwen/moonshot) and a live last-probe badge.
+- **Honest probes for list-less vendors**: z.ai and the custom slot try
+  `GET /models` and fall back to a 1-token chat ping — the only probe that
+  proves the whole path (base + key + model + completions) end to end.
 
-- **Pack hygiene** lands with the merge: `gh_search` → `gh_code_search`
-  in tarelgo-github 1.0.1 (github-bridge owns `gh_search`; the two
-  plugins could never be enabled together before), tarelgo-desk 1.0.1
-  declares its three `custom.*` events, and the five bridge plugins
-  move to 1.0.2 with plugin-namespaced secret keys
-  (`courier_gmail_token`, `github_bridge_token`, `pridecall_openai_key`,
-  `scribe_*`, `webeye_*`) — rename each secret once after pulling.
-- **Nest — the Critical CodeQL finding closed**
-  (`py/command-line-injection`, CWE-78/88, `nest/nest/instances.py`):
-  every string reaching a subprocess argv passes an explicit gate
-  first — a hard systemctl-verb whitelist and strict `re.fullmatch`
-  gates for slug, unit prefix, the composed unit name, the `ws_<slug>`
-  OS user and the venv/pip paths (`_gate_unit()` is the single choke
-  point; `assert`s replaced by hard gates). On top: `op()` / `status()`
-  / `delete()` rebind the slug to the canonical DB row value (the
-  request string is only the lookup key), the invite page escapes
-  every interpolated value (`py/reflective-xss`), the six
-  exception-into-response handlers return stable public messages with
-  the detail in the audit journal (`py/stack-trace-exposure` ×6), and
-  the backup restore hands the CHECKED member list to the extractor
-  (`py/tarslip`). The whole `nest/` tree is at **0 findings** on the
-  extended CodeQL security suite — in BOTH repos.
-- **null1-nexus — the QR-payload bug (found by the battery, 12% of
-  codes)**: the mod-37 check alphabet has 5 URL-hostile symbols
-  (`*~$=U`) and ~12% of minted NXS/NXA codes carried one — the scanned
-  QR payload lost its check character and `nexus_access` refused.
-  `_code_new` rerolls until the check character is URL-safe; the
-  payload parser percent-decodes and accepts the full check alphabet.
-- **memory-guard**: the misnamed `secret` history key (it held only
-  the masked SHAPE) renamed to `secret_shape` — the name was itself
-  the CodeQL `py/clear-text-storage-sensitive-data` trigger.
-- **Docs**: PLUGINS.md gets the Cross-publishing & feedback and
-  Credentials & quality sections; the catalog counts move 72 → 79
-  everywhere (README docs map, panel screenshots captions,
-  MAINTAINERS.md).
+### Changed
 
-## [1.3.3] — the sandbox wave (per-NULL1 budgets + graceful degradation)
+- **Default chain order** is now `deepseek → zai → local → gemini → groq →
+  openrouter → qwen → moonshot → openai → custom`. Only CONFIGURED members
+  join the walk, so the longer order costs nothing for old instances; set
+  `PROVIDER_ORDER` in .env to restore any previous order.
+- The welcome tour's Step 2 grid is the catalog (region-grouped cards,
+  tooltips on every card, the key-desk link appears with the key field);
+  the tour and Settings share one source of truth.
+- The Settings provider table grew region badges (CN / LOCAL / GLOBAL /
+  CUSTOM), per-vendor key-desk links, model hints and the budget row.
+- The Deck reads one snapshot per render (the lamp, the spend rows and the
+  budget all come from the same cached state).
+- Chat dispatch (`aia/engine/providers.py`) walks every OpenAI-flavored
+  member through one `CHAT_SUFFIX` map; gemini keeps its own flavor.
 
-Kernel **1.3.2 → 1.3.3** — additive only, no breaking change: in-process
-plugins load exactly as before. No new plugins: everything extends the
-existing PluginManager, null1-core, resource-limiter, tarelgo-hub,
-tests/CI and the docs.
+### Not broken
 
-### Added — kernel
+- Existing .env values keep working byte for byte; `local → gemini → groq
+  → openrouter` setups behave exactly as in 1.8.1 (the new members simply
+  have no keys yet). `dynamic_spec` (Ways `provider_select`) is untouched.
 
-- **Plugin subprocess sandbox** (`aia/plugins/sandbox.py`,
-  `aia/plugins/sandbox_host.py`, PluginManager): a manifest with
-  `sandbox: true` runs the plugin in its OWN Python process — JSON-RPC
-  over stdin/stdout, `on_load` / `on_action` / `on_error` / `on_unload`
-  over IPC with per-call wall-clock kill, hard memory ceiling
-  (`RLIMIT_AS`, 256 MB default) and a per-call CPU budget; a child-side
-  audit-hook jail (fs to the plugin data dir, no raw sockets, no
-  process spawn, no `import aia`); secrets travel ONLY per-key over IPC
-  against the declared list (child env carries no kernel env, no .env —
-  keys never in `/proc/<pid>/environ`). Kill / breach -> plugin
-  `degraded` + `custom.sandbox.*` audit events. Fail-closed: with
-  `AIA_PLUGIN_SANDBOX=0` a `sandbox: true` plugin REFUSES to load —
-  never a silent in-process fallback. (TZ item 1)
-- **Federation graceful degradation** (`aia/hub_client.py`,
-  `aia/federation.py`, panel): the client cache of discovery /
-  certificate material (TTL `TARELGO_FED_CACHE_TTL`, default 600 s);
-  the hub down = work on the cache with an honest `stale` mark +
-  "last verified HH:MM"; `federation.stale` / `federation.unavailable` /
-  `federation.revoked` kernel events; the panel indicator
-  **Federation: fresh / stale / unavailable**; `TARELGO_HUB_TRANSPORT=relay`
-  falls back to `direct` with ONE warning (dead flag, no silent 501);
-  the revocation window is documented (~7 min worst case). (TZ item 3)
+## [1.8.1] — the Welcome Tour + the LLM lamp (the face of the service)
 
-### Added — plugins (no new plugins, extensions only)
+The owner's two questions — **can the pride think right now?** and **what
+does it cost, what is left?** — are now answered on every page, at a
+glance, before anything else. And a brand-new node now *meets* its owner
+instead of dumping the Command Deck on them.
 
-- **null1-core 1.1**: per-NULL1 budgets — usage aggregated per sigil
-  from the bus (tokens, cost by `provider_prices`, tool/hitl counters),
-  limits per NULL1 (override -> class default -> off), soft (alert per
-  period) / hard (deny in the atomic `budget_snapshot.json`) /
-  off, six new actions (`null1_limit_set/get/check`, `null1_usage`,
-  `null1_report`, `null1_top`), `custom.null1.limit_exceeded` /
-  `custom.null1.budget_reset`. (TZ item 2)
-- **resource-limiter 1.1**: the enforcement arm of the hard budgets —
-  blocks the next llm/tool call of an exhausted entity with
-  `denied_by_null1_budget` (fail-closed even in flag mode; the human
-  gate stays reachable). (TZ item 2)
-- **security-audit 1.3**: journals the sandbox, budget and federation
-  event families. (TZ items 1-3 audit)
-- **tarelgo-hub 1.2.1**: the `hub_health` Action Tree node (fresh /
-  stale / unavailable + last verified HH:MM). (TZ item 3)
+### Added — the LLM lamp (`aia/engine/provider_health.py`, new)
 
-### Added — tests / CI / docs
+- **The lamp rides every page**: a topbar chip with the LED, the provider
+  that heads the OR-chain, the probe latency — green / amber (warming up) /
+  red (down · bad key · rate limit) / grey (nothing configured → the chip
+  leads straight into the tour).
+- **The first tile of the Command Deck** is the same state in full: active
+  provider + model, the human line from the last probe, latency, tokens
+  spent in 24h, the **remaining balance where the provider exposes one**
+  (OpenRouter `/api/v1/key`: credits used / limit / left), and a **Test
+  now** button (one synchronous probe, ≤ 8s, the result feeds every lamp).
+- **Cache-first, never blocking**: `snapshot()` renders from the kv cache;
+  a stale snapshot quietly schedules one background daemon probe for the
+  next page. Page renders never touch the network.
+- **Token accounting** from the runs table (24h / 7d / 30d / all time) —
+  the honest local source; the Tokens tile now leads with 24h.
+- **Secrets never reach the UI**: probe errors are scrubbed of URLs (the
+  Gemini key rides the query string) and no key ever enters a snapshot.
 
-- `tests/test_sandbox_v133.py` (41 checks), `tests/test_null1_budget_v133.py`
-  (34), `tests/test_federation_v133_graceful.py` (21). (TZ items 1-3)
-- **Real-Discourse integration**: `docker-compose.test.yml` +
-  `tests/test_temple_integration_discourse.py` — the full temple cycle
-  (put -> post in the Temple category -> recall from Discourse ->
-  forget -> snapshot -> reincarnate on a clean instance), write-behind
-  pending/delivery, checksums, NULL1 on board, no secrets in the
-  journal; `.github/workflows/ci.yml` (the integration job
-  continue-on-error). (TZ item 4)
-- **Bus factor**: `.github/CODEOWNERS` mapped per category with the
-  co-maintainer ladder; CONTRIBUTING "Maintainers" rewritten
-  (criteria: N accepted PRs + kernel knowledge; rights ladder:
-  write on plugins/, review on PRs, core after probation);
-  `docs/MAINTAINERS.md` with the ready-to-post
-  "Find a co-maintainer for core" issue (help wanted). (TZ item 5)
+### Added — the welcome tour (`aia/web/routes_welcome.py`, `welcome.html`, new)
 
+- **Four steps, one job each**: (1) meet the pride, (2) **give the pride a
+  mind — THE primary setting**: a cloud API key (Gemini / Groq /
+  OpenRouter) or the owner's own **local host** (Ollama / LM Studio /
+  vLLM / llama.cpp) with a **live Test connection** before saving,
+  (3) the map of the ship — every page in two lines, (4) the first hunt —
+  create an AIKI, add a connect, bind a task, watch it run.
+- **The bounce fires exactly once**: the very first Deck visit redirects to
+  the tour (`kv tour_seen` / `tour_done`); afterwards it degrades to a
+  dismissible banner. Reopen any time: the **Tour** sidebar item, Settings
+  → "Replay the tour", or `/welcome`.
+- **One source of truth**: the tour saves through the same kv overrides the
+  Settings page uses (keys Fernet-encrypted) — live, no restart.
+
+### Changed
+
+- **Base URLs are editable from the panel** (Settings + tour):
+  `providers.valid_base` is the single validator — https for remote,
+  plain http only for loopback LLM servers, the cloud-metadata endpoint
+  refused; `conf_for` applies the kv base override over `.env`.
+- **Settings → LLM providers** grew a **Base URL** column, a **Test**
+  button per provider (joins its hidden form via `form=`, HTML forbids
+  nesting) and the last-check line under the ready badge.
+- **Tooltips everywhere they were missing**: every sidebar item, every
+  Deck tile (the six lazy tiles had none), the new lamp chip and tile, the
+  tour, the banner. The tooltips preference (Settings) still strips them.
+- `aia/__init__.__version__` and `aia.config.VERSION` are back in sync.
+
+### Security
+
+- The tour doors are session + CSRF guarded like every panel POST; the
+  AJAX test door validates the base URL before any request; the metadata
+  address and non-loopback plain http are refused at both doors
+  (`welcome/provider`, `settings/llm`); every save is audited
+  (`welcome.provider`, `settings.llm-test`); no new dependencies.
+
+### Tests
+
+- `tests/test_local_v181_welcome.py` (new): the base-URL door, the kv
+  override, HTTP classification + the OpenRouter ledger parse + secret
+  scrubbing, the cache-first lamp + chain-head election, token windows,
+  and every web door (the one-time bounce, the wizard save/test, the
+  settings test door, the lamp chip on every page).
+- `tests/test_local_v100.py` updated for the new Deck order (the LLM tile,
+  the TOKENS · 24H rename) and the one-time tour bounce.
 
 ## [Unreleased] — the bundled pack sync (tarelgo-aia-plugins v1.3.6)
 

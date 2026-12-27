@@ -39,18 +39,21 @@ API 2.0 additions (all optional — pre-2.0 manifests keep loading unchanged):
     default_on: false            # enabled automatically on FIRST discovery
                                  #   (the admin can still disable it any time)
     provides_ui_config: false    # parsed & displayed; real UI comes later
-
-Kernel 1.3.3 addition (all optional — pre-sandbox manifests keep loading
+API 2.3 additions (v1.3.3, all optional — pre-2.3 manifests keep loading
 unchanged):
-    sandbox: false               # run this plugin in its OWN Python process
-                                 #   (JSON-RPC over stdin/stdout, RLIMIT_AS,
-                                 #   per-call CPU + wall-clock kill, secrets
-                                 #   delivered per-key over IPC, never the
-                                 #   environment). Default false = in-process
-                                 #   exactly as before. If the sandbox is
-                                 #   unavailable (AIA_PLUGIN_SANDBOX=0) a
-                                 #   sandbox:true plugin REFUSES to load —
-                                 #   fail-closed, never a silent fallback.
+    sandbox: false               # run OUT-OF-PROCESS: a separate Python child
+                                 # with rlimits (memory/CPU/file-size), a PEP
+                                 # 578 audit-hook jail (fs outside the plugin
+                                 # dir + data dir refused, subprocesses
+                                 # refused, 'import aia' refused, sockets
+                                 # limited to permissions.network), JSON over
+                                 # stdin/stdout IPC, per-call wall-clock kill.
+                                 # Secrets reach the child ONLY via the stdin
+                                 # handshake (never env/argv). A sandbox
+                                 # plugin may declare actions + events, NOT
+                                 # hook-chain hooks. Fail-loud: if the sandbox
+                                 # subsystem is unavailable the plugin REFUSES
+                                 # to load — never a quiet in-process fallback.
 """
 import re
 
@@ -218,13 +221,15 @@ def parse(path) -> dict:
 
     default_on = bool(data.get("default_on", False))
     provides_ui_config = bool(data.get("provides_ui_config", False))
-
-    # Kernel 1.3.3: sandbox is a strict boolean — a truthy string like
-    # "false" is a typo waiting to happen, refuse it at parse time.
-    sandbox_raw = data.get("sandbox", False)
-    if not isinstance(sandbox_raw, bool):
-        raise PluginSpecError(f"sandbox must be true or false, got {sandbox_raw!r}")
-    sandbox = sandbox_raw
+    sandbox = bool(data.get("sandbox", False))   # API 2.3 (v1.3.3)
+    if sandbox and hooks:
+        raise PluginSpecError(
+            "sandbox: true plugins cannot declare hooks — the hook chain "
+            "runs in-process by design; sandbox plugins use actions + events")
+    if sandbox and bool(perms_in.get("tasks", False)):
+        raise PluginSpecError(
+            "sandbox: true plugins cannot declare permissions.tasks — task "
+            "submission is a kernel-side power (see PLUGIN_API.md)")
 
     actions = []
     for i, a in enumerate(data.get("actions") or []):

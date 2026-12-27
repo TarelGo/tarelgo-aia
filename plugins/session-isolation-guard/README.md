@@ -1,5 +1,4 @@
 # session-isolation-guard — the cross-session leak detector
-**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
 
 On a shared instance (several NEURO chats, several AIKI workers, public
 ingest doors) the leak shape is **correlation**: content that belonged to
@@ -41,12 +40,3 @@ session.
 
 Ships **default on** (Wave S4 security finale). The detector for the leak
 class that per-session filters cannot see.
-
-
-## Usage
-
-```json
-{"act": "session_report", "params": {}}
-```
-
-See `plugin.yaml` for the full parameter contract of every action.

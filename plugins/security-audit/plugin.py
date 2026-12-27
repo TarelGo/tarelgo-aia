@@ -1,4 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
 """TarelGo AIA — security-audit v1.2 (Plugin API 2.0, default ON).
 
 The flight recorder of the security wave (Wave S2). Vulnerability class:
@@ -84,6 +83,10 @@ EVENTS_SECURITY = [
     # temple 3.1 — refused writes (foreign NULL1 declaration,
     # cross-agent lock): the identity layer's denial signal
     "custom.temple.denied",
+    # the log-deck wave (v1.2.1) — every applied log cleanup (tarelgo-logs
+    # log_gc / null1-core null1_gc) lands here: the audit trail of what
+    # was pruned, by which source, how much
+    "custom.logs.pruned",
 ]
 EVENTS_EXTRA = [   # added in `all` scope
     "llm.call.started", "llm.call.finished",
