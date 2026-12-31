@@ -1,5 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
-
 """TarelGo AIA — feedback-loop: the "published -> what came back" loop.
 
 Two levels in one plugin, both read-only toward the world:
@@ -581,8 +579,7 @@ def action_utm_make(params, run_ctx) -> tuple[bool, str]:
         else:
             # deterministic compact slug from the tagged target + time salt
             digest = hashlib.sha1(
-                f"{target}|{time.time_ns()}".encode(),
-                usedforsecurity=False).hexdigest()[:8]
+                f"{target}|{time.time_ns()}".encode()).hexdigest()[:8]
             slug = f"r{digest}"
         if find_slug(slug):
             existing = find_slug(slug)

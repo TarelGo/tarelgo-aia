@@ -1,0 +1,45 @@
+name: dolphin-connector
+version: 1.0.0
+api: ">=1.2"
+description: TarelGo Dolphin Connector — Dolphin Anty browser profiles over the local API (127.0.0.1:3001) create/start-with-automation/stop/delete, attach_browser hand-off (port + wsEndpoint) and 1:1 account-to-profile bindings; structured error codes, credentials scrubbed
+entry: plugin.py
+permissions:
+  network:
+    - 127.0.0.1
+    - localhost
+  secrets:
+    - dolphin_api_token
+  fs: true
+  config:
+    - {key: dolphin_api_base, title: "Dolphin Anty Local API base", default: "http://127.0.0.1:3001",
+       tip: "Base URL of the Dolphin Anty Local API. The default http://127.0.0.1:3001 works when the Anty desktop app is running and authorized on this machine. Loopback only: the plugin never talks to a remote Anty."}
+    - {key: request_timeout, title: "Request timeout, seconds", default: "20",
+       tip: "Seconds to wait for each Dolphin API call (1-20). Profile starts can take a few seconds - keep 20 unless the app is very slow."}
+    - {key: start_headless, title: "Start profiles headless by default", default: "0",
+       tip: "1 = dolphin_start opens profiles headless (no visible window) unless the tree overrides it. 0 = normal visible browser window. Automation works in both modes."}
+    - {key: default_timezone, title: "Default timezone for new profiles", default: "",
+       tip: "IANA timezone written into profiles created by dolphin_profile_create when the tree does not set one, e.g. Europe/Moscow. Empty = let Dolphin Anty decide."}
+    - {key: default_locale, title: "Default locale for new profiles", default: "",
+       tip: "Browser locale for profiles created by dolphin_profile_create when the tree does not set one, e.g. en-US. Empty = let Dolphin Anty decide."}
+events:
+  - custom.dolphin.profile_created
+  - custom.dolphin.profile_started
+  - custom.dolphin.profile_stopped
+  - custom.dolphin.refused
+actions:
+  - name: dolphin_status
+    description: Check that the Dolphin Anty Local API is reachable and authorized; returns the effective API base and error code on failure
+  - name: dolphin_profiles
+    description: List browser profiles (id, name, status, platform) into {dolphin.profiles}; pagination capped, proxy secrets never returned
+  - name: dolphin_profile_create
+    description: Create a profile (name, platform, proxy, timezone, locale, useragent, extra passthrough) and return its id
+  - name: dolphin_start
+    description: Start a profile with automation=1 and optional headless; returns the automation port and ws endpoint for CDP consumers
+  - name: dolphin_stop
+    description: Stop a running profile
+  - name: dolphin_attach
+    description: attach_browser(profile_id) - start with automation and hand off {port, ws_endpoint, cdp_http, cdp_ws} to Playwright/Patchright/Selenium
+  - name: dolphin_ensure_account_profile
+    description: ensure_profile_for_account(account_id) - return the existing 1:1 account-to-profile binding or create a profile and bind it
+  - name: dolphin_delete
+    description: Delete a browser profile by id (irreversible) and drop its account binding if it had one

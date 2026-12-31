@@ -1,0 +1,54 @@
+name: facebook-connector
+version: 1.0.0
+api: ">=1.4"
+description: TarelGo Facebook Connector — publish/read/reply via Graph API v27.0 with a per-account transport switch (direct HTTP or Dolphin Anty profile through a local bridge), X-Hub-Signature-256-verified webhooks, canonical AgentEvent parsing, rate-limit backoff and loud fail-closed refusals
+entry: plugin.py
+permissions:
+  network:
+    - graph.facebook.com
+    - upload.facebook.com
+    - 127.0.0.1
+    - localhost
+  secrets:
+    - fb_accounts_json
+    - fb_tasks_json
+    - fb_bridge_token
+  fs: true
+  ingest: true
+  tasks: true
+  config:
+    - {key: api_version, title: "Graph API version", default: "v27.0",
+       tip: "Graph API version pinned for every call. v27.0 is the current version (per Meta's changelog, Oct 2026). Bump it only after reading Meta's changelog - older versions keep working until their expiry date."}
+    - {key: direct_accounts_limit, title: "Direct-mode account limit", default: "1",
+       tip: "How many accounts may run in direct mode (no browser isolation) before the connector refuses. Default 1 = one trusted personal account. A pool of accounts belongs in dolphin mode - that is the whole point of the limit."}
+    - {key: direct_mode_policy, title: "Over-limit direct-mode policy", default: "refuse",
+       tip: "refuse = direct-mode actions fail once the account limit is exceeded (fail-closed, default). warn = the action still runs but every such call is marked risky in the journal and the event bell."}
+    - {key: bridge_url, title: "Facebook bridge URL (dolphin mode)", default: "http://127.0.0.1:8078",
+       tip: "Loopback URL of the local bridge sidecar that dolphin-mode accounts use (proxy-aware Graph calls + CDP page jobs + webhook handshake). Run it on the machine that hosts Dolphin Anty; see the plugin README."}
+    - {key: webhook_max_per_hour, title: "Webhook hourly cap", default: "60",
+       tip: "Hourly cap on ACCEPTED webhook deliveries per this plugin. Extra deliveries are refused (Facebook retries them) and logged. Body cap and bearer auth are already enforced by the kernel ingest door."}
+    - {key: webhook_agent_id, title: "Agent for webhook-triggered tasks", default: "",
+       tip: "Numeric agent id that receives REAL tasks when a webhook event matches the fb_tasks_json secret. Leave empty to only journal + emit events without triggering tasks."}
+events:
+  - custom.facebook.webhook.rejected_bad_hmac
+  - custom.facebook.webhook.rejected_no_secret
+  - custom.facebook.event
+  - custom.facebook.post
+  - custom.facebook.refused
+actions:
+  - name: fb_post
+    description: Publish text/link or a photo (by public URL) to a page or profile; returns the post id and permalink
+  - name: fb_read_feed
+    description: Read a page/user feed into {fb.feed} (id, message, permalink, time)
+  - name: fb_read_comments
+    description: Read comments of one post into {fb.comments}
+  - name: fb_reply
+    description: Reply to one comment (POST /{comment-id}/comments); returns the reply id
+  - name: fb_send_message
+    description: Send a Messenger text from the page to one recipient (POST /{page-id}/messages)
+  - name: fb_metrics
+    description: Post insights (impressions, clicks, reactions) into {fb.metrics}
+  - name: fb_accounts
+    description: Pool status - per-account mode, configured flags, direct-limit state, bridge health; tokens never shown
+  - name: fb_events_tail
+    description: Read back recent canonical webhook events from the journal into {fb.events}

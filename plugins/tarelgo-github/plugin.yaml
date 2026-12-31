@@ -1,5 +1,5 @@
 name: tarelgo-github
-version: 1.0.0
+version: 1.0.1
 api: ">=1.4"
 description: GitHub integration for the pride — repos, file reads, branches, commits (push), pull requests, issues, releases and search; signed webhooks hand off into real kernel tasks
 entry: plugin.py
@@ -44,5 +44,5 @@ actions:
     description: Publish a release for an existing tag (notes supported)
   - name: gh_release_list
     description: List recent releases
-  - name: gh_search
-    description: "Search GitHub (kind: repos | issues | code; the repo: qualifier is added automatically)"
+  - name: gh_code_search
+    description: "Search GitHub (kind: repos | issues | code; the repo: qualifier is added automatically) — renamed from gh_search v1.0.1: github-bridge owns gh_search, two plugins with the same action name cannot be enabled together (the kernel refuses the second registration)"

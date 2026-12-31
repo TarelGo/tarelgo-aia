@@ -1,5 +1,3 @@
-# Copyright (c) 2026 TarelGo. License: MIT.
-
 """TarelGo AIA — slack-adapter (free community plugin).
 
 TarelGo AIA adapter for Slack. Implements the kernel transport contract:

@@ -1,7 +1,5 @@
 # oauth-token-manager
 
-**Version:** 1.0.1 · **License:** MIT · **Author:** TarelGo
-
 **TarelGo AIA token-keeper** — the token lifecycle for the whole pride:
 register once, stay fresh forever, revoke loudly. Free plugin, ships
 disabled.
