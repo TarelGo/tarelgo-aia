@@ -1,0 +1,72 @@
+name: connector-guard
+version: 1.0.0
+api: ">=2.0"
+description: TarelGo Connector Guard — one fail-safe watchdog over the whole connector fleet (facebook/instagram/tiktok/reels/dolphin) — refusal-storm detection on the event bus, loopback bridge health probes, budgeted pool sweeps as real kernel tasks, alerts through the event bus + notify-hub with cooldown and per-connector mute, everything audited
+entry: plugin.py
+priority: 400
+on_failure: fail-open
+default_on: false
+provides_ui_config: false
+permissions:
+  network:
+    - 127.0.0.1
+    - localhost
+  secrets: []
+  fs: true
+  approvals: false
+  tasks: true
+  pride: true
+  config:
+    - {key: guard_fleet, title: "Fleet connectors", default: "facebook-connector,instagram-connector,tiktok-connector,reels-connector,dolphin-connector",
+       tip: "Comma-separated plugin names the guard watches. Known names get pool probes (fb_accounts, ig_accounts, ...); unknown names still get event counting and storm detection. Add your future *-connector plugins here."}
+    - {key: guard_refusal_storm, title: "Refusal storm threshold", default: "10",
+       tip: "How many failure events (refusals or webhook rejects) for ONE connector inside the storm window count as a storm and raise an alert. 10/hour is a good start - a single bad token can produce a storm fast."}
+    - {key: guard_storm_window_min, title: "Storm window, minutes", default: "60",
+       tip: "The sliding window (1-1440 min) in which failure events are counted per connector. The counter prunes itself; restarting AIA resets it (storms re-trigger within one event if still ongoing)."}
+    - {key: guard_alert_cooldown_min, title: "Alert cooldown, minutes", default: "60",
+       tip: "One alert of the same kind for the same connector may fire again after this many minutes (0 = every event). Protects Telegram/email from an alert storm while the storm itself is still going."}
+    - {key: guard_bridges_json, title: "Bridges to probe (JSON)", default: "",
+       tip: "Optional list of loopback bridge health endpoints: [{\"name\": \"facebook\", \"url\": \"http://127.0.0.1:8078/health\"}, ...]. Non-loopback URLs are refused at load. Empty = bridge probing off (the connectors still self-report bridge state in sweeps)."}
+    - {key: guard_bridge_interval_sec, title: "Bridge probe interval, seconds", default: "300",
+       tip: "How often each bridge health endpoint is re-probed (5-86400 s). Probes are cheap loopback GETs via ctx.http; guard_check force-probes all of them immediately."}
+    - {key: guard_sweep_interval_sec, title: "Pool sweep interval, seconds", default: "3600",
+       tip: "How often the guard may submit one pool-status probe per connector (fb_accounts / ig_accounts / tt_accounts / reels_accounts / dolphin_status) as a REAL kernel task. 0 = sweeps off (passive event counting only)."}
+    - {key: guard_probe_daily_budget, title: "Probe daily budget", default: "30",
+       tip: "Max pool-probe task submissions per local day across the whole fleet. Keep it below the kernel's AIA_PLUGIN_TASKS_PER_DAY (default 50) so probes never starve your other plugin automations."}
+    - {key: guard_agent_id, title: "Agent id for probe/notify tasks", default: "",
+       tip: "Numeric agent id that RUNS the guard's kernel tasks (pool probes, notify deliveries). Empty = the first active AIKI worker from the pride roster. The agent must be active or tasks_submit refuses."}
+    - {key: guard_alert_channel, title: "notify-hub channel for alerts", default: "",
+       tip: "Channel id from the notify-hub channels_json secret that receives alerts (telegram/discord/smtp/discourse). Empty = alerts go to the event bus + audit journal only; any trail can still react to custom.connector.guard.alert."}
+    - {key: guard_history_max, title: "History lines kept visible", default: "200",
+       tip: "How many recent audit records guard_history shows back in one answer. The audit.jsonl file itself is append-only in the fs jail and is not pruned by the guard."}
+events:
+  - custom.facebook.refused
+  - custom.facebook.webhook.rejected_bad_hmac
+  - custom.facebook.webhook.rejected_no_secret
+  - custom.instagram.refused
+  - custom.instagram.webhook.rejected_bad_hmac
+  - custom.instagram.webhook.rejected_no_secret
+  - custom.tiktok.refused
+  - custom.tiktok.webhook.rejected_bad_hmac
+  - custom.tiktok.webhook.rejected_no_secret
+  - custom.reels.refused
+  - custom.reels.webhook.rejected_bad_hmac
+  - custom.reels.webhook.rejected_no_secret
+  - custom.dolphin.refused
+  - plugin.failed
+  - custom.connector.guard.sweep
+  - custom.connector.guard.watch
+  - custom.connector.guard.alert
+  - custom.connector.guard.storm
+  - custom.connector.guard.muted
+actions:
+  - name: guard_overview
+    description: Full fleet health card into {guard} - per-connector health, event counters, storm state, bridge and sweep status, probe budget
+  - name: guard_check
+    description: Force fresh bridge probes now, optionally kick pool sweeps (probe_pool=true), return the card
+  - name: guard_watch
+    description: The Patrol tick - probe bridges when stale, sweep pools when due (budgeted), finalize in-flight probes, re-check storms; short status line
+  - name: guard_history
+    description: Last audit records (alerts, sweeps, storms) into {guard.history}
+  - name: guard_mute
+    description: Mute alerts for one connector (or 'all') for N minutes (0 = unmute) while the admin fixes it

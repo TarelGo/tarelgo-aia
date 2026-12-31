@@ -1,7 +1,7 @@
 name: dolphin-connector
-version: 1.0.0
+version: 1.1.0
 api: ">=1.2"
-description: TarelGo Dolphin Connector — Dolphin Anty browser profiles over the local API (127.0.0.1:3001) create/start-with-automation/stop/delete, attach_browser hand-off (port + wsEndpoint) and 1:1 account-to-profile bindings; structured error codes, credentials scrubbed
+description: TarelGo Dolphin Connector — Dolphin Anty profiles over the local API — create/start-with-automation/stop/delete, attach_browser hand-off (port + wsEndpoint) and 1:1 account-to-profile bindings in NAMESPACES (facebook/instagram/tiktok/reels); structured error codes incl. AUTOMATION_NOT_ALLOWED
 entry: plugin.py
 permissions:
   network:
@@ -25,6 +25,7 @@ events:
   - custom.dolphin.profile_created
   - custom.dolphin.profile_started
   - custom.dolphin.profile_stopped
+  - custom.dolphin.binding_removed
   - custom.dolphin.refused
 actions:
   - name: dolphin_status
@@ -40,6 +41,10 @@ actions:
   - name: dolphin_attach
     description: attach_browser(profile_id) - start with automation and hand off {port, ws_endpoint, cdp_http, cdp_ws} to Playwright/Patchright/Selenium
   - name: dolphin_ensure_account_profile
-    description: ensure_profile_for_account(account_id) - return the existing 1:1 account-to-profile binding or create a profile and bind it
+    description: ensure_profile_for_account(account_id, namespace?) - return the existing 1:1 account-to-profile binding or create a profile and bind it; namespaces keep facebook/instagram/tiktok/reels pools separate
+  - name: dolphin_bindings
+    description: List 1:1 account-to-profile bindings (optionally one namespace) into {dolphin.bindings}
+  - name: dolphin_unbind
+    description: Remove one 1:1 account-to-profile binding (the profile itself stays untouched)
   - name: dolphin_delete
     description: Delete a browser profile by id (irreversible) and drop its account binding if it had one

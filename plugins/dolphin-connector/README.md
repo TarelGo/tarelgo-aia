@@ -3,6 +3,8 @@
 Manages **Dolphin Anty** browser profiles through the Anty **Local API**
 (default `http://127.0.0.1:3001`, available while the desktop app is
 running and authorized) and hands running profiles to CDP consumers.
+v1.1.0 adds **namespaced bindings** and the **AUTOMATION_NOT_ALLOWED**
+error code for the connector wave (facebook / instagram / tiktok / reels).
 
 What it adds to AIA, per the TZ:
 
@@ -13,15 +15,24 @@ What it adds to AIA, per the TZ:
   `{port, ws_endpoint, cdp_http, cdp_ws}` — the hand-off point for
   **Playwright / Patchright / Selenium / Puppeteer**. The plugin opens the
   door; it never drives pages itself (no browser automation inside the
-  kernel process — that is what keeps it stdlib-only and safe);
-- **`dolphin_ensure_account_profile` = `ensure_profile_for_account(account_id)`**
+  kernel process — that is what keeps it stdlib-only and safe). The port
+  and ws path ALWAYS come from the start-API response — every automation
+  start mints a NEW RANDOM port, and the plugin refuses to hardcode one;
+- **`dolphin_ensure_account_profile` = `ensure_profile_for_account(account_id, namespace?)`**
   → the strict **1:1 account-to-profile binding** (persisted in the fs
   jail): two accounts NEVER share a browser context, and the call is
-  idempotent — an existing binding always wins;
+  idempotent — an existing binding always wins. v1.1.0: bindings live in
+  **namespaces** (`facebook` / `instagram` / `tiktok` / `reels` / …), so
+  an Instagram account and a TikTok account with the same id never share
+  a profile by accident; the empty namespace keeps the pre-1.1 flat keys,
+  so existing Facebook bindings survive the upgrade untouched;
+- **`dolphin_bindings` / `dolphin_unbind`** (v1.1.0): list bindings (one
+  namespace or all) and release a binding without touching the profile;
 - **structured error codes** the whole stack can branch on:
   `BAD_CONFIG`, `DOLPHIN_UNAVAILABLE`, `AUTH_FAILED`, `PROFILE_NOT_FOUND`,
-  `PROFILE_ALREADY_RUNNING`, `ATTACH_FAILED`, `CREATE_FAILED`,
-  `DELETE_FAILED`, `API_ERROR`.
+  `PROFILE_ALREADY_RUNNING`, **`AUTOMATION_NOT_ALLOWED`** (403 — the Anty
+  plan forbids automation starts; Starter or higher is needed),
+  `ATTACH_FAILED`, `CREATE_FAILED`, `DELETE_FAILED`, `API_ERROR`.
 
 ![dolphin-connector — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/dolphin-connector.png)
 
@@ -71,7 +82,9 @@ What it adds to AIA, per the TZ:
 | `dolphin_start` | `profile_id`, `headless?` | automation start → `{dolphin.start}` = `{port, ws_endpoint, cdp_http, headless}` |
 | `dolphin_stop` | `profile_id` | stops the profile (GET per docs, defensive POST retry on 405) |
 | `dolphin_attach` | `profile_id` | `attach_browser` → `{dolphin.attach}` = `{port, cdp_http, cdp_ws}` |
-| `dolphin_ensure_account_profile` | `account_id`, `name?`, `create_missing?`, `create_params?` | `{dolphin.binding}` = `{account_id, profile_id, profile_name}` |
+| `dolphin_ensure_account_profile` | `account_id`, `namespace?`, `name?`, `create_missing?`, `create_params?` | `{dolphin.binding}` = `{account_id, namespace, profile_id, profile_name}` |
+| `dolphin_bindings` | `namespace?` | `{dolphin.bindings}` — the 1:1 map (one namespace or all) |
+| `dolphin_unbind` | `account_id`, `namespace?` | releases the binding; the profile stays untouched |
 | `dolphin_delete` | `profile_id` | irreversible delete + unbind |
 
 The `proxy` param follows the Anty API shape
@@ -109,6 +122,11 @@ reports an automation port only on an automation start).
 ```
 
 ```json
+{"act": "dolphin_ensure_account_profile",
+ "params": {"account_id": "ig-client-7", "namespace": "instagram"}}
+```
+
+```json
 {"act": "dolphin_start", "params": {"profile_id": "{dolphin.binding.profile_id}"}}
 ```
 
@@ -118,33 +136,41 @@ reports an automation port only on an automation start).
 
 ## Composition, not plugin-to-plugin calls
 
-House rule of the pack: no plugin imports another plugin. The
-`facebook-connector` in dolphin mode talks to the SAME Anty API (through
-its bridge sidecar for proxy-aware Graph calls and CDP jobs) and carries
-its own `profile_id` per account — both plugins stay independent, and
-trees compose them:
+House rule of the pack: no plugin imports another plugin. The connector
+plugins (`facebook-connector`, `instagram-connector`, `tiktok-connector`,
+`reels-connector`) in dolphin mode talk to the SAME Anty API (through
+their bridge sidecars for proxy-aware calls and CDP jobs) and carry their
+own `profile_id` per account — all plugins stay independent, and trees
+compose them:
 
 ```json
 {"act": "dolphin_ensure_account_profile",
  "params": {"account_id": "fb-client-7"}}
 ```
 
+```json
+{"act": "dolphin_ensure_account_profile",
+ "params": {"account_id": "tt-pool-2", "namespace": "tiktok"}}
+```
+
 ## Journal & events
 
-Every mutation (created / started / stopped / deleted / bound /
-auth-failed) lands in the fs-jailed `journal.jsonl` and on the event bus
-(declared `custom.dolphin.*` names): `profile_created`, `profile_started`,
-`profile_stopped`, `refused`. `security-audit` picks the `refused` rows up
-automatically.
+Every mutation (created / started / stopped / deleted / bound / unbound /
+auth-failed / automation-refused) lands in the fs-jailed `journal.jsonl`
+and on the event bus (declared `custom.dolphin.*` names):
+`profile_created`, `profile_started`, `profile_stopped`,
+`binding_removed`, `refused`. `security-audit` picks the `refused` rows
+up automatically.
 
 ## Honest limits
 
 - **Archive is not implemented**: the Local API exposes no archive route
   in its documentation — deletion is offered, archiving stays in the Anty
   UI; the plugin refuses to pretend otherwise.
-- The plugin cannot drive pages (by design). For browser-side Facebook
-  actions use the returned CDP endpoints from your own tooling, or the
-  `facebook-connector` bridge in dolphin mode.
+- The plugin cannot drive pages (by design). For browser-side actions use
+  the returned CDP endpoints from your own tooling, or the connector
+  bridges in dolphin mode (`facebook-connector`, `instagram-connector`,
+  `tiktok-connector`, `reels-connector`).
 - Anty response shapes vary between builds; the plugin handles the
   documented `{data: [...]}` and bare-list forms, and anything else comes
   back as a structured `API_ERROR` with the raw (scrubbed) excerpt.

@@ -1,0 +1,68 @@
+name: connector-scheduler
+version: 1.0.0
+api: ">=2.0"
+description: TarelGo Connector Scheduler — anti-burst posting queues for the connector fleet — per-account pacing, per-platform hourly caps, per-account daily caps, quiet hours and jitter before every release, optional per-job HITL approval, retries with backoff, dedupe against double-posting; every release is a REAL kernel task with a full Journal trace
+entry: plugin.py
+priority: 400
+on_failure: fail-closed
+default_on: false
+provides_ui_config: false
+permissions:
+  network: []
+  secrets: []
+  fs: true
+  approvals: true
+  tasks: true
+  pride: true
+  config:
+    - {key: sched_min_gap_sec, title: "Min gap per account, seconds", default: "900",
+       tip: "Minimum spacing between two releases of the SAME platform+account (0 = off). 900 s = 15 min between posts of one account - the single most human-like pacing rule there is."}
+    - {key: sched_hourly_cap, title: "Hourly cap per platform", default: "6",
+       tip: "Max releases per platform per rolling hour across ALL its accounts. Protects the platform-level budget (e.g. TikTok's 6 publish-inits/min) from a burst of trees."}
+    - {key: sched_daily_cap, title: "Daily cap per account", default: "24",
+       tip: "Max releases per platform+account per LOCAL day. A ceiling on one account's posting day; the job defers to tomorrow 00:05 when the cap is hit."}
+    - {key: sched_quiet_hours, title: "Quiet hours (local)", default: "",
+       tip: "No releases inside this server-local window, e.g. \"23:00-07:00\" (overnight works). Due jobs wait for the window to end. Empty = 24/7 posting."}
+    - {key: sched_jitter_sec, title: "Release jitter, seconds", default: "45",
+       tip: "Random 0-N seconds added to every deferral/retry moment so releases never look machine-precise. 0 = exact times (easy to spot for automation analysts)."}
+    - {key: sched_max_attempts, title: "Retry attempts per job", default: "3",
+       tip: "How many times a failed job is retried before it is parked as failed. A WRITE action that failed may or may not have landed platform-side - the connectors refuse blind write retries on rate limits, so keep 3 unless you have a reason."}
+    - {key: sched_retry_backoff_sec, title: "Retry backoff base, seconds", default: "300",
+       tip: "Pause before the next retry attempt; grows with the attempt number (300s, 600s, 900s for the default 3) plus jitter."}
+    - {key: sched_dedupe_hours, title: "Dedupe window, hours", default: "24",
+       tip: "How long the (platform|account|action|params|dedupe_key) fingerprint is remembered. An identical PENDING job refuses the enqueue; an identical COMPLETED job skips quietly; a different dedupe_key bypasses on purpose."}
+    - {key: sched_queue_max, title: "Queue cap", default: "500",
+       tip: "Max active jobs (pending + awaiting approval + in flight). sched_enqueue refuses loudly beyond it so a looping tree cannot fill the disk."}
+    - {key: sched_tick_max_jobs, title: "Releases per tick", default: "1",
+       tip: "How many due jobs ONE sched_tick may release. Keep 1 while testing; 3-5 for a busy fleet. Each release is a kernel task - the kernel's own caps still apply."}
+    - {key: sched_tick_budget_sec, title: "Tick budget, seconds", default: "15",
+       tip: "Wall-clock budget for one sched_tick sweep (finalize + release). The kernel gives tree actions ~20 s, so 15 leaves room to answer honestly."}
+    - {key: sched_default_agent_id, title: "Agent id for releases", default: "",
+       tip: "Numeric agent id that RUNS released jobs (the kernel task's executor). Empty = the first active AIKI worker from the pride roster. The agent must be active or the kernel refuses."}
+    - {key: sched_allow_actions, title: "Allowed actions", default: "",
+       tip: "Comma-separated extra action names beyond the built-in connector write set (fb_post, ig_publish, tt_publish_video, reels_publish, ...), or * for ANY action name. Empty = the built-in set only. The kernel still validates every tree at release."}
+    - {key: sched_auto_tick, title: "Auto-tick worker", default: "0",
+       tip: "1 = a background thread runs the tick every sched_tick_interval_sec with no Patrol needed. 0 (default) = you stay in command: a Patrol binding whose tree is sched_tick drives the queue."}
+    - {key: sched_tick_interval_sec, title: "Auto-tick interval, seconds", default: "60",
+       tip: "The auto-tick worker's period (5-86400 s). Only matters when sched_auto_tick=1."}
+    - {key: sched_keep_days, title: "Keep finished jobs (days)", default: "14",
+       tip: "Done/failed/cancelled rows are pruned after this many days on every tick. The audit.jsonl journal is append-only and never pruned."}
+events:
+  - custom.connector.sched.enqueued
+  - custom.connector.sched.released
+  - custom.connector.sched.done
+  - custom.connector.sched.failed
+  - custom.connector.sched.cancelled
+  - custom.connector.sched.deferred
+  - custom.connector.sched.approval_requested
+actions:
+  - name: sched_enqueue
+    description: Store one posting intent {platform, action, params, account?, run_at?, priority?, group?, require_approval?} - paced, deduped, capped
+  - name: sched_tick
+    description: One worker sweep - finalize in-flight, settle approvals, release due jobs through the pacing ladder; summary into {sched.tick}
+  - name: sched_queue
+    description: Queue rows (status/platform/limit filters) into {sched.queue}
+  - name: sched_cancel
+    description: Cancel pending/awaiting-approval jobs by id or by group tag
+  - name: sched_stats
+    description: Queue counters, next release time, cap state into {sched.stats}

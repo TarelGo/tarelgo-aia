@@ -1,0 +1,77 @@
+name: instagram-connector
+version: 1.0.0
+api: ">=1.4"
+description: TarelGo Instagram Connector — publish/read/reply/DM via the official Instagram APIs with a per-account transport switch (direct HTTPS or Dolphin Anty via a local bridge), strict container publishing with polling, rate guards, fail-closed webhooks and canonical AgentEvent parsing
+entry: plugin.py
+permissions:
+  network:
+    - graph.instagram.com
+    - api.instagram.com
+    - graph.facebook.com
+    - 127.0.0.1
+    - localhost
+  secrets:
+    - ig_accounts_json
+    - ig_tasks_json
+    - ig_bridge_token
+  fs: true
+  ingest: true
+  tasks: true
+  config:
+    - {key: api_version, title: "Graph API version", default: "v27.0",
+       tip: "Graph API version pinned for every call. v27.0 is the current version; the likes endpoints need v25.0+. Instagram Login traffic goes to graph.instagram.com, the Facebook Login path to graph.facebook.com."}
+    - {key: direct_accounts_limit, title: "Direct-mode account limit", default: "1",
+       tip: "How many accounts may run in direct mode (no browser isolation) before the connector refuses. Default 1 = one trusted business/creator account. Personal accounts NEVER run direct - they need dolphin."}
+    - {key: direct_mode_policy, title: "Over-limit direct-mode policy", default: "refuse",
+       tip: "refuse = direct-mode actions fail once the account limit is exceeded (fail-closed, default). warn = the action still runs but every such call is marked risky in the journal and the event bell."}
+    - {key: bridge_url, title: "Instagram bridge URL (dolphin mode)", default: "http://127.0.0.1:8079",
+       tip: "Loopback URL of the local bridge sidecar that dolphin-mode accounts use (proxy-aware API calls + CDP page jobs + webhook handshake). Run it on the machine that hosts Dolphin Anty; see the plugin README."}
+    - {key: webhook_max_per_hour, title: "Webhook hourly cap", default: "60",
+       tip: "Hourly cap on ACCEPTED webhook deliveries per this plugin. Extra deliveries are refused (Meta retries them) and logged. Body cap and bearer auth are already enforced by the kernel ingest door."}
+    - {key: webhook_agent_id, title: "Agent for webhook-triggered tasks", default: "",
+       tip: "Numeric agent id that receives REAL tasks when a webhook event matches the ig_tasks_json secret. Leave empty to only journal + emit events without triggering tasks."}
+    - {key: container_poll_seconds, title: "Container poll interval, seconds", default: "10",
+       tip: "How often the connector polls a media container's status_code while it is being processed (FINISHED -> publish). Publishing earlier is the classic error 9007 - the poll loop makes that impossible."}
+    - {key: container_timeout_seconds, title: "Container wait timeout, seconds", default: "300",
+       tip: "Max seconds to wait for a container to reach FINISHED before failing with CONTAINER_TIMEOUT. Containers live 24h, but a stuck one is not worth waiting longer than a few minutes in a tree run."}
+    - {key: daily_call_budget, title: "Daily API call budget per account", default: "4800",
+       tip: "Local guard: max Graph calls per account per 24h (the official ceiling is 4800 x impressions). The connector counts its own calls and refuses with RATE_BUDGET_EXCEEDED before Meta does."}
+    - {key: discovery_per_hour, title: "Discovery calls per hour", default: "200",
+       tip: "Hashtag search and business discovery are capped at 200 x users per hour. This local guard caps discovery calls per account per hour before the platform refuses."}
+    - {key: dm_per_second, title: "DM sends per second", default: "2",
+       tip: "Conversations/messaging accepts 2 calls per second per account. The connector paces ig_send_dm to stay under it instead of burning quota and tripping 429s."}
+events:
+  - custom.instagram.webhook.rejected_bad_hmac
+  - custom.instagram.webhook.rejected_no_secret
+  - custom.instagram.event
+  - custom.instagram.post
+  - custom.instagram.refused
+actions:
+  - name: ig_publish
+    description: Publish a photo, video, reel, story or carousel through the container flow (create -> poll to FINISHED -> publish); returns the media id and permalink
+  - name: ig_read_profile
+    description: Read the connected account profile (username, account_type, followers, media count) into {ig.profile}
+  - name: ig_read_media
+    description: Read recent media of the account into {ig.media} (id, type, product type, permalink, like/comment counts)
+  - name: ig_read_comments
+    description: Read comments of one media into {ig.comments}
+  - name: ig_reply_comment
+    description: Reply to one comment (POST /{comment-id}/replies); returns the reply id
+  - name: ig_hide_comment
+    description: Hide or unhide one comment (POST /{comment-id}/hides)
+  - name: ig_delete_comment
+    description: Delete one comment (DELETE /{comment-id}) when instagram_manage_comments is granted
+  - name: ig_send_dm
+    description: Send a DM text from the connected account to one IGSID (POST /{ig-user-id}/messages); paced to the 2-rps messaging limit
+  - name: ig_metrics
+    description: Media or account insights into {ig.metrics}
+  - name: ig_hashtag_search
+    description: Hashtag search with the 30-unique-hashtags-per-7-days sliding window guard; optional recent media fetch into {ig.hashtag}
+  - name: ig_refresh_token
+    description: Exchange/refresh to a long-lived token (60 days) and cache it in the fs jail; IG Login path uses ig_refresh_token, FB Login path uses fb_exchange_token
+  - name: ig_publishing_limit
+    description: Read content_publishing_limit for the account into {ig.publishing_limit} (quota_total / quota_usage from the actual response)
+  - name: ig_accounts
+    description: Pool status - per-account mode, login path, type, configured flags, direct-limit state, bridge health; tokens never shown
+  - name: ig_events_tail
+    description: Read back recent canonical webhook events from the journal into {ig.events}

@@ -1,0 +1,69 @@
+name: tiktok-connector
+version: 1.0.0
+api: ">=1.4"
+description: TarelGo TikTok Connector — Content Posting API publishing, metrics, signed webhooks and social actions ONLY via Dolphin Anty profiles — automatic 24h token refresh from the 365-day refresh token, per-class rate guards and fail-closed TikTok-Signature verification
+entry: plugin.py
+permissions:
+  network:
+    - open.tiktokapis.com
+    - 127.0.0.1
+    - localhost
+  secrets:
+    - tt_accounts_json
+    - tt_tasks_json
+    - tt_bridge_token
+  fs: true
+  ingest: true
+  tasks: true
+  config:
+    - {key: direct_accounts_limit, title: "Direct-mode account limit", default: "1",
+       tip: "How many accounts may run in direct mode (no browser isolation) before the connector refuses. Default 1 = one audited app's own account. A pool belongs in dolphin mode."}
+    - {key: direct_mode_policy, title: "Over-limit direct-mode policy", default: "refuse",
+       tip: "refuse = direct-mode actions fail once the account limit is exceeded (fail-closed, default). warn = the action still runs but every such call is marked risky in the journal and the event bell."}
+    - {key: bridge_url, title: "TikTok bridge URL (dolphin mode)", default: "http://127.0.0.1:8080",
+       tip: "Loopback URL of the local bridge sidecar that dolphin-mode accounts use (proxy-aware API calls, binary FILE_UPLOAD chunks, CDP page jobs for likes/follows, webhook door). Run it on the machine that hosts Dolphin Anty."}
+    - {key: webhook_max_per_hour, title: "Webhook hourly cap", default: "60",
+       tip: "Hourly cap on ACCEPTED webhook deliveries per this plugin. Extra deliveries are refused (TikTok retries them for 72h) and logged."}
+    - {key: webhook_agent_id, title: "Agent for webhook-triggered tasks", default: "",
+       tip: "Numeric agent id that receives REAL tasks when a webhook event matches the tt_tasks_json secret. Leave empty to only journal + emit events without triggering tasks."}
+    - {key: webhook_max_age_s, title: "Webhook max signature age, seconds", default: "600",
+       tip: "Replay guard for TikTok-Signature: the t= timestamp in the header must be within this many seconds of now, otherwise the delivery is refused as a replay. TikTok's docs recommend a small tolerance window."}
+    - {key: init_per_minute, title: "Publish-init calls per minute", default: "6",
+       tip: "Local guard: the Content Posting API accepts 6 upload-initialization requests per minute per access token. The connector counts its own init calls and refuses before TikTok does."}
+    - {key: read_per_minute, title: "Read calls per minute", default: "20",
+       tip: "Local guard: 20 read requests per minute per access token (user info, video queries). Keeps patrol trees from burning the quota."}
+    - {key: status_per_minute, title: "Status polls per minute", default: "30",
+       tip: "Local guard: 30 publish-status checks per minute per access token. Polling faster is refused locally with RATE_BUDGET_EXCEEDED instead of a 429 from TikTok."}
+events:
+  - custom.tiktok.webhook.rejected_bad_hmac
+  - custom.tiktok.webhook.rejected_no_secret
+  - custom.tiktok.event
+  - custom.tiktok.post
+  - custom.tiktok.refused
+actions:
+  - name: tt_publish_video
+    description: Publish a video via /v2/post/publish/video/init/ (PULL_FROM_URL by default, bridge FILE_UPLOAD); unaudited apps are forced to SELF_ONLY with a loud warning
+  - name: tt_publish_photo
+    description: Publish a photo post via /v2/post/publish/content/init/ (DIRECT_POST, up to 35 image URLs)
+  - name: tt_publish_status
+    description: Check a publish_id (PROCESSING_DOWNLOAD / PUBLISH_COMPLETE / FAILED + fail_reason) into {tt.status}
+  - name: tt_read_user
+    description: Read the creator profile (followers, likes, video count) into {tt.user}
+  - name: tt_read_videos
+    description: Read video metrics by ids (or the recent list) into {tt.videos}
+  - name: tt_like
+    description: Like a video — dolphin mode ONLY (web UI over the account's Dolphin profile); direct mode refuses with ACTION_REQUIRES_DOLPHIN
+  - name: tt_unlike
+    description: Remove a like — dolphin mode ONLY; refuses in direct mode with ACTION_REQUIRES_DOLPHIN
+  - name: tt_follow
+    description: Follow a creator profile — dolphin mode ONLY; refuses in direct mode with ACTION_REQUIRES_DOLPHIN
+  - name: tt_unfollow
+    description: Unfollow a creator profile — dolphin mode ONLY; refuses in direct mode with ACTION_REQUIRES_DOLPHIN
+  - name: tt_comment
+    description: Post a comment on a video — dolphin mode ONLY; refuses in direct mode with ACTION_REQUIRES_DOLPHIN
+  - name: tt_refresh_token
+    description: Force an access-token refresh now (24h token from the 365-day refresh token); normally refreshed automatically
+  - name: tt_accounts
+    description: Pool status - per-account mode, audit flag, token/refresh state, direct-limit state, bridge health; secrets never shown
+  - name: tt_events_tail
+    description: Read back recent canonical webhook events from the journal into {tt.events}

@@ -1,5 +1,5 @@
 """TarelGo AIA — dolphin-connector: Dolphin Anty browser profiles
-(Plugin API 1.2).
+(Plugin API 1.2, v1.1.0).
 
 Manages Dolphin{anty} browser profiles through the LOCAL API of the Anty
 desktop app (default http://127.0.0.1:3001) and hands running profiles to
@@ -10,10 +10,17 @@ CDP consumers. What this plugin is, per the TarelGo spec:
     ws endpoint), stop, delete;
   - attach_browser(profile_id) -> {port, ws_endpoint, cdp_http, cdp_ws}:
     the hand-off point for Playwright / Patchright / Selenium / Puppeteer
-    — the plugin never drives pages itself, it opens the door;
-  - ensure_profile_for_account(account_id): the strict 1:1
-    "Facebook account -> Dolphin profile" binding (or any account
-    namespace you want to isolate), persisted in the fs jail.
+    — the plugin never drives pages itself, it opens the door. The port
+    and the ws path ALWAYS come from the start-API response: every
+    automation start mints a NEW RANDOM port, hardcoding one is a bug
+    this plugin refuses to make;
+  - ensure_profile_for_account(account_id, namespace): the strict 1:1
+    "account -> Dolphin profile" binding, persisted in the fs jail.
+    v1.1.0 adds NAMESPACES — facebook / instagram / tiktok / reels pools
+    bind independently, so an Instagram account and a TikTok account
+    with the same id never share a profile by accident;
+  - (v1.1.0) dolphin_bindings / dolphin_unbind: read and release
+    bindings without touching the profiles themselves.
 
 Structured error codes (the whole point — callers branch on them, they
 never guess from prose):
@@ -23,6 +30,8 @@ never guess from prose):
     AUTH_FAILED           both auth styles rejected (401 after re-login)
     PROFILE_NOT_FOUND     404 from the API
     PROFILE_ALREADY_RUNNING  409 - stop first, then start with automation
+    AUTOMATION_NOT_ALLOWED   403 / plan refusal - the Anty plan forbids
+                             automation starts (Starter or higher needed)
     CREATE_FAILED / DELETE_FAILED / ATTACH_FAILED / API_ERROR
 
 Security posture:
@@ -39,9 +48,9 @@ Security posture:
     bus (custom.dolphin.*, declared in the manifest).
 
 Plugin-to-plugin rule of the pack: no plugin imports another plugin.
-Composition happens in trees — facebook-connector in dolphin mode talks
-to the same Anty API (or to the facebook bridge sidecar), not to this
-module.
+Composition happens in trees — the connectors (facebook / instagram /
+tiktok / reels) in dolphin mode talk to the same Anty API (or to their
+bridge sidecars), not to this module.
 """
 import json
 import threading
@@ -416,6 +425,16 @@ def _op_start(profile_id: str, automation: bool = True,
             parsed["error"] = (f"PROFILE_NOT_FOUND: no Anty profile "
                                f"'{str(profile_id).strip()}' — check "
                                "dolphin_profiles for the real id")
+        elif parsed["status"] == 403:
+            parsed["error"] = ("AUTOMATION_NOT_ALLOWED (403): the Anty app "
+                               "refused an automation start — automation "
+                               "needs a paid Anty plan (Starter or higher), "
+                               "check the plan and the 'allow automation' "
+                               "setting in Anty")
+            _journal("automation_not_allowed", profile_id=str(profile_id))
+            _emit("custom.dolphin.refused",
+                  {"code": "AUTOMATION_NOT_ALLOWED",
+                   "profile_id": str(profile_id)})
         elif parsed["status"] == 409:
             parsed["error"] = ("PROFILE_ALREADY_RUNNING (409): the profile "
                                "is already open — stop it first "
@@ -522,20 +541,34 @@ def _unbind_profile(profile_id: str) -> None:
         _write_bindings(data)
 
 
+def _binding_key(account_id: str, namespace: str) -> str:
+    """v1.1.0: bindings live in NAMESPACES (facebook / instagram / tiktok /
+    reels / ...). Empty namespace keeps the pre-1.1 flat keys, so existing
+    facebook bindings survive the upgrade untouched."""
+    ns = str(namespace or "").strip().lower()[:24]
+    acc = str(account_id or "").strip()[:80]
+    return f"{ns}:{acc}" if ns else acc
+
+
 def _op_ensure_account_profile(account_id: str, name: str = "",
                                create_missing: bool = True,
-                               create_params: dict | None = None) -> dict:
-    """ensure_profile_for_account(account_id): idempotent 1:1 binding.
-    Existing binding wins; a missing binding creates a dedicated profile
-    named aia-<account_id> so two accounts NEVER share a browser context."""
+                               create_params: dict | None = None,
+                               namespace: str = "") -> dict:
+    """ensure_profile_for_account(account_id, namespace): idempotent 1:1
+    binding. Existing binding wins; a missing binding creates a dedicated
+    profile named <namespace->aia-><account_id> so two accounts NEVER
+    share a browser context."""
     acc = str(account_id or "").strip()[:80]
     if not acc:
         return {"ok": False, "status": 0, "data": None,
                 "error": "BAD_CONFIG: account_id is required"}
+    ns = str(namespace or "").strip().lower()[:24]
+    key = _binding_key(acc, ns)
     data = _bindings()
-    bound = data.get(acc)
+    bound = data.get(key)
     if isinstance(bound, dict) and bound.get("profile_id"):
-        return {"ok": True, "status": 200, "data": dict(bound, account_id=acc),
+        return {"ok": True, "status": 200,
+                "data": dict(bound, account_id=acc, namespace=ns),
                 "error": ""}
     if not create_missing:
         return {"ok": False, "status": 404, "data": None,
@@ -543,19 +576,64 @@ def _op_ensure_account_profile(account_id: str, name: str = "",
                           "Dolphin profile binding yet — call with "
                           "create_missing=true or bind one manually")}
     params = dict(create_params or {})
-    params.setdefault("name", name or f"aia-{acc}")
+    params.setdefault("name", name or (f"aia-{ns}-{acc}" if ns
+                                       else f"aia-{acc}"))
     created = _op_create_profile(params)
     if not created["ok"]:
         return created
     binding = {"profile_id": str(created["data"]["id"]),
                "profile_name": str(created["data"]["name"]),
                "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
-    data[acc] = binding
+    data[key] = binding
     _write_bindings(data)
-    _journal("binding_created", account_id=acc,
+    _journal("binding_created", account_id=acc, namespace=ns,
              profile_id=binding["profile_id"])
-    return {"ok": True, "status": 200, "data": dict(binding, account_id=acc),
+    return {"ok": True, "status": 200,
+            "data": dict(binding, account_id=acc, namespace=ns),
             "error": ""}
+
+
+def _op_list_bindings(namespace: str = "") -> list[dict]:
+    """All bindings (optionally one namespace) — profile fields only,
+    never proxy data."""
+    ns = str(namespace or "").strip().lower()[:24]
+    out = []
+    for key, val in (_bindings() or {}).items():
+        if not isinstance(val, dict) or not val.get("profile_id"):
+            continue
+        if ns and not key.startswith(f"{ns}:"):
+            continue
+        account_id = key.split(":", 1)[1] if ":" in key else key
+        out.append(dict(val, account_id=account_id,
+                        namespace=key.split(":", 1)[0] if ":" in key else ""))
+    out.sort(key=lambda r: str(r.get("account_id") or ""))
+    return out
+
+
+def _op_unbind(account_id: str, namespace: str = "") -> dict:
+    """Release one 1:1 binding — the profile itself stays untouched."""
+    acc = str(account_id or "").strip()[:80]
+    if not acc:
+        return {"ok": False, "status": 0, "data": None,
+                "error": "BAD_CONFIG: account_id is required"}
+    ns = str(namespace or "").strip().lower()[:24]
+    key = _binding_key(acc, ns)
+    data = _bindings()
+    bound = data.pop(key, None)
+    if not isinstance(bound, dict):
+        return {"ok": False, "status": 404, "data": None,
+                "error": (f"PROFILE_NOT_FOUND: no binding for account "
+                          f"'{acc}'"
+                          + (f" in namespace '{ns}'" if ns else "")
+                          + " — dolphin_bindings lists what exists")}
+    _write_bindings(data)
+    _journal("binding_removed", account_id=acc, namespace=ns,
+             profile_id=str(bound.get("profile_id")))
+    _emit("custom.dolphin.binding_removed",
+          {"account_id": acc, "namespace": ns,
+           "profile_id": str(bound.get("profile_id"))})
+    return {"ok": True, "status": 200,
+            "data": dict(bound, account_id=acc, namespace=ns), "error": ""}
 
 
 # --------------------------------------------------------------------- hooks
@@ -678,8 +756,9 @@ def action_dolphin_attach(params: dict, run_ctx: dict) -> tuple[bool, str]:
 def action_dolphin_ensure_account_profile(params: dict,
                                           run_ctx: dict) -> tuple[bool, str]:
     """Tree action `dolphin_ensure_account_profile`
-    (ensure_profile_for_account): {account_id, name?, create_missing?,
-    create_params?} -> {dolphin.binding}."""
+    (ensure_profile_for_account): {account_id, namespace?, name?,
+    create_missing?, create_params?} -> {dolphin.binding}. v1.1.0: the
+    namespace keeps facebook/instagram/tiktok/reels pools separate."""
     if CTX is None:
         return False, "plugin context is not initialized"
     create = params.get("create_missing")
@@ -690,7 +769,8 @@ def action_dolphin_ensure_account_profile(params: dict,
         name=str(params.get("name") or ""),
         create_missing=create_missing,
         create_params=params.get("create_params")
-        if isinstance(params.get("create_params"), dict) else None)
+        if isinstance(params.get("create_params"), dict) else None,
+        namespace=str(params.get("namespace") or ""))
     if not parsed["ok"]:
         return False, _scrub(parsed["error"])
     b = parsed["data"]
@@ -698,8 +778,43 @@ def action_dolphin_ensure_account_profile(params: dict,
         run_ctx.setdefault("vars", {})["dolphin"] = {"binding": b}
     except Exception:  # noqa: BLE001
         pass
-    return True, (f"account '{b['account_id']}' is bound 1:1 to profile "
+    ns = f" [{b['namespace']}]" if b.get("namespace") else ""
+    return True, (f"account '{b['account_id']}'{ns} is bound 1:1 to profile "
                   f"#{b['profile_id']}")
+
+
+def action_dolphin_bindings(params: dict, run_ctx: dict) -> tuple[bool, str]:
+    """Tree action `dolphin_bindings`: {namespace?} -> {dolphin.bindings}
+    — every 1:1 account-to-profile map, optionally one namespace."""
+    if CTX is None:
+        return False, "plugin context is not initialized"
+    rows = _op_list_bindings(str(params.get("namespace") or ""))
+    try:
+        run_ctx.setdefault("vars", {})["dolphin"] = {"bindings": rows}
+    except Exception:  # noqa: BLE001
+        pass
+    lines = [f"- {r.get('account_id')} [{r.get('namespace') or '-'}] -> "
+             f"#{r.get('profile_id')} {r.get('profile_name', '')[:24]}"
+             for r in rows[:20]]
+    more = " …" if len(rows) > 20 else ""
+    return True, (f"{len(rows)} binding(s)"
+                  + (":\n" + "\n".join(lines) + more if lines else ""))
+
+
+def action_dolphin_unbind(params: dict, run_ctx: dict) -> tuple[bool, str]:
+    """Tree action `dolphin_unbind`: {account_id, namespace?} — release
+    the 1:1 binding, the profile stays untouched."""
+    if CTX is None:
+        return False, "plugin context is not initialized"
+    parsed = _op_unbind(str(params.get("account_id") or ""),
+                        namespace=str(params.get("namespace") or ""))
+    if not parsed["ok"]:
+        return False, _scrub(parsed["error"])
+    b = parsed["data"]
+    ns = f" [{b['namespace']}]" if b.get("namespace") else ""
+    return True, (f"binding released: account '{b['account_id']}'{ns} no "
+                  f"longer bound to profile #{b['profile_id']} "
+                  "(profile untouched)")
 
 
 def action_dolphin_delete(params: dict, run_ctx: dict) -> tuple[bool, str]:

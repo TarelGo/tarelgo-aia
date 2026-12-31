@@ -1,0 +1,72 @@
+name: reels-connector
+version: 1.0.0
+api: ">=1.4"
+description: TarelGo Reels Connector — focused Instagram Reels work (publish, like, comment, insights) with a per-account transport switch (direct Graph API or Dolphin Anty via a local bridge), strict container polling, quota codes, likes only via the Facebook Login path, fail-closed webhooks
+entry: plugin.py
+permissions:
+  network:
+    - graph.facebook.com
+    - graph.instagram.com
+    - 127.0.0.1
+    - localhost
+  secrets:
+    - reels_accounts_json
+    - reels_tasks_json
+    - reels_bridge_token
+  fs: true
+  ingest: true
+  tasks: true
+  config:
+    - {key: api_version, title: "Graph API version", default: "v27.0",
+       tip: "Graph API version pinned for every call. v27.0 is the current version; the likes endpoint (/media-id/likes) needs v25.0+ and the Facebook Login path."}
+    - {key: direct_accounts_limit, title: "Direct-mode account limit", default: "1",
+       tip: "How many accounts may run in direct mode (no browser isolation) before the connector refuses. Default 1 = one trusted creator account. Personal accounts NEVER run direct - they need dolphin."}
+    - {key: direct_mode_policy, title: "Over-limit direct-mode policy", default: "refuse",
+       tip: "refuse = direct-mode actions fail once the account limit is exceeded (fail-closed, default). warn = the action still runs but every such call is marked risky in the journal and the event bell."}
+    - {key: bridge_url, title: "Reels bridge URL (dolphin mode)", default: "http://127.0.0.1:8081",
+       tip: "Loopback URL of the local bridge sidecar that dolphin-mode accounts use (proxy-aware Graph calls + CDP page jobs + webhook handshake). Run it on the machine that hosts Dolphin Anty; see the plugin README."}
+    - {key: webhook_max_per_hour, title: "Webhook hourly cap", default: "60",
+       tip: "Hourly cap on ACCEPTED webhook deliveries per this plugin. Extra deliveries are refused (Meta retries them) and logged. Body cap and bearer auth are already enforced by the kernel ingest door."}
+    - {key: webhook_agent_id, title: "Agent for webhook-triggered tasks", default: "",
+       tip: "Numeric agent id that receives REAL tasks when a webhook event matches the reels_tasks_json secret. Leave empty to only journal + emit events without triggering tasks."}
+    - {key: container_poll_seconds, title: "Container poll interval, seconds", default: "10",
+       tip: "How often the connector polls a REELS container's status_code (FINISHED -> publish). Skipping the poll is the classic error 9007 - the poll loop makes that impossible."}
+    - {key: container_timeout_seconds, title: "Container wait timeout, seconds", default: "300",
+       tip: "Max seconds to wait for a container to reach FINISHED before failing with CONTAINER_TIMEOUT. Containers live 24h; a stuck one is not worth waiting longer than a few minutes in a tree run."}
+    - {key: calls_per_hour, title: "API calls per hour per account", default: "200",
+       tip: "Local guard: around 200 calls per hour per user is the platform-wide budget. The connector counts its own calls and refuses with RATE_BUDGET_EXCEEDED before Meta does."}
+events:
+  - custom.reels.webhook.rejected_bad_hmac
+  - custom.reels.webhook.rejected_no_secret
+  - custom.reels.event
+  - custom.reels.post
+  - custom.reels.refused
+actions:
+  - name: reels_publish
+    description: Publish a Reel through the 3-step container flow (create -> poll to FINISHED -> publish); returns the media id and permalink
+  - name: reels_publishing_limit
+    description: Read content_publishing_limit and report the ACTUAL quota from the response into {reels.publishing_limit}
+  - name: reels_read_reels
+    description: Read the account's recent Reels (client-side media_product_type filter) into {reels.media}
+  - name: reels_read_comments
+    description: Read comments of one Reel into {reels.comments}
+  - name: reels_reply_comment
+    description: Reply to one comment (POST /{comment-id}/replies); returns the reply id
+  - name: reels_hide_comment
+    description: Hide or unhide one comment (POST /{comment-id}/hides)
+  - name: reels_delete_comment
+    description: Delete one comment (DELETE /{comment-id}) when instagram_manage_comments is granted
+  - name: reels_like
+    description: Like a Reel (POST /{media-id}/likes) - Facebook Login path ONLY; otherwise LIKES_REQUIRE_FACEBOOK_LOGIN
+  - name: reels_unlike
+    description: Remove a like from a Reel (DELETE /{media-id}/likes) - Facebook Login path ONLY
+  - name: reels_like_comment
+    description: Like one comment (POST /{comment-id}/likes) - Facebook Login path ONLY
+  - name: reels_metrics
+    description: Reel insights (plays, likes, comments, saved, shares) into {reels.metrics}
+  - name: reels_refresh_token
+    description: Refresh to a long-lived token (60 days) and cache it in the fs jail; FB Login uses fb_exchange_token, IG Login uses ig_refresh_token
+  - name: reels_accounts
+    description: Pool status - per-account mode, login path, configured flags, direct-limit state, bridge health; tokens never shown
+  - name: reels_events_tail
+    description: Read back recent canonical webhook events from the journal into {reels.events}
