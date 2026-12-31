@@ -1,0 +1,75 @@
+name: x-connector
+version: 1.0.0
+api: ">=1.4"
+description: TarelGo X (Twitter) Connector — the official OAuth 2.0 APIs (API v2 + v1.1 chunked media) with a per-account engine switch (api or Dolphin Anty via a local bridge), automatic short-token refresh from the PKCE refresh token, honest local tier budgets, ACTION_SCOPE_MISSING/ACTION_REQUIRES_DOLPHIN engine matrix and fail-closed X-Twitter-Webhooks-Signature verification
+entry: plugin.py
+permissions:
+  network:
+    - api.x.com
+    - api.twitter.com
+    - upload.twitter.com
+    - 127.0.0.1
+    - localhost
+  secrets:
+    - x_accounts_json
+    - x_tasks_json
+    - x_bridge_token
+  fs: true
+  ingest: true
+  tasks: true
+  config:
+    - {key: x_bridge_url, title: "X bridge URL (dolphin mode)", default: "http://127.0.0.1:8084",
+       tip: "Loopback URL of the local bridge sidecar that dolphin-mode accounts use (proxy-aware api.x.com calls, binary media APPEND chunks, the webhook CRC handshake, CDP page jobs). Run it on the machine that hosts Dolphin Anty; see the plugin README."}
+    - {key: x_post_per_24h, title: "Local post budget per rolling 24 h", default: "50",
+       tip: "Local guard: max posts per account per rolling 24 h. X does not publish one stable numeric ceiling - caps differ per tier and change over time, so set this to YOUR tier's numbers from the developer portal. The connector only stops you BEFORE X does."}
+    - {key: x_monthly_posts, title: "Local post budget per calendar month", default: "450",
+       tip: "Local guard: max posts per account per calendar month. Set it to YOUR tier's monthly allowance from the developer portal - the connector only stops you BEFORE X does and surfaces the platform's own 429 verbatim when the tier is out."}
+    - {key: x_read_per_15m, title: "Local calls per 15 minutes", default: "60",
+       tip: "Local 15-minute guard across reads AND social interactions (likes, follows, retweets, deletes, media uploads) per account. Set it to YOUR tier's numbers from the developer portal - the connector only stops you BEFORE X does."}
+    - {key: x_webhook_max_per_hour, title: "Webhook hourly cap", default: "60",
+       tip: "Hourly cap on ACCEPTED webhook deliveries per this plugin. Extra deliveries are refused (X retries them) and logged. The Account Activity API itself is enterprise-only - most users never enable the door."}
+    - {key: x_webhook_agent_id, title: "Agent for webhook-triggered tasks", default: "",
+       tip: "Numeric agent id that receives REAL tasks when a webhook event matches the x_tasks_json secret. Leave empty to only journal + emit events without triggering tasks."}
+    - {key: x_direct_accounts_limit, title: "Api-mode account limit", default: "1",
+       tip: "How many accounts may run in api mode (no browser isolation) before the connector refuses. Default 1 = one trusted account on your own OAuth app. A pool belongs in dolphin mode."}
+    - {key: x_direct_mode_policy, title: "Over-limit api-mode policy", default: "refuse",
+       tip: "refuse = actions fail once the api-mode account limit is exceeded (fail-closed, default). warn = the action still runs but every such call is marked risky in the journal and the event bell."}
+events:
+  - custom.x.event
+  - custom.x.post
+  - custom.x.webhook.rejected_bad_hmac
+  - custom.x.webhook.rejected_no_secret
+  - custom.x.refused
+actions:
+  - name: x_publish
+    description: Post a tweet (text + optional media_media_ids from x_media_upload) - POST /2/tweets on the api engine or the x.com compose page over CDP on dolphin; returns the x.com status URL
+  - name: x_reply
+    description: Reply to one tweet (in_reply_to_tweet_id) - POST /2/tweets with reply.in_reply_to_tweet_id on the api engine, the status-page compose box on dolphin
+  - name: x_media_upload
+    description: Chunked media upload (INIT/APPEND/FINALIZE via upload.twitter.com); the binary APPEND always rides the bridge; direct mode refuses with MEDIA_UPLOAD_REQUIRES_BRIDGE; returns {x.media.media_id}
+  - name: x_delete_post
+    description: Delete one tweet (DELETE /2/tweets/:id on the api engine, the caret menu on dolphin)
+  - name: x_like
+    description: Like a tweet - POST /2/users/:id/likes (api engine) or the like anchor (dolphin); a missing like.write scope refuses with ACTION_SCOPE_MISSING
+  - name: x_unlike
+    description: Remove a like - DELETE /2/users/:id/likes/:tweet_id (api engine) or the unlike anchor (dolphin)
+  - name: x_retweet
+    description: Retweet a tweet - POST /2/users/:id/retweets (api engine) or the retweet anchor + confirm (dolphin)
+  - name: x_unretweet
+    description: Remove a retweet - DELETE /2/users/:id/retweets/:tweet_id (api engine) or the unretweet anchor (dolphin)
+  - name: x_follow
+    description: Follow a user - POST /2/users/:id/following (api engine) or the profile-page follow anchor (dolphin)
+  - name: x_unfollow
+    description: Unfollow a user - DELETE /2/users/:id/following/:target_user_id (api engine) or the unfollow anchor + confirm sheet (dolphin)
+  - name: x_read_user
+    description: Read the connected account profile (GET /2/users/me) into {x.user}
+  - name: x_read_mentions
+    description: Read recent mentions of the account (GET /2/users/:id/mentions) into {x.mentions}
+  - name: x_metrics
+    description: Read one tweet's public metrics (GET /2/tweets/:id) into {x.metrics}
+  - name: x_refresh_token
+    description: Force an access-token refresh now (short-lived token from the PKCE refresh token); normally refreshed automatically on expiry or 401
+  - name: x_accounts
+    description: Pool status - per-account mode, scopes, token/refresh state, direct-limit state, bridge health, token_expires_at marker; tokens never shown
+  - name: x_events_tail
+    description: Read back recent canonical webhook events from the journal into {x.events}

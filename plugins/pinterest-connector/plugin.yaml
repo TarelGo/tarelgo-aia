@@ -1,0 +1,49 @@
+name: pinterest-connector
+version: 1.0.0
+api: ">=1.4"
+description: TarelGo Pinterest Connector — create/read/delete pins and boards via the official Pinterest v5 API with a per-account transport switch (direct HTTPS or Dolphin Anty via a local bridge), automatic OAuth refresh ladder, binary image route through the bridge, configurable local rate guards and honest refusals (no ingest — Pinterest has no general webhooks)
+entry: plugin.py
+permissions:
+  network:
+    - api.pinterest.com
+    - 127.0.0.1
+    - localhost
+  secrets:
+    - pin_accounts_json
+    - pin_bridge_token
+  fs: true
+  config:
+    - {key: pin_bridge_url, title: "Pinterest bridge URL (dolphin mode)", default: "http://127.0.0.1:8085",
+       tip: "Loopback URL of the local bridge sidecar that dolphin-mode accounts use (proxy-aware api.pinterest.com calls + binary image POST + CDP page jobs). Run it on the machine that hosts Dolphin Anty; see the plugin README."}
+    - {key: pin_per_hour, title: "State-changing calls per hour", default: "30",
+       tip: "Local guard on state-changing calls (pin create/delete, board create) per account per hour. Pinterest meters per app, per token and per endpoint and publishes no general number — tune this to your app's limits in the developer portal."}
+    - {key: pin_daily, title: "State-changing calls per day", default: "300",
+       tip: "Local guard on state-changing calls per account per local day. No official ceiling is published — tune pin_daily to your app's limits in the developer portal; the connector also surfaces Pinterest's own 429s verbatim."}
+    - {key: pin_direct_accounts_limit, title: "Direct-mode account limit", default: "1",
+       tip: "How many accounts may run in direct mode (no browser isolation) before the connector refuses. Default 1 = one trusted account. Pools belong in dolphin mode."}
+    - {key: pin_direct_mode_policy, title: "Over-limit direct-mode policy", default: "refuse",
+       tip: "refuse = direct-mode actions fail once the account limit is exceeded (fail-closed, default). warn = the action still runs but every such call is marked risky in the journal and the event bell."}
+events:
+  - custom.pinterest.post
+  - custom.pinterest.refused
+actions:
+  - name: pin_create
+    description: Create a pin on a board (image_url PULL in both modes, or image_path/image_base64 through the bridge binary POST in dolphin mode); guarded, audited, emits custom.pinterest.post
+  - name: pin_delete
+    description: Delete one pin by id; guarded and audited
+  - name: pin_read
+    description: Read one pin's metadata into {pin.pin}
+  - name: pin_board_create
+    description: Create a board (name, description?, privacy?); guarded and audited
+  - name: pin_board_list
+    description: List the account's boards into {pin.boards} with bookmark paging
+  - name: pin_board_pins
+    description: List pins on one board into {pin.board_pins} with bookmark paging
+  - name: pin_analytics
+    description: Pin analytics where the app has the analytics scope (403 surfaces ACCESS_DENIED verbatim) into {pin.analytics}
+  - name: pin_account_read
+    description: Read /v5/user_account (username, followers, pin count, monthly views) into {pin.profile}
+  - name: pin_refresh_token
+    description: Force the OAuth refresh_token grant now (normally automatic); caches the new token and its expiry in the fs jail
+  - name: pin_accounts
+    description: Pool status — per-account mode, token/refresh flags, client id, token_expires_at marker, bridge health, direct-limit state; tokens never shown

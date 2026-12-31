@@ -111,6 +111,11 @@ fires. Nothing is ever dropped silently.
 | `instagram` | `ig_publish`, `ig_reply_comment`, `ig_send_dm`, `ig_hide_comment`, `ig_delete_comment` |
 | `tiktok` | `tt_publish_video`, `tt_publish_photo`, `tt_comment`, `tt_like`, `tt_unlike`, `tt_follow`, `tt_unfollow` |
 | `reels` | `reels_publish`, `reels_reply_comment`, `reels_like`, `reels_unlike`, `reels_hide_comment`, `reels_delete_comment` |
+| `youtube` | `yt_publish_video`, `yt_reply_comment`, `yt_post_comment`, `yt_set_moderation` |
+| `threads` | `th_publish`, `th_reply`, `th_hide` |
+| `x` | `x_publish`, `x_reply`, `x_like`, `x_unlike`, `x_retweet`, `x_unretweet`, `x_follow`, `x_unfollow`, `x_delete_post` |
+| `pinterest` | `pin_create`, `pin_delete` |
+| `linkedin` | `li_post`, `li_post_org`, `li_comment`, `li_post_delete` |
 | `dolphin` | `dolphin_start`, `dolphin_stop`, `dolphin_profile_create` |
 
 `sched_allow_actions` widens (`"fb_metrics, ig_hashtag_search"`) or narrows
@@ -181,5 +186,10 @@ content changes.
 - Wave 1 — `facebook-connector`, `dolphin-connector` (`1.3.3-fbdolphin`)
 - Wave 2 — `instagram-connector`, `tiktok-connector`, `reels-connector`,
   `dolphin-connector` 1.1.0 (`1.4.0-igtkreels`)
-- Wave 3 — `connector-scheduler` (this plugin) and `connector-guard` (the
-  fleet watchdog) — you are here.
+- Wave 3 — `connector-scheduler` (this plugin, 1.0) and `connector-guard`
+  (the fleet watchdog) (`1.5.0-guardsched`).
+- Wave 4 — `youtube-connector`, `threads-connector`, `x-connector`,
+  `pinterest-connector`, `linkedin-connector`, `media-asset-hub` and
+  `account-warming` (`1.6.0-wave4`); this plugin ships as **1.1.0** — the
+  five new platforms join the default working set, so the whole wave-4
+  fleet is schedulable out of the box.

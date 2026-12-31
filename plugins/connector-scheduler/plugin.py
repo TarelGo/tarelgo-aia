@@ -34,7 +34,9 @@ Design, in the pack's fail-closed tradition:
     tree cannot fill the disk; finished rows are pruned after
     sched_keep_days (default 14).
   - Default working set is the connectors' WRITE actions only (fb_post,
-    ig_publish, tt_publish_video, reels_publish, ...). sched_allow_actions
+    ig_publish, tt_publish_video, reels_publish, yt_publish_video,
+    th_publish, x_publish, pin_create, li_post, ... — 1.1 adds the whole
+    wave-4 platform set). sched_allow_actions
     widens or narrows it; "*" allows any action name (the kernel still
     validates the tree at release).
 
@@ -82,6 +84,7 @@ GROUP_CAP = 60
 DEDUPE_CAP = 120
 
 # The connectors' WRITE actions per platform — the default working set.
+# 1.1: the wave-4 connectors join (youtube/threads/x/pinterest/linkedin).
 DEFAULT_ALLOWED = {
     "facebook": ["fb_post", "fb_reply", "fb_send_message"],
     "instagram": ["ig_publish", "ig_reply_comment", "ig_send_dm",
@@ -91,6 +94,13 @@ DEFAULT_ALLOWED = {
     "reels": ["reels_publish", "reels_reply_comment", "reels_like",
               "reels_unlike", "reels_hide_comment", "reels_delete_comment"],
     "dolphin": ["dolphin_start", "dolphin_stop", "dolphin_profile_create"],
+    "youtube": ["yt_publish_video", "yt_reply_comment", "yt_post_comment",
+                "yt_set_moderation"],
+    "threads": ["th_publish", "th_reply", "th_hide"],
+    "x": ["x_publish", "x_reply", "x_like", "x_unlike", "x_retweet",
+          "x_unretweet", "x_follow", "x_unfollow", "x_delete_post"],
+    "pinterest": ["pin_create", "pin_delete"],
+    "linkedin": ["li_post", "li_post_org", "li_comment", "li_post_delete"],
 }
 PLATFORMS = tuple(DEFAULT_ALLOWED)
 

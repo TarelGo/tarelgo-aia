@@ -1,0 +1,43 @@
+name: media-asset-hub
+version: 1.0.0
+api: ">=2.0"
+description: TarelGo Media Asset Hub — the signed-URL seam for URL-based media uploads across the connector fleet — content-addressed asset store (sha256 blobs + SQLite assets.db inside the fs jail), three honest register modes (path/base64 content-addressed, url_ref pointer-only), expiring signed URLs (urlsafe HMAC-SHA256 tokens), a dependency-free serve.py sidecar behind nginx, dedupe with use_count, tags, forget, gc with a store cap; the serve secret never appears in any output or log
+entry: plugin.py
+priority: 400
+on_failure: fail-closed
+default_on: false
+provides_ui_config: false
+permissions:
+  network: []
+  secrets: [mh_serve_secret]
+  fs: true
+  config:
+    - {key: mh_public_base, title: "Public base URL", default: "",
+       tip: "https://<your-host>/media - nginx proxies that prefix to 127.0.0.1:8087 (see the README nginx snippet). mh_sign refuses to sign while this is empty - a signed URL without a reachable base is a broken promise."}
+    - {key: mh_gc_days, title: "GC horizon, days", default: "30",
+       tip: "Blobs with no live signed URL and no use for this many days are removed by mh_gc (record + file, always audited). 30 days is a calm default; 7 for a scratch hub."}
+    - {key: mh_max_store_mb, title: "Store cap, MB", default: "512",
+       tip: "Total size of the blobs/ store. mh_register refuses loudly beyond it and mh_gc frees the oldest unreferenced blobs first - oldest first, always audited. Referenced assets (a live signed URL) are never touched."}
+    - {key: mh_sign_ttl_default_minutes, title: "Default signed-URL TTL, minutes", default: "60",
+       tip: "Default expiry for mh_sign when ttl_minutes is not passed (1-10080, i.e. up to 7 days). Short TTLs keep leaked URLs worthless - re-sign instead of evergreen links."}
+events:
+  - custom.mediahub.registered
+  - custom.mediahub.forgotten
+  - custom.mediahub.gc
+actions:
+  - name: mh_register
+    description: Register one asset {name, kind image|video|audio|doc, source path|base64|url_ref, path?/b64?/url?, mime?, tags?} - content-addressed sha256, deduped by hash
+  - name: mh_sign
+    description: Sign a public URL {asset_id or name, ttl_minutes?} into {mh.url} - urlsafe HMAC-SHA256 token, expires at exp; refuses without the serve secret
+  - name: mh_list
+    description: List assets {kind?, tag?, limit?} into {mh.assets} - newest first, no tokens, no secret material
+  - name: mh_get
+    description: One asset record {asset_id or name} into {mh.asset}
+  - name: mh_tag
+    description: Add/remove tags {asset_id or name, add?, remove?} - the tag set mh_list filters on
+  - name: mh_forget
+    description: Forget record + blob {asset_id or name} - existing signed URLs die with it (serve.py answers 404)
+  - name: mh_gc
+    description: Remove blobs unreferenced by any live signed URL and older than mh_gc_days, enforce the mh_max_store_mb cap oldest-first; always audited -> {mh.gc}
+  - name: mh_stats
+    description: Store counters {assets by kind, pointers, live signed, gc-eligible, store bytes vs cap} into {mh.stats}

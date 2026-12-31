@@ -1,7 +1,7 @@
 name: connector-guard
-version: 1.0.0
+version: 1.1.0
 api: ">=2.0"
-description: TarelGo Connector Guard — one fail-safe watchdog over the whole connector fleet (facebook/instagram/tiktok/reels/dolphin) — refusal-storm detection on the event bus, loopback bridge health probes, budgeted pool sweeps as real kernel tasks, alerts through the event bus + notify-hub with cooldown and per-connector mute, everything audited
+description: TarelGo Connector Guard — one fail-safe watchdog over the whole connector fleet (facebook/instagram/tiktok/reels/dolphin/youtube/threads/x/pinterest/linkedin) — refusal-storm detection on the event bus, loopback bridge health probes, budgeted pool sweeps as real kernel tasks, token-expiry horizons from the connectors' pool cards, alerts through the event bus + notify-hub with cooldown and per-connector mute, everything audited
 entry: plugin.py
 priority: 400
 on_failure: fail-open
@@ -17,8 +17,8 @@ permissions:
   tasks: true
   pride: true
   config:
-    - {key: guard_fleet, title: "Fleet connectors", default: "facebook-connector,instagram-connector,tiktok-connector,reels-connector,dolphin-connector",
-       tip: "Comma-separated plugin names the guard watches. Known names get pool probes (fb_accounts, ig_accounts, ...); unknown names still get event counting and storm detection. Add your future *-connector plugins here."}
+    - {key: guard_fleet, title: "Fleet connectors", default: "facebook-connector,instagram-connector,tiktok-connector,reels-connector,dolphin-connector,youtube-connector,threads-connector,x-connector,pinterest-connector,linkedin-connector",
+       tip: "Comma-separated plugin names the guard watches. Known names get pool probes (fb/ig/tt/reels/dolphin/yt/th/x/pin/li-account actions); unknown names still get event counting and storm detection. Add future *-connector plugins here."}
     - {key: guard_refusal_storm, title: "Refusal storm threshold", default: "10",
        tip: "How many failure events (refusals or webhook rejects) for ONE connector inside the storm window count as a storm and raise an alert. 10/hour is a good start - a single bad token can produce a storm fast."}
     - {key: guard_storm_window_min, title: "Storm window, minutes", default: "60",
@@ -33,6 +33,8 @@ permissions:
        tip: "How often the guard may submit one pool-status probe per connector (fb_accounts / ig_accounts / tt_accounts / reels_accounts / dolphin_status) as a REAL kernel task. 0 = sweeps off (passive event counting only)."}
     - {key: guard_probe_daily_budget, title: "Probe daily budget", default: "30",
        tip: "Max pool-probe task submissions per local day across the whole fleet. Keep it below the kernel's AIA_PLUGIN_TASKS_PER_DAY (default 50) so probes never starve your other plugin automations."}
+    - {key: guard_expiry_warn_days, title: "Token expiry horizon, days", default: "7",
+       tip: "connector-guard 1.1: the wave-4 connectors embed token_expires_at=... in their pool cards; when a token dies inside this many days (0 = watch off), a token_expiry alert fires (same cooldown + mute doors as every alert). Expired markers surface as EXPIRED on the next sweep."}
     - {key: guard_agent_id, title: "Agent id for probe/notify tasks", default: "",
        tip: "Numeric agent id that RUNS the guard's kernel tasks (pool probes, notify deliveries). Empty = the first active AIKI worker from the pride roster. The agent must be active or tasks_submit refuses."}
     - {key: guard_alert_channel, title: "notify-hub channel for alerts", default: "",
@@ -53,6 +55,18 @@ events:
   - custom.reels.webhook.rejected_bad_hmac
   - custom.reels.webhook.rejected_no_secret
   - custom.dolphin.refused
+  - custom.youtube.refused
+  - custom.youtube.webhook.rejected
+  - custom.threads.refused
+  - custom.threads.webhook.rejected_bad_hmac
+  - custom.threads.webhook.rejected_no_secret
+  - custom.x.refused
+  - custom.x.webhook.rejected_bad_hmac
+  - custom.x.webhook.rejected_no_secret
+  - custom.pinterest.refused
+  - custom.linkedin.refused
+  - custom.linkedin.webhook.rejected_bad_hmac
+  - custom.linkedin.webhook.rejected_no_secret
   - plugin.failed
   - custom.connector.guard.sweep
   - custom.connector.guard.watch

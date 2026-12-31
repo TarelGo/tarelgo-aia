@@ -1,0 +1,63 @@
+name: youtube-connector
+version: 1.0.0
+api: ">=1.4"
+description: TarelGo YouTube Connector — YouTube Data API v3 with a per-account transport switch (direct HTTPS or Dolphin Anty via a local bridge), automatic Google OAuth token refresh, an honest local quota-unit ledger (official costs), bridge-only binary uploads (resumable video + thumbnail), fail-closed PubSubHubbub ingest via the loopback bridge and canonical event parsing
+entry: plugin.py
+permissions:
+  network:
+    - www.googleapis.com
+    - oauth2.googleapis.com
+    - 127.0.0.1
+    - localhost
+  secrets:
+    - yt_accounts_json
+    - yt_tasks_json
+    - yt_bridge_token
+  fs: true
+  ingest: true
+  tasks: true
+  config:
+    - {key: yt_api_version, title: "YouTube Data API version", default: "v3",
+       tip: "YouTube Data API v3 — the only current major version. The version segment is pinned for every Data API call; the OAuth token endpoint is versionless."}
+    - {key: yt_direct_accounts_limit, title: "Direct-mode account limit", default: "1",
+       tip: "How many accounts may run in direct mode (no browser isolation) before the connector refuses. Default 1 = one trusted own channel. Pools of channels belong in dolphin mode."}
+    - {key: yt_direct_mode_policy, title: "Over-limit direct-mode policy", default: "refuse",
+       tip: "refuse = actions fail once the direct-mode account limit is exceeded (fail-closed, default). warn = the action still runs but every such call is marked risky in the journal and the event bell."}
+    - {key: yt_bridge_url, title: "YouTube bridge URL (dolphin mode)", default: "http://127.0.0.1:8082",
+       tip: "Loopback URL of the local bridge sidecar that dolphin-mode accounts use (proxy-aware API calls + resumable video upload + thumbnail bytes + PubSubHubbub handshake + CDP page jobs). Run it on the machine that hosts Dolphin Anty; see the plugin README."}
+    - {key: yt_daily_units, title: "Daily quota budget (units)", default: "9500",
+       tip: "Local guard: a call whose documented cost would cross this project-day ledger is refused (resets at local midnight). Google's ceiling is 10000 units/project/day; the default stays 500 under it. Costs: videos.insert 1600, thumbnails 50, search 100, comment writes 50, lists 1."}
+    - {key: yt_webhook_max_per_hour, title: "Webhook hourly cap", default: "60",
+       tip: "Hourly cap on ACCEPTED webhook deliveries per this plugin. PubSubHubbub redelivers refused notifications, so a transient outage never eats an event silently."}
+    - {key: yt_webhook_agent_id, title: "Agent for webhook-triggered tasks", default: "",
+       tip: "Numeric agent id that receives REAL tasks when a webhook event matches the yt_tasks_json secret. Leave empty to only journal + emit events without triggering tasks."}
+events:
+  - custom.youtube.event
+  - custom.youtube.post
+  - custom.youtube.webhook.rejected
+  - custom.youtube.refused
+actions:
+  - name: yt_publish_video
+    description: Publish a video by URL through the bridge's resumable videos.insert (title, description, tags, category, privacy, made-for-kids, Shorts hint); direct mode refuses with VIDEO_UPLOAD_REQUIRES_BRIDGE
+  - name: yt_set_thumbnail
+    description: Set a custom thumbnail for one video (bridge-only binary upload, official 2 MB ceiling); direct mode refuses with THUMBNAIL_REQUIRES_BRIDGE
+  - name: yt_read_channel
+    description: Read the connected channel (channels.list part=snippet,statistics mine=true) into {yt.channel}
+  - name: yt_read_videos
+    description: Read the uploads playlist via playlistItems.list, or run search.list (100 quota units) when a query is given; rows into {yt.videos}
+  - name: yt_read_comments
+    description: Read comment threads for one video (or the whole channel via channel_id on the account) into {yt.comments}
+  - name: yt_post_comment
+    description: Post a top-level comment (commentThreads.insert); thread id into {yt.comment}
+  - name: yt_reply_comment
+    description: Reply to one comment (comments.insert with parentId); reply id into {yt.reply}
+  - name: yt_set_moderation
+    description: Set moderation status of one comment (comments.setModerationStatus heldForReview|published|rejected, optional ban_author)
+  - name: yt_metrics
+    description: Read statistics for up to 50 videos (videos.list part=statistics) into {yt.metrics}
+  - name: yt_refresh_token
+    description: Force an access-token refresh from the account's refresh_token, cache it in the fs jail and report token_expires_at
+  - name: yt_accounts
+    description: Pool status — per-account mode, flags, token_expires_at marker, bridge health, direct-limit state and the quota ledger; tokens never shown
+  - name: yt_events_tail
+    description: Read back recent canonical webhook events from the journal into {yt.events}

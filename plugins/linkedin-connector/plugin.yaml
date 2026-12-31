@@ -1,0 +1,65 @@
+name: linkedin-connector
+version: 1.0.0
+api: ">=1.4"
+description: TarelGo LinkedIn Connector — member and organization posts, comments and reads via the official versioned REST API with a per-account transport switch (direct HTTPS or Dolphin Anty via a local bridge), automatic OAuth refresh ladder for 60-day member tokens, pinned LinkedIn-Version header, registerUpload + binary PUT image seam through the bridge, configurable local rate guards and fail-closed X-LinkedIn-Signature webhooks
+entry: plugin.py
+permissions:
+  network:
+    - api.linkedin.com
+    - 127.0.0.1
+    - localhost
+  secrets:
+    - li_accounts_json
+    - li_tasks_json
+    - li_bridge_token
+  fs: true
+  ingest: true
+  tasks: true
+  config:
+    - {key: li_version, title: "LinkedIn-Version header", default: "202406",
+       tip: "LinkedIn-Version header pinned on every /rest/ call. Pin the version your app was approved against - LinkedIn breaks behavior across versions and never invents one for you."}
+    - {key: li_bridge_url, title: "LinkedIn bridge URL (dolphin mode)", default: "http://127.0.0.1:8086",
+       tip: "Loopback URL of the local bridge sidecar that dolphin-mode accounts use (proxy-aware api.linkedin.com calls + registerUpload/binary PUT image seam + CDP page jobs). Run it on the machine that hosts Dolphin Anty; see the plugin README."}
+    - {key: li_post_per_day, title: "Post actions per day", default: "25",
+       tip: "Local guard on post actions (li_post, li_post_org, li_post_delete) per account per local day. Your real ceiling is the approved product on your LinkedIn app - no general number is published. Tune to your app's limits; LinkedIn's own throttles surface verbatim."}
+    - {key: li_comment_per_hour, title: "Comments per hour", default: "20",
+       tip: "Local guard on comments per account per hour. No official ceiling is published for comments - tune li_comment_per_hour to your app's approved product limits in the developer portal."}
+    - {key: li_direct_accounts_limit, title: "Direct-mode account limit", default: "1",
+       tip: "How many accounts may run in direct mode (no browser isolation) before the connector refuses. Default 1 = one trusted account. Pools belong in dolphin mode."}
+    - {key: li_direct_mode_policy, title: "Over-limit direct-mode policy", default: "refuse",
+       tip: "refuse = direct-mode actions fail once the account limit is exceeded (fail-closed, default). warn = the action still runs but every such call is marked risky in the journal and the event bell."}
+    - {key: li_webhook_max_per_hour, title: "Webhook hourly cap", default: "60",
+       tip: "Hourly cap on ACCEPTED webhook deliveries per this plugin. Extra deliveries are refused (LinkedIn retries them) and logged. Body cap and bearer auth are already enforced by the kernel ingest door."}
+    - {key: li_webhook_agent_id, title: "Agent for webhook-triggered tasks", default: "",
+       tip: "Numeric agent id that receives REAL tasks when a webhook event matches the li_tasks_json secret. Leave empty to only journal + emit events without triggering tasks."}
+events:
+  - custom.linkedin.event
+  - custom.linkedin.post
+  - custom.linkedin.webhook.rejected_bad_hmac
+  - custom.linkedin.webhook.rejected_no_secret
+  - custom.linkedin.refused
+actions:
+  - name: li_post
+    description: Publish a member post (commentary text + optional link or image; image needs the bridge registerUpload + binary PUT, direct mode refuses IMAGE_UPLOAD_REQUIRES_BRIDGE); guarded, audited, emits custom.linkedin.post
+  - name: li_post_org
+    description: Publish as an organization you administer (author = organization URN from li_organizations); B2B page posts; guarded, audited
+  - name: li_post_delete
+    description: Delete one post by URN (DELETE /rest/posts/{urn}); guarded and audited
+  - name: li_organizations
+    description: Organizations the member administers (organizationAuthorizations) into {li.organizations}; a denied product surfaces ACCESS_DENIED verbatim
+  - name: li_read_profile
+    description: Read /rest/people/(id=~) (id, name, vanity name, member URN) into {li.profile}
+  - name: li_read_posts
+    description: Read the member's or an organization's posts (GET /rest/posts?q=author) into {li.posts}
+  - name: li_read_comments
+    description: Read comments on one post (GET /rest/socialActions/{urn}/comments) into {li.comments}
+  - name: li_comment
+    description: Comment on one post (POST /rest/socialActions/{urn}/comments); hourly-guarded, audited
+  - name: li_metrics
+    description: Share statistics for the member or an organization, or social action counts for one post, verbatim from LinkedIn (403 surfaces ACCESS_DENIED, no fake zeros) into {li.metrics}
+  - name: li_refresh_token
+    description: Force the OAuth refresh_token grant now (normally automatic); caches the new 60-day token and its expiry in the fs jail
+  - name: li_accounts
+    description: Pool status - per-account mode, token/refresh flags, client id, member URN, app_secret flag, token_expires_at marker, bridge health, direct-limit state; tokens never shown
+  - name: li_events_tail
+    description: Read back recent canonical webhook events from the journal into {li.events}

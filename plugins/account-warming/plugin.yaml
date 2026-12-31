@@ -1,0 +1,51 @@
+name: account-warming
+version: 1.0.0
+api: ">=2.0"
+description: TarelGo Account Warming — the slow, human-shaped ladder that makes a fresh or cooling-down account look alive again. Schedules small daily action batches (a few likes, a follow, a comment, an occasional post) through the connector-scheduler's pacing ladder — dry-run first, one enrollment per platform+account, guard-storm and scheduler-failure auto-pause; no network, no tokens, nothing touches a platform directly
+entry: plugin.py
+priority: 400
+on_failure: fail-closed
+default_on: false
+provides_ui_config: false
+permissions:
+  network: []
+  secrets: []
+  fs: true
+  approvals: true
+  tasks: true
+  pride: true
+  config:
+    - {key: warm_plans_json, title: "Warm plans (JSON)", default: "",
+       tip: "The plan library: {\"fresh-tiktok\": {\"platform\": \"tiktok\", \"days\": 14, \"ladder\": [{\"day\": 1, \"steps\": [{\"action\": \"tt_like\", \"count\": 3}]}]}}. Plans are validated on sight: platform known, action schedulable, steps/day within the cap, params within 8 KB. warm_plans prints the report."}
+    - {key: warm_dry_run, title: "Dry run", default: "1",
+       tip: "1 (default) = warm_tick only PLANS today's steps and reports them — nothing is submitted. 0 = real mode: every step becomes a REAL sched_enqueue kernel task. Flipping this to 0 is a loud, journaled decision (audit line dry_run.disabled) — do it only after a few dry days look right."}
+    - {key: warm_max_steps_per_day, title: "Daily step cap", default: "12",
+       tip: "Max steps materialized per account per ladder day. Warming is deliberately small — a fresh account that suddenly posts 20 times a day looks anything but warm. Plans exceeding the cap refuse to validate."}
+    - {key: warm_window_minutes, title: "Step window, minutes", default: "90",
+       tip: "Today's steps get jittered run_at times spread over this many minutes after the tick, so the day's actions never bunch up at one exact moment. The scheduler's own pacing ladder applies on top."}
+    - {key: warm_default_agent_id, title: "Agent id for submissions", default: "",
+       tip: "Numeric agent id that RUNS the sched_enqueue submissions. Empty = the first active AIKI worker from the pride roster (the same pick the connector-scheduler makes)."}
+events:
+  - custom.warm.started
+  - custom.warm.step
+  - custom.warm.paused
+  - custom.warm.resumed
+  - custom.warm.done
+  - custom.warm.refused
+  - custom.connector.guard.storm
+  - custom.connector.sched.failed
+actions:
+  - name: warm_plans
+    description: List the plan library with the full validation report into {warm.plans} — refusals name the exact day/step that fails
+  - name: warm_apply
+    description: Enroll one account onto a named plan {plan, account, agent_id?, start_day?}; stores a plan snapshot so later config edits cannot reshape a running enrollment
+  - name: warm_tick
+    description: The daily heartbeat — roll days over, materialize today's steps (dry-run reports only; real mode submits sched_enqueue kernel tasks); summary into {warm.tick}
+  - name: warm_status
+    description: Enrollment state per account — day, steps done, status, pause reason, next materialization — into {warm.status}
+  - name: warm_pause
+    description: Pause one enrollment or all (account? or "all", reason?); paused enrollments keep their reason and resume exactly where they stopped
+  - name: warm_resume
+    description: Resume paused enrollments (account? or "all")
+  - name: warm_stop
+    description: End an enrollment for good (account) — history stays in warm.db, the plan snapshot stays audited

@@ -5,15 +5,18 @@ connector series gave the pride real posting power (facebook / instagram /
 tiktok / reels through direct or Dolphin transports, plus the Dolphin Anty
 automation itself) — this plugin is the sentinel that watches all of them
 go wrong and says so LOUDLY, while structurally never being able to take a
-run down.
+run down. **1.1** extends the watch to the whole wave-4 fleet
+(youtube / threads / x / pinterest / linkedin) and adds **token-expiry
+horizons**: the connectors embed `token_expires_at=...` in their pool
+cards, the guard parses it and shouts before the token dies, not after.
 
 Three layers of watch, from always-on to opt-in:
 
 | Layer | Cost | What it sees |
 |---|---|---|
 | **Event bus (passive)** | zero | every `custom.*.refused`, webhook `rejected_*` and kernel `plugin.failed` event of the fleet — counted per connector in a sliding window; refusal **storms** raise alerts |
-| **Bridge probes** | loopback GETs | the local bridge sidecars (ports 8078–8081 for fb/ig/tt/reels) answer or they don't — optional, loopback-only, refused at load if you aim it anywhere else |
-| **Pool sweeps** | real kernel tasks | the connectors' own status actions (`fb_accounts`, `ig_accounts`, `tt_accounts`, `reels_accounts`, `dolphin_status`) run inside the kernel and report pool health back — opt-in, budgeted per day |
+| **Bridge probes** | loopback GETs | the local bridge sidecars (ports 8078–8086: fb/ig/tt/reels/yt/th/x/pin/li) answer or they don't — optional, loopback-only, refused at load if you aim it anywhere else |
+| **Pool sweeps** | real kernel tasks | the connectors' own status actions (`fb_accounts`, `ig_accounts`, `tt_accounts`, `reels_accounts`, `dolphin_status`, `yt_accounts`, `th_accounts`, `x_accounts`, `pin_accounts`, `li_accounts`) run inside the kernel and report pool health back — opt-in, budgeted per day |
 
 Alerts go out through three doors at once: the **event bus** (always),
 **notify-hub** (when you name a channel — Telegram / Discord / SMTP /
@@ -69,7 +72,12 @@ a crashed watchdog degrades visibly and never blocks a run.
      {"name": "facebook",  "url": "http://127.0.0.1:8078/health"},
      {"name": "instagram", "url": "http://127.0.0.1:8079/health"},
      {"name": "tiktok",    "url": "http://127.0.0.1:8080/health"},
-     {"name": "reels",     "url": "http://127.0.0.1:8081/health"}
+     {"name": "reels",     "url": "http://127.0.0.1:8081/health"},
+     {"name": "youtube",   "url": "http://127.0.0.1:8082/health"},
+     {"name": "threads",   "url": "http://127.0.0.1:8083/health"},
+     {"name": "x",         "url": "http://127.0.0.1:8084/health"},
+     {"name": "pinterest", "url": "http://127.0.0.1:8085/health"},
+     {"name": "linkedin",  "url": "http://127.0.0.1:8086/health"}
    ]
    ```
 4. Give the fleet a Patrol binding: a task whose tree is a single
@@ -131,7 +139,9 @@ observed, no sweep yet) / `watch` (some failure events, under threshold) /
 | `custom.connector.guard.muted` | a mute was applied or lifted |
 
 Kinds of alerts: `storm_refusals`, `storm_webhooks`, `bridge_down`,
-`sweep_fail`.
+`sweep_fail`, `token_expiry` (1.1 — a pool card's `token_expires_at=`
+marker falls inside `guard_expiry_warn_days`, default 7; an already-expired
+marker surfaces as `EXPIRED`).
 
 ## The intended Trail
 
@@ -164,6 +174,11 @@ same alert to your phone without any trail at all.
 - **Many connectors?** Add future `*-connector` names to `guard_fleet`:
   unknown names get full event counting and storm detection; add a probe
   mapping in a next release (or via a PR) for pool sweeps.
+- **A token is about to die?** The wave-4 connectors publish their expiry
+  in every pool card; when it enters the horizon the guard fires
+  `token_expiry` ONCE per cooldown window. Fix the token, run a
+  `guard_check {probe_pool: true}` — the next green sweep refreshes the
+  marker and the alert stays quiet.
 
 ## Security notes
 
@@ -181,5 +196,11 @@ same alert to your phone without any trail at all.
 - Wave 1 — `facebook-connector`, `dolphin-connector` (`1.3.3-fbdolphin`)
 - Wave 2 — `instagram-connector`, `tiktok-connector`, `reels-connector`,
   `dolphin-connector` 1.1.0 (`1.4.0-igtkreels`)
-- Wave 3 — `connector-guard` (this plugin) and `connector-scheduler`
-  (anti-burst posting queues with per-account pacing) — you are here.
+- Wave 3 — `connector-guard` (this plugin, 1.0) and `connector-scheduler`
+  (anti-burst posting queues with per-account pacing)
+  (`1.5.0-guardsched`) — you are here.
+- Wave 4 — `youtube-connector`, `threads-connector`, `x-connector`,
+  `pinterest-connector`, `linkedin-connector`, `media-asset-hub` and
+  `account-warming` (`1.6.0-wave4`); this plugin ships as **1.1.0** — the
+  five new probes, the extended failure vocabulary and the token-expiry
+  horizons.

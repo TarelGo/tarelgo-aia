@@ -1,0 +1,65 @@
+name: threads-connector
+version: 1.0.0
+api: ">=1.4"
+description: TarelGo Threads Connector — publish/reply/read/hide on Meta Threads via the official Threads API (graph.threads.net only) with a per-account transport switch (direct HTTPS or Dolphin Anty via a local bridge), the strict container flow with status polling, honest quota reads from /me/threads_publishing_limit, short-to-long token exchange with refresh-before-expiry tracking, rate guards and fail-closed X-Hub-Signature-256 webhooks
+entry: plugin.py
+permissions:
+  network:
+    - graph.threads.net
+    - 127.0.0.1
+    - localhost
+  secrets:
+    - th_accounts_json
+    - th_tasks_json
+    - th_bridge_token
+  fs: true
+  ingest: true
+  tasks: true
+  config:
+    - {key: th_api_version, title: "Threads API version", default: "v1.0",
+       tip: "Graph version pinned for every call. v1.0 is the current Threads API major version; every endpoint (container flow, reads, token exchange, quota) lives on graph.threads.net."}
+    - {key: th_bridge_url, title: "Threads bridge URL (dolphin mode)", default: "http://127.0.0.1:8083",
+       tip: "Loopback URL of the local bridge sidecar that dolphin-mode accounts use (proxy-aware graph.threads.net calls + CDP page jobs + webhook handshake). Run it on the machine that hosts Dolphin Anty; see the plugin README."}
+    - {key: th_daily_calls, title: "Daily API-call budget per account", default: "2400",
+       tip: "Local honesty guard: max connector-issued Graph calls per account per 24h. Meta documents a 24h rolling API-call and publish window per app+account - tune th_daily_calls to your app's actual numbers in the developer portal; the connector also surfaces Meta's own throttling verbatim."}
+    - {key: th_webhook_max_per_hour, title: "Webhook hourly cap", default: "60",
+       tip: "Hourly cap on ACCEPTED webhook deliveries per this plugin. Extra deliveries are refused (Meta retries them) and logged. Body cap and bearer auth are already enforced by the kernel ingest door."}
+    - {key: th_webhook_agent_id, title: "Agent for webhook-triggered tasks", default: "",
+       tip: "Numeric agent id that receives REAL tasks when a webhook event matches the th_tasks_json secret. Leave empty to only journal + emit events without triggering tasks."}
+    - {key: th_container_poll_seconds, title: "Container poll interval, seconds", default: "10",
+       tip: "How often the connector polls a media container's status_code while it is being processed (FINISHED -> publish). Publishing earlier is the classic container-not-finished refusal - the poll loop makes that impossible."}
+    - {key: th_container_timeout_seconds, title: "Container wait timeout, seconds", default: "300",
+       tip: "Max seconds to wait for a container to reach FINISHED before failing with CONTAINER_TIMEOUT. Containers live a while server-side, but a stuck one is not worth waiting longer than a few minutes in a tree run."}
+    - {key: th_direct_accounts_limit, title: "Direct-mode account limit", default: "1",
+       tip: "How many accounts may run in direct mode (no browser isolation) before the connector refuses. Default 1 = one trusted account. Pools belong in dolphin mode."}
+    - {key: th_direct_mode_policy, title: "Over-limit direct-mode policy", default: "refuse",
+       tip: "refuse = direct-mode actions fail once the account limit is exceeded (fail-closed, default). warn = the action still runs but every such call is marked risky in the journal and the event bell."}
+events:
+  - custom.threads.event
+  - custom.threads.post
+  - custom.threads.webhook.rejected_bad_hmac
+  - custom.threads.webhook.rejected_no_secret
+  - custom.threads.refused
+actions:
+  - name: th_publish
+    description: Publish a text post, image, video or carousel through the strict container flow (create -> poll to FINISHED -> threads_publish); returns the post id and permalink
+  - name: th_reply
+    description: Publish a reply (TEXT container with reply_to aimed at the target thread id) through the same poll-then-publish flow
+  - name: th_read_profile
+    description: Read the connected profile (/me fields id, username, threads_profile_picture_url, threads_biography) into {th.profile}
+  - name: th_read_threads
+    description: Read the account's published threads (/me/threads) into {th.threads} with optional fields/limit
+  - name: th_read_replies
+    description: Read the account's replies (/me/replies) into {th.replies} with optional fields/limit/reverse
+  - name: th_read_conversation
+    description: Read the conversation under one post (/{media-id}/conversation) into {th.conversation}
+  - name: th_hide
+    description: Hide or unhide one reply (POST /{reply-id}/manage hide=true|false)
+  - name: th_quota
+    description: Read the ACTUAL /me/threads_publishing_limit response into {th.quota} - keys echoed verbatim, no hardcoded quota claims
+  - name: th_refresh_token
+    description: Refresh before expiry (th_refresh_token grant) or exchange a short-lived token for a long-lived one (th_exchange_token + app_secret); token_expires_at tracked in the fs-jail cache
+  - name: th_accounts
+    description: Pool status - per-account mode, flags, bridge health, direct-limit state and the token_expires_at marker; tokens never shown
+  - name: th_events_tail
+    description: Read back recent canonical webhook events from the journal into {th.events}

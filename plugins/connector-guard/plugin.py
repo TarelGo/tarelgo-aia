@@ -86,6 +86,11 @@ FLEET_PROBES = {
     "tiktok-connector": "tt_accounts",
     "reels-connector": "reels_accounts",
     "dolphin-connector": "dolphin_status",
+    "youtube-connector": "yt_accounts",
+    "threads-connector": "th_accounts",
+    "x-connector": "x_accounts",
+    "pinterest-connector": "pin_accounts",
+    "linkedin-connector": "li_accounts",
 }
 SUBSCRIBED_EVENTS = (
     "custom.facebook.refused",
@@ -101,11 +106,29 @@ SUBSCRIBED_EVENTS = (
     "custom.reels.webhook.rejected_bad_hmac",
     "custom.reels.webhook.rejected_no_secret",
     "custom.dolphin.refused",
+    "custom.youtube.refused",
+    "custom.youtube.webhook.rejected",
+    "custom.threads.refused",
+    "custom.threads.webhook.rejected_bad_hmac",
+    "custom.threads.webhook.rejected_no_secret",
+    "custom.x.refused",
+    "custom.x.webhook.rejected_bad_hmac",
+    "custom.x.webhook.rejected_no_secret",
+    "custom.pinterest.refused",
+    "custom.linkedin.refused",
+    "custom.linkedin.webhook.rejected_bad_hmac",
+    "custom.linkedin.webhook.rejected_no_secret",
     "plugin.failed",
 )
 EVENT_NS_RE = re.compile(r"^custom\.([a-z0-9_-]+)\.(refused|webhook\.rejected_)")
 
-ALERT_KINDS = ("storm_refusals", "storm_webhooks", "bridge_down", "sweep_fail")
+ALERT_KINDS = ("storm_refusals", "storm_webhooks", "bridge_down",
+               "sweep_fail", "token_expiry")
+
+# Pool cards of the wave-4 connectors embed token_expires_at=<ISO> in their
+# summaries; the guard parses that marker (1.1) and raises a token_expiry
+# alert when the token dies inside the horizon (expired counts as "now").
+TOKEN_HORIZON_RE = re.compile(r"token_expires_at=(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)")
 
 _lock = threading.Lock()
 
@@ -552,6 +575,38 @@ def _submit_sweep(state: dict, connector: str) -> tuple[bool, str]:
     return True, "probe task submitted"
 
 
+def _check_token_horizon(state: dict, connector: str, text: str) -> None:
+    """connector-guard 1.1: parse the token_expires_at=<ISO> marker the
+    wave-4 connectors embed in their pool cards and raise a token_expiry
+    alert when the token dies inside the horizon. An already-expired
+    marker alerts ONCE, labelled EXPIRED (the next green sweep with a
+    fresh marker quiets it); an unparseable marker never alerts;
+    guard_expiry_warn_days = 0 disables the watch entirely."""
+    days = TARELGO.cfg_int("guard_expiry_warn_days", 7, 0, 365)
+    if not days or not text:
+        return
+    match = TOKEN_HORIZON_RE.search(text)
+    if not match:
+        return
+    expires = match.group(1)
+    entry = (state.get("sweeps") or {}).get(connector) or {}
+    entry["token_expires_at"] = expires
+    try:
+        exp_ts = time.mktime(time.strptime(expires, "%Y-%m-%dT%H:%M:%SZ")) \
+            - time.timezone
+        days_left = (exp_ts - _now()) / 86400.0
+    except (ValueError, OverflowError, OSError):
+        return
+    if days_left > days:
+        return
+    left = ("EXPIRED" if days_left <= 0
+            else f"{int(days_left) + (1 if days_left % 1 else 0)}d left")
+    fire_alert("token_expiry", connector,
+               f"{connector} token dies inside the {days}d horizon "
+               f"({left}, expires_at={expires})",
+               {"expires_at": expires, "days_left": round(days_left, 1)})
+
+
 def _finalize_sweeps(state: dict) -> None:
     """Poll the in-flight probes through ctx.tasks_status and record the
     outcomes. Run statuses: ok / fail / waiting / running (kernel)."""
@@ -582,17 +637,22 @@ def _finalize_sweeps(state: dict) -> None:
         run = runs[0]
         status = str(run.get("status") or "")
         if status == "ok":
+            card_text = str(run.get("result") or run.get("detail") or "")
             entry.update({"state": "ok", "ts": _now(),
                           "finished": run.get("finished_at") or "",
-                          "summary": "pool status action ran clean",
+                          "summary": (_clip(card_text, 200)
+                                      or "pool status action ran clean"),
                           "last_poll_error": ""})
             TARELGO.stats["probes_finalized"] += 1
+            _check_token_horizon(state, connector, card_text)
         elif status in ("fail", "error"):
+            err_text = str(run.get("error") or "pool status action failed")
             entry.update({"state": "failed", "ts": _now(),
-                          "summary": _clip(run.get("error")
-                                           or "pool status action failed", 200),
+                          "summary": _clip(err_text, 200),
                           "last_poll_error": ""})
             TARELGO.stats["probes_finalized"] += 1
+            _check_token_horizon(state, connector,
+                                 str(run.get("result") or "") + " " + err_text)
             fire_alert("sweep_fail", connector,
                        f"pool probe failed on {connector}: "
                        f"{entry.get('summary')}", {"task_id": task_id})
