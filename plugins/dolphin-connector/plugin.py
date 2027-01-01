@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — dolphin-connector: Dolphin Anty browser profiles
 (Plugin API 1.2, v1.1.0).
 

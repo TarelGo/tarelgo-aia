@@ -1,5 +1,7 @@
 # eval-runner — Trial (the eval harness)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 ![status: bundled plugin](https://img.shields.io/badge/tarelgo_aia-bundled_plugin-blue)
 
 **Trial** answers the one question every prompt, model or plugin change begs:

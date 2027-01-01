@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — reddit-publisher: submissions via the official Reddit
 OAuth API (Plugin API 1.2).
 

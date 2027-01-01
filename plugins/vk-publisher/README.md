@@ -1,5 +1,7 @@
 # vk-publisher
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 **TarelGo VK Publisher** — content publishing on VKontakte via the
 classic `wall.post`: group and user walls, posting as the group,
 attachments, and `publish_date` for scheduled posts (the seed of a

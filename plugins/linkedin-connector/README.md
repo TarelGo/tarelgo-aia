@@ -1,5 +1,7 @@
 # linkedin-connector (LinkedIn for TarelGo AIA)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 LinkedIn via the official versioned REST API for the connector family:
 member and **organization (B2B page)** posts, profile/organization reads,
 comments, share statistics, the full 60-day token lifecycle and

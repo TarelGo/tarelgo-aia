@@ -1,6 +1,6 @@
 name: connector-guard
 version: 1.1.0
-api: ">=2.0"
+api: ">=2.1"
 description: TarelGo Connector Guard — one fail-safe watchdog over the whole connector fleet (facebook/instagram/tiktok/reels/dolphin/youtube/threads/x/pinterest/linkedin) — refusal-storm detection on the event bus, loopback bridge health probes, budgeted pool sweeps as real kernel tasks, token-expiry horizons from the connectors' pool cards, alerts through the event bus + notify-hub with cooldown and per-connector mute, everything audited
 entry: plugin.py
 priority: 400

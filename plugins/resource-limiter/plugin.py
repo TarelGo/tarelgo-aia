@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — resource-limiter v1.0 (Plugin API 2.0, default ON).
 
 The resource governor of the security wave (Wave S2). Vulnerability

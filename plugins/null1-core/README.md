@@ -1,5 +1,7 @@
 # null1-core — the NULL1 flight deck (the entity-centric log viewer)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Every entity of TarelGo AIA carries ONE global identifier — its NULL1
 (`NULL1-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-C`, issued exactly once by
 [temple](../temple)). And everything the pride does lands in

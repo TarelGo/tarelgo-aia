@@ -32,6 +32,48 @@ class HubError(RuntimeError):
         self.message = message
 
 
+# ------------------------------------------------------------ hub health
+# v1.3.3 graceful degradation contract: the hub being DOWN must never
+# break the node — discovery serves the cached copy with an honest stale
+# mark, and the health indicator walks unavailable -> fresh -> stale.
+_health_state = "unavailable"
+
+
+def _emit(event: str, data: dict) -> None:
+    """One event-bus emission; never raises (observations must not hurt)."""
+    try:
+        from .plugins import events as _events
+        _events.emit(event, data)
+    except Exception:  # noqa: BLE001 — a missing bus must not hurt the client
+        pass
+
+
+def _health_mark_ok() -> None:
+    """A successful hub touch: the state is fresh again."""
+    global _health_state
+    if _health_state != "fresh":
+        db.event("info", "federation", f"hub health: {_health_state} -> fresh")
+    _health_state = "fresh"
+
+
+def _health_fail() -> None:
+    """A failed hub touch: fresh -> stale (announced once); a node that
+    never reached the hub stays 'unavailable'."""
+    global _health_state
+    if _health_state == "fresh":
+        _health_state = "stale"
+        db.event("warn", "federation",
+                 "hub health: fresh -> stale — serving cached federation state")
+        _emit("federation.stale", {"state": "stale"})
+
+
+def health_state() -> dict:
+    """The hub health indicator: {'state': 'fresh' | 'stale' |
+    'unavailable'} plus the last successful touch timestamp."""
+    return {"state": _health_state,
+            "last_ok": int(float(db.kv_get("hub_last_heartbeat", "0") or 0))}
+
+
 def _post(url: str, payload: dict, timeout: float = JOIN_TIMEOUT) -> dict:
     try:
         r = httpx.post(url, json=payload, timeout=timeout,
@@ -150,8 +192,16 @@ def heartbeat(hub_url: str | None = None) -> dict | None:
         return None
     base = (hub_url or fed["hub_url"]).rstrip("/")
     env = make_envelope("heartbeat", federation_id=fed["tgf"], to_tga=fed["federation_core_tga"])
-    body = _post(base + "/hub/v1/heartbeat", env)
+    try:
+        body = _post(base + "/hub/v1/heartbeat", env)
+    except HubError as exc:
+        _health_fail()
+        if exc.status == 403 or "revok" in f"{exc.code} {exc.message}".lower():
+            # the hub evicted this node — announce it loudly (README-FEDERATION.md)
+            _emit("federation.revoked", {"tgf": fed["tgf"], "code": exc.code})
+        raise
     db.kv_set("hub_last_heartbeat", str(int(time.time())))
+    _health_mark_ok()
     return body
 
 
@@ -186,12 +236,37 @@ def discovery(hub_url: str | None = None, force: bool = False) -> dict:
         cached = db.kv_get("hub_discovery_cache", "")
         if cached:
             return json.loads(cached)
-    r = _get(base + "/hub/v1/discovery.json")
-    if r.status_code != 200:
-        raise HubError(r.status_code, "discovery_failed", f"HTTP {r.status_code}")
-    doc = r.json()
+    try:
+        r = _get(base + "/hub/v1/discovery.json")
+        if r.status_code != 200:
+            raise HubError(r.status_code, "discovery_failed", f"HTTP {r.status_code}")
+        doc = r.json()
+    except HubError as exc:
+        return _stale_or_raise(base, exc)
+    doc.pop("_stale", None)
+    doc.pop("_last_verified", None)
     db.kv_set("hub_discovery_cache", json.dumps(doc, ensure_ascii=False))
     db.kv_set("hub_discovery_ts", str(int(time.time())))
+    _health_mark_ok()
+    return doc
+
+
+def _stale_or_raise(base: str, exc: HubError) -> dict:
+    """The discovery promise: any hub failure falls back to the last
+    cached copy with an honest _stale/_last_verified mark; with no cache
+    at all the error is loud and federation.unavailable fires (no hang,
+    no silent freshness)."""
+    cached = db.kv_get("hub_discovery_cache", "")
+    if not cached:
+        _health_fail()
+        _emit("federation.unavailable", {"hub": base, "error": exc.message})
+        raise exc
+    doc = json.loads(cached)
+    doc["_stale"] = True
+    doc["_last_verified"] = int(float(db.kv_get("hub_discovery_ts", "0") or 0))
+    _health_fail()
+    db.event("warn", "federation",
+             f"discovery failed ({exc.code}) — serving the cached copy as _stale")
     return doc
 
 

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — memory-guard v1.0 (Plugin API 2.0, Wave S4).
 
 The part1 spec: poisoned long-term memory is a delayed injection. In

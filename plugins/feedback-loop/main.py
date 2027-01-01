@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — feedback-loop: the "published -> what came back" loop.
 
 Two levels in one plugin, both read-only toward the world:

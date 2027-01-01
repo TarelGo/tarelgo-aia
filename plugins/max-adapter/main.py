@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — max-adapter (free community plugin).
 
 TarelGo AIA adapter for the MAX messenger Bot API (platform-api2.max.ru).

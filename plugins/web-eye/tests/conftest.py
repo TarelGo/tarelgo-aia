@@ -104,7 +104,7 @@ def eye():
 
 @pytest.fixture()
 def ctx(eye):
-    fake = FakeCtx(secrets={"WEBEYE_BRIDGE_TOKEN": "tok"})
+    fake = FakeCtx(secrets={"webeye_bridge_token": "tok"})
     fake._cfg["we_domain_allowlist"] = "booking.*, *.example.com"
     fake._cfg["we_bridge_url"] = "http://127.0.0.1:8795"
     eye.TARELGO.bind(fake)

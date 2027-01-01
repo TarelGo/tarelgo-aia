@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — null1-core v1.0 (Plugin API 2.0, opt-in).
 
 The NULL1 flight deck: the entity-centric VIEWER and RETENTION MANAGER of

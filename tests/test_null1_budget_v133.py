@@ -1,3 +1,8 @@
+"""
+STATUS: acceptance spec for the PLANNED NULL1 budget wave (null1-core 1.1:
+null1_usage / null1_limit_set / null1_limit_get + resource-limiter
+integration). The feature has NOT shipped yet, so this suite is NOT part
+of CI — it runs locally only and becomes a CI gate the day the wave lands.
 """TarelGo AIA v1.3.3 — per-NULL1 budgets suite (null1-core 1.1 + resource-limiter 1.1).
 
 Covers the TZ acceptance items for "Per-NULL1 hard-limиты":

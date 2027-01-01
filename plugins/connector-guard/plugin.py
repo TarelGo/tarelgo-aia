@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — connector-guard plugin v1.0.0 (Plugin API 2.x, free pack).
 
 The fleet watchdog. One fail-safe sentinel over the whole connector family

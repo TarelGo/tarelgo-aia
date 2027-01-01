@@ -1,5 +1,7 @@
 # connector-guard (Connector Fleet Watchdog for TarelGo AIA)
 
+**Version:** 1.1.0 · **License:** MIT · **Author:** TarelGo
+
 One **fail-safe watchdog** over the whole connector family. Wave 3 of the
 connector series gave the pride real posting power (facebook / instagram /
 tiktok / reels through direct or Dolphin transports, plus the Dolphin Anty

@@ -402,6 +402,12 @@ def _main() -> None:
             ok, detail = _dispatch(ctx, module, op, payload)
         except PermissionError as exc:
             ok, detail = False, f"refused: {exc}"
+        except MemoryError:
+            # RLIMIT_AS breach: this address space is compromised — die on
+            # the spot instead of answering from broken memory (fail-loud).
+            # The parent sees the EOF, sets death_reason and marks the
+            # plugin degraded; the kernel itself never feels it.
+            os._exit(9)
         except BaseException as exc:  # noqa: BLE001 — reply, never die silently
             ok, detail = False, f"{type(exc).__name__}: {str(exc)[:300]}"
         _out({"id": req_id, "ok": bool(ok), "detail": str(detail)[:2000]})

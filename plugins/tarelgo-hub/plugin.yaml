@@ -1,6 +1,6 @@
 name: tarelgo-hub
-version: 1.2.0
-api: ">=1.2"
+version: 1.2.2
+api: ">=2.1"
 description: "TarelGo Hub / Federation actions for Action Trees: federation state, member list, hub discovery, signed heartbeat. Ships disabled — enable from the Plugins page."
 entry: plugin.py
 permissions:
@@ -29,6 +29,9 @@ actions:
 - name: hub_heartbeat
   description: "Send one signed heartbeat to the upstream hub now."
   function: action_hub_heartbeat
+- name: hub_health
+  description: "The hub health indicator (graceful degradation): fresh / stale / unavailable for a joined node, local-only otherwise — answers even when the hub is down."
+  function: action_hub_health
 priority: 500
 hooks: []
 events: []

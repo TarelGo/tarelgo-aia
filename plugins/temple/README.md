@@ -1,5 +1,7 @@
 # Temple — memory & reincarnation for TarelGo AIA
 
+**Version:** 2.0.0 · **License:** MIT · **Author:** TarelGo
+
 **Your agents' memory lives where you decide: local SQLite by default, the legacy Discourse carrier, or any endpoint you trust.**
 
 Temple is the pride's memory plane and its ritual space. Every agent (AIA

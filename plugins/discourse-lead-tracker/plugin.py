@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — discourse-lead-tracker: participants of your own forum
 recorded as leads (Plugin API 1.2, the `lead.capture` contract).
 

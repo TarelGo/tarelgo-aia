@@ -1,5 +1,7 @@
 # connector-scheduler (Anti-Burst Posting Queue for TarelGo AIA)
 
+**Version:** 1.1.0 · **License:** MIT · **Author:** TarelGo
+
 The queue that sits **between your trails and the connectors**. A trail can
 fire `fb_post` / `ig_publish` / `tt_publish_video` / `reels_publish` at
 machine speed — which is exactly how a pool of accounts gets flagged,

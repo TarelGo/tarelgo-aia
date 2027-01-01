@@ -127,7 +127,7 @@ def test_route_bad_mode(at):
 
 def test_mapbox_route(at, ctx):
     ctx._cfg["atlas_provider"] = "mapbox"
-    ctx._secrets["ATLAS_MAPBOX_TOKEN"] = "mbtok"
+    ctx._secrets["atlas_mapbox_token"] = "mbtok"
     ctx.queue({"ok": True, "status": 200, "text": json.dumps(
         {"routes": [{"distance": 5200, "duration": 800}]})})
     ok, card = at.maps_route({"from": "55.75,37.62", "to": "55.73,37.60"})
@@ -138,7 +138,7 @@ def test_mapbox_route(at, ctx):
 
 def test_google_places(at, ctx):
     ctx._cfg["atlas_provider"] = "google"
-    ctx._secrets["ATLAS_GOOGLE_KEY"] = "gkey"
+    ctx._secrets["atlas_google_key"] = "gkey"
     ctx.queue({"ok": True, "status": 200, "text": json.dumps({"places": [
         {"displayName": {"text": "Tverskaya 1"}, "formattedAddress": "Moscow, Tverskaya, 1",
          "location": {"latitude": 55.76, "longitude": 37.61}}]})})
@@ -150,7 +150,7 @@ def test_google_places(at, ctx):
 
 def test_amap_search(at, ctx):
     ctx._cfg["atlas_provider"] = "amap"
-    ctx._secrets["ATLAS_AMAP_KEY"] = "akey"
+    ctx._secrets["atlas_amap_key"] = "akey"
     ctx.queue({"ok": True, "status": 200, "text": json.dumps({"pois": [
         {"name": "外滩", "address": "上海市黄浦区", "location": "121.49,31.24"}]})})
     ok, card = at.places_search({"query": "外滩"})
@@ -160,7 +160,7 @@ def test_amap_search(at, ctx):
 
 def test_yandex_geocode(at, ctx):
     ctx._cfg["atlas_provider"] = "yandex"
-    ctx._secrets["ATLAS_YANDEX_KEY"] = "ykey"
+    ctx._secrets["atlas_yandex_key"] = "ykey"
     ctx.queue({"ok": True, "status": 200, "text": json.dumps({"response": {
         "GeoObjectCollection": {"featureMember": [{"GeoObject": {
             "metaDataProperty": {"GeocoderMetaData": {"text": "Moscow, Tverskaya, 1"}},
@@ -173,7 +173,7 @@ def test_yandex_geocode(at, ctx):
 
 def test_2gis_search(at, ctx):
     ctx._cfg["atlas_provider"] = "2gis"
-    ctx._secrets["ATLAS_2GIS_KEY"] = "gkey2"
+    ctx._secrets["atlas_2gis_key"] = "gkey2"
     ctx.queue({"ok": True, "status": 200, "text": json.dumps({"result": {"items": [
         {"name": "Store", "address_name": "Lenina Street", "geometry": {"center": "37.6,55.75"}}]}})})
     ok, card = at.places_search({"query": "store"})

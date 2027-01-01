@@ -1,5 +1,7 @@
 # facebook-connector (Facebook Connector for TarelGo AIA)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Publishes, reads and replies on Facebook through **Graph API v27.0** with a
 **per-account transport switch**:
 

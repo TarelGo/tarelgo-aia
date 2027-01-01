@@ -1,6 +1,6 @@
 name: threads-connector
 version: 1.0.0
-api: ">=1.4"
+api: ">=2.1"
 description: TarelGo Threads Connector — publish/reply/read/hide on Meta Threads via the official Threads API (graph.threads.net only) with a per-account transport switch (direct HTTPS or Dolphin Anty via a local bridge), the strict container flow with status polling, honest quota reads from /me/threads_publishing_limit, short-to-long token exchange with refresh-before-expiry tracking, rate guards and fail-closed X-Hub-Signature-256 webhooks
 entry: plugin.py
 permissions:

@@ -1,5 +1,7 @@
 # instagram-connector (Instagram Connector for TarelGo AIA)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Publishes, reads, replies and messages on Instagram through the **official
 Instagram APIs** with a **per-account transport switch**:
 

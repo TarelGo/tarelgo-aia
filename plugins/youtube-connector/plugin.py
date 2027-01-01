@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — youtube-connector: YouTube Data API v3 with a per-account
 transport switch and an honest local quota ledger (Plugin API 1.4).
 

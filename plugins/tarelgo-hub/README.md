@@ -1,5 +1,7 @@
 # tarelgo-hub (Plugin API >= 1.2)
 
+**Version:** 1.2.2 · **License:** MIT · **Author:** TarelGo
+
 TarelGo Hub / Federation bridge for Action Trees — the plugin face of the
 AIA **1.2.0 Federation Core**. Ships **disabled**: enable it from
 **Settings -> Plugins** once the federation network is on

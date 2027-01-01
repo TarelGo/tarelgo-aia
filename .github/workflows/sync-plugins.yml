@@ -1,0 +1,73 @@
+# Sync the plugin pack from tarelgo-aia-plugins (the pack source of
+# truth) into this repo's plugins/ + pack docs, then commit & push.
+#
+# Triggers:
+#   - repository_dispatch "plugins-updated" (sent by the pack repo on
+#     push to its main branch — needs the PACK_SYNC_PAT secret THERE)
+#   - workflow_dispatch (manual "Run workflow" button)
+#   - weekly schedule as the safety net (Mondays 03:17 UTC)
+#
+# The pack repo may also bump PLUGINS.md / PLUGIN_API.md / the plugin
+# screenshots — all of those are pack-owned and copied verbatim.
+
+name: sync-plugins
+
+on:
+  repository_dispatch:
+    types: [plugins-updated]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pull the pack and copy it in
+        run: |
+          git clone --depth 1 https://github.com/TarelGo/tarelgo-aia-plugins.git /tmp/pack
+          echo "pack head: $(git -C /tmp/pack rev-parse --short HEAD)"
+          rsync -a --delete /tmp/pack/plugins/ plugins/
+          mkdir -p docs/screenshots
+          rsync -a --delete /tmp/pack/docs/screenshots/plugins/ docs/screenshots/plugins/
+          cp /tmp/pack/PLUGINS.md PLUGINS.md
+          cp /tmp/pack/PLUGIN_API.md PLUGIN_API.md
+
+      - name: Catalog consistency check (pack ↔ docs)
+        run: |
+          pip install pyyaml --quiet
+          python3 - <<'PY'
+          import pathlib, re, yaml
+          disk = {}
+          for mf in sorted(pathlib.Path("plugins").glob("*/plugin.yaml")):
+              y = yaml.safe_load(mf.read_text(encoding="utf-8")) or {}
+              if y.get("name") == mf.parent.name:
+                  disk[y["name"]] = str(y.get("version", ""))
+          n = len(disk)
+          rows = set(re.findall(r"^\| \*\*`([a-z0-9-]+)`\*\*",
+                                pathlib.Path("PLUGINS.md").read_text(encoding="utf-8"), re.M))
+          missing = sorted(set(disk) - rows)
+          assert not missing, f"PLUGINS.md has no row for: {missing}"
+          readme = pathlib.Path("README.md").read_text(encoding="utf-8")
+          m = re.search(r"Full catalog of (\d+) bundled plugins", readme)
+          assert m and int(m.group(1)) == n, \
+              f"README says {m and m.group(1)}, disk has {n}"
+          print(f"catalog ok: {n} plugins, README + PLUGINS.md agree")
+          PY
+
+      - name: Commit + push (skips cleanly when nothing changed)
+        run: |
+          git config user.name "TarelGo Pack Sync"
+          git config user.email "pack-sync@users.noreply.github.com"
+          git add plugins docs/screenshots/plugins PLUGINS.md PLUGIN_API.md
+          if git diff --cached --quiet; then
+            echo "pack unchanged — nothing to sync"
+            exit 0
+          fi
+          git commit -m "chore(plugins): sync from tarelgo-aia-plugins@$(git -C /tmp/pack rev-parse --short HEAD)"
+          git push

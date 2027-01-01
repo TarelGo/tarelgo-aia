@@ -240,6 +240,14 @@ SANDBOX_ON = env("AIA_SANDBOX", "1") == "1"
 SANDBOX_MAX_MB = max(32, int(env("AIA_SANDBOX_MAX_MB", "256")))     # RLIMIT_AS
 SANDBOX_CPU_SEC = max(2, int(env("AIA_SANDBOX_CPU_SEC", "60")))     # RLIMIT_CPU
 SANDBOX_FSIZE_MB = max(1, int(env("AIA_SANDBOX_FSIZE_MB", "64")))   # RLIMIT_FSIZE
+# v1.3.3 contract names (tests and docs read these; AIA_PLUGIN_SANDBOX*
+# wins when set, otherwise the values above apply):
+PLUGIN_SANDBOX_ON = env("AIA_PLUGIN_SANDBOX",
+                        "1" if SANDBOX_ON else "0") == "1"
+PLUGIN_SANDBOX_MEMORY_MB = max(32, int(env("AIA_PLUGIN_SANDBOX_MEMORY_MB",
+                                           str(SANDBOX_MAX_MB))))
+PLUGIN_SANDBOX_CPU_SEC = max(2, int(env("AIA_PLUGIN_SANDBOX_CPU_SEC",
+                                        str(SANDBOX_CPU_SEC))))
 # v0.6.0 (API 2.0): security hook chain. Every security plugin hook answers
 # within the same budget as ordinary hooks; a chain is a sequence of such
 # calls, so AIA_SECURITY_HOOK_TIMEOUT keeps each ONE bounded. The event bus

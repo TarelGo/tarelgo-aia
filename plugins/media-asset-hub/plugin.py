@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — media-asset-hub plugin v1.0.0 (Plugin API 2.x, free pack).
 
 The signed-URL seam for the connector fleet. Every URL-based media upload in

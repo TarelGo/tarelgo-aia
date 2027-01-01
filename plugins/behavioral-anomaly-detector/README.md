@@ -1,5 +1,7 @@
 # behavioral-anomaly-detector — the drift sensor
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Learns how every agent **actually behaves** — which tools it runs, in what
 order, which hosts `http_call` touches, how wide a run bursts — and flags the
 deviations: an unfamiliar tool, an unseen transition, a brand-new host, a
@@ -44,3 +46,14 @@ profile keeps refreshing, legitimate drift quietly becomes the new normal.
 
 Ships **default on** (Wave S3 security set). Observe-only by design: it
 never blocks anything — it makes drift visible.
+
+## Usage
+
+Enable the plugin on the **Plugins** page, grant the secrets,
+then call its actions from a run (action surface declared in
+`plugin.yaml`):
+
+```text
+anomaly_profile — The behavioral profile for one agent (or all): tools, transitions, hosts, events -> facts.anomaly_profile.
+anomaly_reset — Wipe the stored behavioral profile (fresh learning window) -> facts.anomaly_reset.
+```

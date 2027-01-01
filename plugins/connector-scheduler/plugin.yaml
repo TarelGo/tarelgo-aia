@@ -1,6 +1,6 @@
 name: connector-scheduler
 version: 1.1.0
-api: ">=2.0"
+api: ">=2.1"
 description: TarelGo Connector Scheduler — anti-burst posting queues for the connector fleet — per-account pacing, per-platform hourly caps, per-account daily caps, quiet hours and jitter before every release, optional per-job HITL approval, retries with backoff, dedupe against double-posting; every release is a REAL kernel task with a full Journal trace
 entry: plugin.py
 priority: 400

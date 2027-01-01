@@ -1,5 +1,7 @@
 # x-connector (X / Twitter Connector for TarelGo AIA)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Reads, posts, replies, likes, follows and uploads media on **X (Twitter)**
 through the **official OAuth 2.0 APIs** with a **per-account engine
 switch**:

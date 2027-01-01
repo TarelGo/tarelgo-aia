@@ -1,5 +1,7 @@
 # whatsapp-adapter — WhatsApp Cloud API transport for TarelGo AIA
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Free community plugin for [TarelGo AIA](https://github.com/TarelGo/tarelgo-aia).
 Thin kernel, thick plugins: this adapter implements the kernel transport
 contract without touching the kernel.

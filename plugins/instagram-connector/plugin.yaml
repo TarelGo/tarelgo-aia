@@ -1,6 +1,6 @@
 name: instagram-connector
 version: 1.0.0
-api: ">=1.4"
+api: ">=2.1"
 description: TarelGo Instagram Connector — publish/read/reply/DM via the official Instagram APIs with a per-account transport switch (direct HTTPS or Dolphin Anty via a local bridge), strict container publishing with polling, rate guards, fail-closed webhooks and canonical AgentEvent parsing
 entry: plugin.py
 permissions:

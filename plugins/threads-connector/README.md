@@ -1,5 +1,7 @@
 # threads-connector (Threads Connector for TarelGo AIA)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Publishes, replies, reads and moderates on Meta **Threads** through the
 **official Threads API** with a **per-account transport switch**:
 

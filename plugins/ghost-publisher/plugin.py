@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — ghost-publisher: posts through the Ghost Admin API
 (Plugin API 1.2).
 

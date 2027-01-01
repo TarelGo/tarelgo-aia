@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — task-composer plugin (Plugin API 1.3, free pack).
 
 The PROMPT-PLUGIN: complex tasks from a fuzzy goal, in two halves that

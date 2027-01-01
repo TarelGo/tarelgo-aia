@@ -1,5 +1,7 @@
 # media-asset-hub (The Signed-URL Seam for TarelGo AIA)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 The store that sits **between your files and the connectors' URL-based media
 uploads**. Every connector in the pack takes a public `image_url` /
 `media_url` when it publishes: `ig_publish` pulls the image, `pin_create`

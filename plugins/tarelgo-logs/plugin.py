@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — tarelgo-logs v1.2: the pride's flight recorder.
 
 Everything the pride does, in ONE greppable place. v1.2 turns the plugin

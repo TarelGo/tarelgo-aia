@@ -41,6 +41,13 @@ class LoadedPlugin:
         self.ctx = ctx
         self.host = host   # SandboxHost when spec.sandbox is true, else None
 
+    @property
+    def sandbox(self):
+        """The sandbox handle under its contract name (v1.3.3): the same
+        object as `.host` — a SandboxHost for out-of-process plugins,
+        None for the classic in-process path."""
+        return self.host
+
 
 class PluginManager:
     def __init__(self):
@@ -171,6 +178,7 @@ class PluginManager:
                 "summary": p["description"],
                 "actions": [a["name"] for a in p["actions"]],
                 "default_on": bool(p.get("default_on", False)),
+                "sandbox": bool(p.get("sandbox", False)),
             })
         return out
 
@@ -202,6 +210,18 @@ class PluginManager:
             host = None
             module = None
             sandboxed = bool(p.get("sandbox"))
+            if sandboxed and not getattr(config, "PLUGIN_SANDBOX_ON", True):
+                # v1.3.3 fail-loud rule: sandbox: true is an explicit admin
+                # choice — with the subsystem off the load REFUSES (a loud,
+                # audited refusal), it never falls back to in-process.
+                events_mod.emit(sandbox_mod.EV_REFUSED,
+                                {"plugin": name, "reason": "AIA_PLUGIN_SANDBOX=0"})
+                self._set_row(name, status="error",
+                              error="fail-closed refusal: sandbox: true but "
+                                    "AIA_PLUGIN_SANDBOX=0 — no in-process fallback")
+                return False, ("fail-closed refusal: plugin declares sandbox: "
+                               "true but the sandbox subsystem is off "
+                               "(AIA_PLUGIN_SANDBOX=0) — no in-process fallback")
             if sandboxed and p["hooks"]:
                 self._set_row(name, status="error",
                               error="sandbox plugins cannot declare hooks "
@@ -477,10 +497,10 @@ class PluginManager:
                     {"action": action, "params": params or {},
                      "run_ctx": sandbox_mod.jsonable(run_ctx)},
                     timeout=config.PLUGIN_ACTION_TIMEOUT_S)
-                if not ok and host.death_reason:
+                if not ok and (host.death_reason or not host.alive):
                     # the child died mid-call (wall clock / rlimit / crash)
                     self._mark_degraded(owner,
-                                        f"sandbox process died: {host.death_reason}")
+                                        f"sandbox process died: {host.death_reason or 'no heartbeat (EOF)'}")
                     return False, f"plugin '{owner}' sandbox failed: {detail}"
                 return bool(ok), detail
             try:

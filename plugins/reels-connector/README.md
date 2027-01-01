@@ -1,5 +1,7 @@
 # reels-connector (Instagram Reels Connector for TarelGo AIA)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Focused Instagram **Reels** work — publish, like, comment, insights —
 through the **official Graph API** with a **per-account transport
 switch**:

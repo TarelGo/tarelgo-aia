@@ -1,5 +1,7 @@
 # tiktok-connector (TikTok Connector for TarelGo AIA)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Publishes, reads metrics, receives signed webhooks and performs social
 actions on TikTok through the **official Content Posting API** with a
 **per-account transport switch**:

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — files-io: a small, sandboxed scratchpad for the pride.
 
 Drafts between tree steps, prompt libraries, simple CSV handoffs — stored

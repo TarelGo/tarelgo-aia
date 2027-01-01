@@ -1,5 +1,7 @@
 # multimodal-preprocessor — hidden text in media, before the prompt
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Pulls the hidden text out of media and documents **before** it reaches a
 prompt: PNG `tEXt`/`iTXt`/`zTXt` metadata chunks, JPEG `COM` segments, GIF
 comments, SVG text nodes and comments, HTML comments and hidden elements, and
@@ -40,3 +42,13 @@ The extracted text is screened with the same injection-pattern families as
 
 Ships **default on** (Wave S4 security finale). Pair it with a `store` flow
 and `memory-guard` covers the second half of the delayed-injection story.
+
+## Usage
+
+Enable the plugin on the **Plugins** page, grant the secrets,
+then call its actions from a run (action surface declared in
+`plugin.yaml`):
+
+```text
+mm_extract — Extract the hidden text layer of a file from the fs jail or an absolute allowlisted path -> facts.mm_text/facts.mm_findi
+```

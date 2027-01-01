@@ -221,7 +221,13 @@ def parse(path) -> dict:
 
     default_on = bool(data.get("default_on", False))
     provides_ui_config = bool(data.get("provides_ui_config", False))
-    sandbox = bool(data.get("sandbox", False))   # API 2.3 (v1.3.3)
+    sb_raw = data.get("sandbox", False)            # API 2.3 (v1.3.3)
+    if not isinstance(sb_raw, bool):
+        raise PluginSpecError(
+            'sandbox must be a boolean (true = out-of-process subprocess); '
+            'a quoted string like sandbox: "false" is refused — fail-loud '
+            'instead of a silent truthy conversion')
+    sandbox = sb_raw
     if sandbox and hooks:
         raise PluginSpecError(
             "sandbox: true plugins cannot declare hooks — the hook chain "

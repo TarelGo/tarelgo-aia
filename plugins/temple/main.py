@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 # -*- coding: utf-8 -*-
 """
 Temple — the memory & reincarnation plugin (TarelGo AIA, Plugin API 2.0+), v2.0.0.

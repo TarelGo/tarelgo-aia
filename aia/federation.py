@@ -64,12 +64,27 @@ def transport() -> str:
     return t if t in ("direct", "relay", "mesh") else "direct"
 
 
+_relay_warned = False
+
+
 def check_transport(t: str | None = None) -> str:
+    """The honest transport check: mesh is refused outright (2.0.0+ item);
+    relay has no infrastructure in 1.x, so it degrades LOUDLY to direct —
+    one deduped warning, then plain HTTPS everywhere (never a silent
+    501/stub)."""
+    global _relay_warned
     t = (t or transport()).strip().lower()
     if t == "mesh":
         # TGF: mesh transport is a 2.0.0+ item; every 1.x build refuses it.
         raise NotImplementedError("hub transport 'mesh' is not implemented "
                                   "(available in a later release)")
+    if t == "relay":
+        if not _relay_warned:
+            _relay_warned = True
+            db.event("warn", "federation",
+                     "TARELGO_HUB_TRANSPORT=relay — no relay ships in 1.x, "
+                     "falling back to direct")
+        return "direct"
     return t
 
 

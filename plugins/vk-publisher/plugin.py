@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — vk-publisher: content publishing on VKontakte
 (Plugin API 1.2).
 

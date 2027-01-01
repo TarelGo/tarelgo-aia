@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """ways-pro — TarelGo Ways Pro, the Ways Hub actions (v1.3.0).
 
 Ships INSTALLED and DISABLED (default_on: false), exactly like the other

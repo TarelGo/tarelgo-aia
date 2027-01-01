@@ -1,5 +1,7 @@
 # sigil-directory — NULL1 Directory (the white pages of the pride)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Every entity of TarelGo AIA carries ONE global identifier — its NULL1
 (`NULL1-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-C`, Crockford Base32 + a mod-37
 check character), issued exactly once by [temple](../temple). The directory
@@ -63,3 +65,17 @@ Admin panel → **Settings → Plugins** → enable `sigil-directory`. Works
 out of the box next to temple 3.1 (no keys, no endpoints). For patrol
 trees: `sigil_dir_stats` → `sigil_dir_list` → publish the summary where
 your humans read it.
+
+## Usage
+
+Enable the plugin on the **Plugins** page, grant the secrets,
+then call its actions from a run (action surface declared in
+`plugin.yaml`):
+
+```text
+sigil_dir_list — Каталог NULL1-сущностей: фильтры class (PRM|HNT|ADV|EXT|SQD|TRL) и q (по agent_id/NULL1), сортировка по последней активн
+sigil_dir_show — Одна запись каталога: по NULL1 или agent_id — класс, счётчики store/denial, first/last seen
+sigil_dir_stats — Здоровье каталога: всего NULL1, по классам, суммы store/denial/import, cap
+sigil_dir_forget — Скрыть запись каталога (confirm='FORGET'); NULL1 остаётся у Temple, скрывается только строка наблюдателя
+sigil_dir_export — Снимок каталога в JSON (ключ sigil, значение NULL1-...) в exports/
+```

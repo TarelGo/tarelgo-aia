@@ -1,5 +1,7 @@
 # plugin-supply-chain-guard — the supply-chain watcher
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Pins a SHA-256 fingerprint of every loaded plugin's **manifest + entry file**
 at first sight (`hashes.json` in the fs jail) and re-checks on every
 `plugin.loaded` event: a silent plugin change between restarts is exactly how
@@ -42,3 +44,14 @@ It cannot un-load a plugin (the kernel owns loading) — it makes the change
 
 Ships **default on** (Wave S4 security finale). After a deliberate plugin
 update, run `supply_repin` — that is the whole update ceremony.
+
+## Usage
+
+Enable the plugin on the **Plugins** page, grant the secrets,
+then call its actions from a run (action surface declared in
+`plugin.yaml`):
+
+```text
+supply_report — The pinned fingerprint: per plugin — manifest hash, entry hash, permission review verdict, drift status -> facts.supply_
+supply_repin — Re-pin the current fingerprints (accept the drift deliberately after review) -> facts.supply_repin.
+```

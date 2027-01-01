@@ -1,5 +1,10 @@
 # Changelog — feedback-loop
 
+
+## 1.0.0 — 2026-12-31
+
+- Contract & metadata refresh for the 14-point plugin audit:
+  api >=2.1, Version/License/Author block, copyright headers.
 All notable changes to this plugin are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 

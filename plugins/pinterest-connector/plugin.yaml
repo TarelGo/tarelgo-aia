@@ -1,6 +1,6 @@
 name: pinterest-connector
 version: 1.0.0
-api: ">=1.4"
+api: ">=2.1"
 description: TarelGo Pinterest Connector — create/read/delete pins and boards via the official Pinterest v5 API with a per-account transport switch (direct HTTPS or Dolphin Anty via a local bridge), automatic OAuth refresh ladder, binary image route through the bridge, configurable local rate guards and honest refusals (no ingest — Pinterest has no general webhooks)
 entry: plugin.py
 permissions:

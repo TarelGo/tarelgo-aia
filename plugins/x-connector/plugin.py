@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — x-connector: X (Twitter) via the official OAuth 2.0 APIs
 with a per-account engine switch (Plugin API 1.4).
 

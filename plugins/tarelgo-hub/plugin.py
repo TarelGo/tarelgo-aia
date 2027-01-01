@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """tarelgo-hub — TarelGo Hub / Federation actions for Action Trees (v1.2.0).
 
 Thin read-mostly bridge: the federation + hub logic lives in the kernel
@@ -107,3 +109,17 @@ def action_hub_heartbeat(params, run_ctx):
         return False, "not joined to any remote hub — nothing to heartbeat"
     return _ok(f"heartbeat ok — {body.get('federation_name')} answered, "
                f"{body.get('members_count')} member(s)")
+
+
+def action_hub_health(params, run_ctx):
+    """The hub health indicator (v1.3.3 graceful degradation): fresh /
+    stale / unavailable for a joined node, 'local only' otherwise. Never
+    dials the hub — it renders the last known state only."""
+    fed = federation.joined_federation()
+    if not fed:
+        return _ok("Federation: local only — no upstream hub joined; "
+                   "health tracking is not needed")
+    from aia import hub_client as _hc
+    st = _hc.health_state()["state"]
+    return _ok(f"Federation: {fed.get('federation_name')} ({fed.get('tgf')}) "
+               f"— hub health: {st}")

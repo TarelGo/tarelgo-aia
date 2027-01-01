@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — tiktok-connector: TikTok via the official Content Posting
 API with a per-account transport switch (Plugin API 1.4).
 

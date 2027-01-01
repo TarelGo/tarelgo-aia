@@ -1,5 +1,7 @@
 # TarelGo Logs v1.2 — the pride's flight recorder
 
+**Version:** 1.2.1 · **License:** MIT · **Author:** TarelGo
+
 **TarelGo Logs** gives the pride a memory it can grep — and since v1.2 it
 records EVERYTHING, not only what trees choose to write. One rotated
 JSONL stream holds both kinds of records:

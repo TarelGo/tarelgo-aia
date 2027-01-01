@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — session-isolation-guard v1.0 (Plugin API 2.0, S4).
 
 The part2 spec (2.2): in a multi-tenant/multi-session deployment the

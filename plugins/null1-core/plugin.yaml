@@ -1,6 +1,6 @@
 name: null1-core
 version: 1.0.0
-api: ">=2.0"
+api: ">=2.1"
 description: >
   NULL1 Core — the entity-centric flight deck of the pack's logs: the
   VIEWER and RETENTION MANAGER around the tarelgo-logs recorder. It rides

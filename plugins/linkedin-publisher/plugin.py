@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — linkedin-publisher: feed posts via the LinkedIn versioned
 REST API (Plugin API 1.2).
 

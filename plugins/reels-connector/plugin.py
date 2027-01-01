@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — reels-connector: focused Instagram Reels work with a
 per-account transport switch (Plugin API 1.4).
 

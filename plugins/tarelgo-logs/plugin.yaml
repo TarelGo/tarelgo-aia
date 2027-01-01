@@ -1,6 +1,6 @@
 name: tarelgo-logs
 version: 1.2.1
-api: ">=2.0"
+api: ">=2.1"
 description: >
   TarelGo Logs v1.2 — the pride's flight recorder. Everything in ONE
   greppable JSONL place: explicit tree events (level/tag/message) AND the

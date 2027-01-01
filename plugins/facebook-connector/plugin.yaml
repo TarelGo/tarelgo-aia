@@ -1,6 +1,6 @@
 name: facebook-connector
 version: 1.0.0
-api: ">=1.4"
+api: ">=2.1"
 description: TarelGo Facebook Connector — publish/read/reply via Graph API v27.0 with a per-account transport switch (direct HTTP or Dolphin Anty profile through a local bridge), X-Hub-Signature-256-verified webhooks, canonical AgentEvent parsing, rate-limit backoff and loud fail-closed refusals
 entry: plugin.py
 permissions:

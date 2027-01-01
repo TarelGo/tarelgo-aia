@@ -1,5 +1,7 @@
 # dolphin-connector (Dolphin Anty Connector for TarelGo AIA)
 
+**Version:** 1.1.0 · **License:** MIT · **Author:** TarelGo
+
 Manages **Dolphin Anty** browser profiles through the Anty **Local API**
 (default `http://127.0.0.1:3001`, available while the desktop app is
 running and authorized) and hands running profiles to CDP consumers.

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — telegram-comments: replies in a channel's discussion
 group via the Bot API (Plugin API 1.2).
 

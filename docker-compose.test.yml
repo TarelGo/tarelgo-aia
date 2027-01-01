@@ -12,13 +12,15 @@
 # env is missing, so CI stays green without Docker.
 #
 # Honesty note: Discourse has no tiny official "web-ready" image — this stack
-# uses the Bitnami packaging (turnkey, maintained upstream) purely as the
-# test carrier. The production deploy recipe stays the official one
+# uses the Bitnami packaging (turnkey) purely as the test carrier. Bitnami
+# discontinued the VERSIONED images on Docker Hub in Aug 2025 (bitnami/discourse:3
+# is gone), so the stack now rides bitnamilegacy/discourse:3.5.0 — the frozen
+# but working carrier. The production deploy recipe stays the official one
 # (docs/quickstart.md); nothing in the product depends on Bitnami.
 
 services:
   discourse:
-    image: bitnami/discourse:3
+    image: bitnamilegacy/discourse:3.5.0
     ports:
       - "8080:8080"
     environment:
@@ -37,7 +39,7 @@ services:
       start_period: 180s
 
   postgres:
-    image: docker.io/bitnami/postgresql:16
+    image: docker.io/bitnamilegacy/postgresql:16
     environment:
       - POSTGRESQL_PASSWORD=temple_test_pass
       - POSTGRESQL_DATABASE=discourse

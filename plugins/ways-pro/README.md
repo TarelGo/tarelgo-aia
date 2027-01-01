@@ -1,5 +1,7 @@
 # ways-pro — the Ways Hub actions (AIA 1.3.0)
 
+**Version:** 1.3.0 · **License:** MIT · **Author:** TarelGo
+
 External participants (`tgw_`) of the TarelGo Federation. **Ships installed
 and disabled** — enable it on the Plugins page.
 
@@ -67,3 +69,18 @@ All doors answer `503 ways_closed` unless
 `TARELGO_GATE_AI_PROXY_URL`.
 
 Wire protocol and the security model: [README-WAYS.md](../README-WAYS.md).
+
+## Usage
+
+Enable the plugin on the **Plugins** page, grant the secrets,
+then call its actions from a run (action surface declared in
+`plugin.yaml`):
+
+```text
+ways_status — Ways card: doors state, client counts, quotas, routes_configured.
+ways_invite — Issue a one-shot steward invitation (kind, redirect_uri, scopes). The token is shown once.
+ways_clients — List external clients: tgw_, kind, status, scopes, usage, keys.
+ways_revoke — Kill-switch: revoke a grant (client + keys + token families, ledger record).
+ways_ledger — Usage ledger of ways calls: latency, via=direct|gate_ai_proxy.
+ways_test — Validate the route table config (data-only; no network dialed).
+```

@@ -1,5 +1,7 @@
 # tool-call-policy-enforcer — deterministic policy on every tool call
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Enforces declarative policy on **every tool call before execution** — no
 second LLM, nothing to talk around. Rules per action (and a global `*`
 fallback): allowed request hosts, allowed methods, path prefixes, forbidden
@@ -44,3 +46,13 @@ ghost params the LLM invented beyond the action's schema are stripped
 
 Ships **default on** with an empty policy (zero defaults, full
 compatibility). Write the policy, watch the report, then flip to `enforce`.
+
+## Usage
+
+Enable the plugin on the **Plugins** page, grant the secrets,
+then call its actions from a run (action surface declared in
+`plugin.yaml`):
+
+```text
+enforcer_report — Summarize the last enforcer decisions (in-memory window): blocked / cleaned / flagged counts by action -> facts.enforcer
+```

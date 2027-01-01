@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — threads-connector: Meta Threads via the official Threads
 API with a per-account transport switch (Plugin API 1.4).
 

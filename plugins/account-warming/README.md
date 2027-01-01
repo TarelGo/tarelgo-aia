@@ -1,5 +1,7 @@
 # account-warming (Human-Like Account Warm-Up for TarelGo AIA)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 The slow ladder that makes a fresh (or cooling-down) account look alive
 again: a few likes, a follow, a comment, the occasional post — spread over
 days at gently growing volume. This plugin SCHEDULES the ladder and never

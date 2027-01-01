@@ -1,5 +1,7 @@
 # youtube-connector (YouTube Connector for TarelGo AIA)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Publishes, reads, comments and moderates on YouTube through the **official
 YouTube Data API v3** with a **per-account transport switch**:
 

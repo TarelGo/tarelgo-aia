@@ -86,7 +86,8 @@ _EVENT_QUEUE_CAP = 100
 _EVENT_CALL_TIMEOUT_S = 5
 
 # Auditable lifecycle signals (security-audit 1.3 subscribes to these).
-EV_LAUNCHED = "custom.sandbox.launched"
+EV_LAUNCHED = "custom.sandbox.spawned"      # v1.3.3 contract name
+EV_REFUSED = "custom.sandbox.refused"       # fail-closed load refusal
 EV_KILLED = "custom.sandbox.killed"
 EV_LIMIT = "custom.sandbox.limit_exceeded"
 
@@ -102,8 +103,8 @@ class SandboxDead(RuntimeError):
 def available() -> tuple[bool, str]:
     """Can this instance run sandbox plugins at all? Fail-loud pairing:
     load() refuses sandbox plugins with the returned reason."""
-    if not config.SANDBOX_ON:
-        return False, "the sandbox subsystem is off (AIA_SANDBOX=0)"
+    if not getattr(config, "PLUGIN_SANDBOX_ON", True):
+        return False, "the sandbox subsystem is off (AIA_PLUGIN_SANDBOX=0)"
     if os.name != "posix":
         return False, f"unsupported platform {os.name!r} (POSIX only)"
     try:
@@ -179,8 +180,10 @@ class SandboxHost:
         if not ok:
             raise SandboxUnavailable(why)
         hosts = self.spec.get("permissions", {}).get("network") or []
-        mem_mb = max(32, int(config.SANDBOX_MAX_MB))
-        cpu_sec = max(2, int(config.SANDBOX_CPU_SEC))
+        mem_mb = max(32, int(getattr(config, "PLUGIN_SANDBOX_MEMORY_MB",
+                                     config.SANDBOX_MAX_MB)))
+        cpu_sec = max(2, int(getattr(config, "PLUGIN_SANDBOX_CPU_SEC",
+                                     config.SANDBOX_CPU_SEC)))
         fsize_mb = max(1, int(config.SANDBOX_FSIZE_MB))
         argv = [sys.executable, "-I", str(CHILD),
                 str(config.PLUGINS_DIR / self.name),

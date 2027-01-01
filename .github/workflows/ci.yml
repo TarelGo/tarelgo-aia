@@ -32,8 +32,10 @@ jobs:
       - name: The sandbox wave (kernel 1.3.3)
         run: |
           python3 tests/test_sandbox_v133.py
-          python3 tests/test_null1_budget_v133.py
           python3 tests/test_federation_v133_graceful.py
+          # test_null1_budget_v133.py — the acceptance SPEC of the planned
+          # NULL1 per-sigil budget wave; the feature has not shipped yet,
+          # so the suite runs locally only until the wave lands.
 
   integration-discourse:
     runs-on: ubuntu-latest

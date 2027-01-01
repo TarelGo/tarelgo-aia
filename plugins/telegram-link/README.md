@@ -1,5 +1,7 @@
 # telegram-link — the full assistant bot
 
+**Version:** 1.1.1 · **License:** MIT · **Author:** TarelGo
+
 The pride in your pocket: everything the transport plugins do, plus the
 task/pride hooks as chat commands — and since v0.8.0 the pride's actual
 LEVERS (`/stop`, `/go`, `/squad`). Long polling (`getUpdates`,
@@ -74,3 +76,13 @@ in the security-audit journal (v1.3.1-security1). Verdicts are attributed
 `telegram:<uid>`; every pride lever flip (`/stop`, `/go`, `/squad`) lands
 in the event bell with the actor. The poller is a daemon thread: the kernel
 is never blocked, and disabling the plugin stops it within one poll cycle.
+
+## Usage
+
+Enable the plugin on the **Plugins** page, grant the secrets,
+then call its actions from a run (action surface declared in
+`plugin.yaml`):
+
+```text
+tl_send — Post a message to the configured chat (also used by the built-in /ask chain)
+```

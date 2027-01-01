@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — eval-runner (Trial) v1.0 (Plugin API 2.1).
 
 The eval harness of the pride. It answers the one question every prompt,

@@ -1,6 +1,6 @@
 name: x-connector
 version: 1.0.0
-api: ">=1.4"
+api: ">=2.1"
 description: TarelGo X (Twitter) Connector — the official OAuth 2.0 APIs (API v2 + v1.1 chunked media) with a per-account engine switch (api or Dolphin Anty via a local bridge), automatic short-token refresh from the PKCE refresh token, honest local tier budgets, ACTION_SCOPE_MISSING/ACTION_REQUIRES_DOLPHIN engine matrix and fail-closed X-Twitter-Webhooks-Signature verification
 entry: plugin.py
 permissions:

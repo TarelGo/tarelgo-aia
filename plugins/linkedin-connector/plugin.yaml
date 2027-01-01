@@ -1,6 +1,6 @@
 name: linkedin-connector
 version: 1.0.0
-api: ">=1.4"
+api: ">=2.1"
 description: TarelGo LinkedIn Connector — member and organization posts, comments and reads via the official versioned REST API with a per-account transport switch (direct HTTPS or Dolphin Anty via a local bridge), automatic OAuth refresh ladder for 60-day member tokens, pinned LinkedIn-Version header, registerUpload + binary PUT image seam through the bridge, configurable local rate guards and fail-closed X-LinkedIn-Signature webhooks
 entry: plugin.py
 permissions:

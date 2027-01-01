@@ -1,6 +1,6 @@
 name: youtube-connector
 version: 1.0.0
-api: ">=1.4"
+api: ">=2.1"
 description: TarelGo YouTube Connector — YouTube Data API v3 with a per-account transport switch (direct HTTPS or Dolphin Anty via a local bridge), automatic Google OAuth token refresh, an honest local quota-unit ledger (official costs), bridge-only binary uploads (resumable video + thumbnail), fail-closed PubSubHubbub ingest via the loopback bridge and canonical event parsing
 entry: plugin.py
 permissions:

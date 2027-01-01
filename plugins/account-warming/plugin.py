@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — account-warming plugin v1.0.0 (Plugin API 2.x, free pack).
 
 The slow ladder that makes a fresh (or cooling-down) account look alive

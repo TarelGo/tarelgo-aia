@@ -1,6 +1,6 @@
 name: tiktok-connector
 version: 1.0.0
-api: ">=1.4"
+api: ">=2.1"
 description: TarelGo TikTok Connector — Content Posting API publishing, metrics, signed webhooks and social actions ONLY via Dolphin Anty profiles — automatic 24h token refresh from the 365-day refresh token, per-class rate guards and fail-closed TikTok-Signature verification
 entry: plugin.py
 permissions:

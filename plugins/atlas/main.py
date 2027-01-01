@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — atlas plugin v1.0.0 (Plugin API 2.x, free pack).
 
 The mapreader of the pride. "Show New Year fairs on the map", "Find a
@@ -339,7 +341,7 @@ def _osrm_route(frm, to, mode) -> dict:
 
 
 def _mapbox_route(frm, to, mode) -> dict:
-    token = TARELGO.secret("ATLAS_MAPBOX_TOKEN")
+    token = TARELGO.secret("atlas_mapbox_token")
     profile = {"driving": "driving", "walking": "walking", "bike": "cycling"}.get(mode, "driving")
     url = (f"https://api.mapbox.com/directions/v5/mapbox/{profile}/"
            f"{frm[1]},{frm[0]};{to[1]},{to[0]}"
@@ -370,7 +372,7 @@ def _resolve_point(params: dict, key: str):
 
 
 def _google_search(params: dict) -> list:
-    key = TARELGO.secret("ATLAS_GOOGLE_KEY")
+    key = TARELGO.secret("atlas_google_key")
     body = {"textQuery": _clip(params.get("query"), QUERY_MAX),
             "maxResultCount": _limit(params)}
     near = _near_latlon(params)
@@ -392,7 +394,7 @@ def _google_search(params: dict) -> list:
 
 
 def _amap_search(params: dict) -> list:
-    key = TARELGO.secret("ATLAS_AMAP_KEY")
+    key = TARELGO.secret("atlas_amap_key")
     url = (f"https://restapi.amap.com/v3/place/text?key={key}"
            f"&keywords={quote(_clip(params.get('query'), QUERY_MAX))}"
            f"&offset={_limit(params)}")
@@ -405,7 +407,7 @@ def _amap_search(params: dict) -> list:
 
 
 def _yandex_geocode(params: dict) -> dict:
-    key = TARELGO.secret("ATLAS_YANDEX_KEY")
+    key = TARELGO.secret("atlas_yandex_key")
     q = _clip(params.get("query"), QUERY_MAX)
     url = (f"https://geocode-maps.yandex.ru/1.x/?apikey={key}"
            f"&geocode={quote(q)}&format=json&results=1")
@@ -421,7 +423,7 @@ def _yandex_geocode(params: dict) -> dict:
 
 
 def _2gis_search(params: dict) -> list:
-    key = TARELGO.secret("ATLAS_2GIS_KEY")
+    key = TARELGO.secret("atlas_2gis_key")
     url = (f"https://catalog.api.2gis.com/3.0/items?q={quote(_clip(params.get('query'), QUERY_MAX))}"
            f"&key={key}&size={_limit(params)}")
     data = _get(TARELGO.ctx.http("GET", url, timeout=20), "2gis search")

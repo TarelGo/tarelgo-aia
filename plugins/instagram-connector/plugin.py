@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — instagram-connector: Instagram via the official APIs with a
 per-account transport switch (Plugin API 1.4).
 

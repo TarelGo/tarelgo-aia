@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — brand-mention-listener: keyword listening over configured
 feeds (Plugin API 1.2, the `mention.listen` contract).
 

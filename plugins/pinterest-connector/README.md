@@ -1,5 +1,7 @@
 # pinterest-connector (Pinterest Connector for TarelGo AIA)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Creates, reads and deletes **pins and boards** through the **official
 Pinterest v5 API** with a **per-account transport switch**:
 

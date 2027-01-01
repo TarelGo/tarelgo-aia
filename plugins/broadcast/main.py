@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — broadcast: one draft, one verdict, every publisher.
 
 A composer plugin, NOT a transport. It reuses the pack's existing publishers

@@ -1,6 +1,6 @@
 name: account-warming
 version: 1.0.0
-api: ">=2.0"
+api: ">=2.1"
 description: TarelGo Account Warming — the slow, human-shaped ladder that makes a fresh or cooling-down account look alive again. Schedules small daily action batches (a few likes, a follow, a comment, an occasional post) through the connector-scheduler's pacing ladder — dry-run first, one enrollment per platform+account, guard-storm and scheduler-failure auto-pause; no network, no tokens, nothing touches a platform directly
 entry: plugin.py
 priority: 400

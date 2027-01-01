@@ -1,6 +1,6 @@
 name: temple
 version: 2.0.0
-api: ">=2.0"
+api: ">=2.1"
 description: >
   Temple — the memory & reincarnation plugin of TarelGo AIA: agents keep
   long-term memory over ONE dumb four-op carrier contract (put / scan /
@@ -47,7 +47,7 @@ permissions:
     - {key: allow_cross_agent_write, title: "Allow cross-agent write", default: "false", tip: "false (рекомендуется) — store/export/import/consolidate/verify работают ТОЛЬКО со своей памятью. true — разрешает запись в память другого агента и temple_gift (осознанный риск)."}
     - {key: search_backend, title: "Search backend", default: "sqlite-fts", tip: "sqlite-fts — локальный FTS5 индекс; без FTS5 в системе — автоматический LIKE-fallback; none — поиск Discourse (полный текст + ресинк топиков)."}
     - {key: max_fragment_kb, title: "Max fragment KB", default: "32", tip: "Лимит размера одного фрагмента памяти."}
-    - {key: max_fragments_per_agent, title: "Max fragments per agent", default: "5000"}
+    - {key: max_fragments_per_agent, title: "Max fragments per agent", default: "5000", tip: "Лимит фрагментов памяти на одного агента — защита от неограниченного роста store; старые фрагменты не удаляются автоматически, консолидируйте вручную."}
     - {key: max_import_items, title: "Max import items", default: "2000", tip: "Максимум фрагментов в одном импорте — защита от гигантских снимков внутри таймаута действия."}
     - {key: batch_size, title: "Batch size", default: "50", tip: "Пачка записей за один проход при import (после каждой — пауза 1 c для rate-limit Discourse)."}
     - {key: redaction, title: "DLP redaction", default: "true", tip: "Вырезать секреты/PII перед записью (рекурсивно, только строковые значения). Секреты — только secret_refs, не значения."}

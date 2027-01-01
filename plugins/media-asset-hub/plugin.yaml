@@ -1,6 +1,6 @@
 name: media-asset-hub
 version: 1.0.0
-api: ">=2.0"
+api: ">=2.1"
 description: TarelGo Media Asset Hub — the signed-URL seam for URL-based media uploads across the connector fleet — content-addressed asset store (sha256 blobs + SQLite assets.db inside the fs jail), three honest register modes (path/base64 content-addressed, url_ref pointer-only), expiring signed URLs (urlsafe HMAC-SHA256 tokens), a dependency-free serve.py sidecar behind nginx, dedupe with use_count, tags, forget, gc with a store cap; the serve secret never appears in any output or log
 entry: plugin.py
 priority: 400

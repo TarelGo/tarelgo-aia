@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — pinterest-connector: Pinterest via the official v5 API
 with a per-account transport switch (Plugin API 1.4).
 

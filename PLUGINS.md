@@ -1,11 +1,11 @@
-# Bundled Plugins — full catalog (80)
+# Bundled Plugins — full catalog (112)
 
 Every plugin is free, bundled with the core, and disabled until you enable it on the **Plugins** page. Capabilities are declared per manifest; secrets are Fernet-encrypted; every config field has a hover tooltip in the panel.
 
 Plugin contract (API 2.1): [docs/PLUGIN_API.md](docs/PLUGIN_API.md).  
 Skill contracts: [docs/SKILL_CONTRACTS.md](docs/SKILL_CONTRACTS.md).
 
-**Contents:** [Security](#security-default-on) · [Channels & approvals](#channels--approvals) · [Cross-publishing & feedback](#cross-publishing--feedback) · [Publishers](#publishers) · [Connectors & browser automation](#connectors--browser-automation) · [Commenters](#commenters) · [Listeners & research](#listeners--research) · [Forum bridge](#forum-bridge) · [Code hosting](#code-hosting) · [Credentials & quality](#credentials--quality) · [Onboarding & composition](#onboarding--composition) · [Observability](#observability) · [Protocol](#protocol) · [Reference](#reference)
+**Contents:** [Security](#security-default-on) · [Channels & approvals](#channels--approvals) · [Cross-publishing & feedback](#cross-publishing--feedback) · [Publishers](#publishers) · [Connectors & browser automation](#connectors--browser-automation) · [Commenters](#commenters) · [Listeners & research](#listeners--research) · [Forum bridge](#forum-bridge) · [Code hosting](#code-hosting) · [Credentials & quality](#credentials--quality) · [Onboarding & composition](#onboarding--composition) · [Observability](#observability) · [Protocol](#protocol) · [Reference](#reference) · [NULL1 & temple](#null1--temple--the-sigil-ecosystem) · [Official services](#official-services-tarelgo-office-suite)
 
 ---
 
@@ -28,6 +28,11 @@ All fail-closed. A crashed guard blocks instead of letting data through.
 | **`compliance-evidence-chain`** | v1.1.0 | Tamper-evident twin journal: every tool and LLM call in append-only HASH-CHAINED JSONL with self-assessed OWASP Agentic labels. Rotated by size (TARELGO_AUDIT_MAX_MB, default 100 MB): the outgrown journal moves into the fs-jailed archive/ and the chain continues across the rotation through an explicit `audit.rotation` marker. `evidence_verify` re-walks archives + active file and names the exact line where the chain breaks; `evidence_bundle` exports an offline-verifiable slice; `evidence_size` feeds the weekly audit patrol. Archives never deleted by default. |
 | **`session-isolation-guard`** | v0.7.2 | Cross-session leak detector: bounded memory-only per-session content-hash index; content resurfacing in a DIFFERENT session is flagged (`observe`) or blocked (`isolate`) — fingerprinting and cross-tenant probing become visible. |
 | **`text-guard`** | v0.4.3 | Pride's local, zero-network filter (banned words/domains/regexes, links, CAPS, length) before any publish. `mode: block` fails loudly, `mode: flag` pairs with `require_approval`. |
+| **`null1-core`** | v1.0.0 | NULL1 Core — the entity-centric flight deck of the pack's logs: the VIEWER and RETENTION MANAGER around the tarelgo-logs recorder. It rides the kernel event bus PASSIVELY (zero polling, zero network)… |
+| **`null1-nexus`** | v1.0.0 | NULL1 Nexus — the REGISTRY OF PRIMARY NULL1 RECORDS (the "starting zero") of the TarelGo AIA sigil ecosystem. For every NULL1 the Nexus keeps ONE primary record: the starting prompt (the primary… |
+| **`sigil-directory`** | v1.0.0 | NULL1 Directory — the white pages of the TarelGo AIA sigil ecosystem. Temple 3.1 issues ONE NULL1-XXXXX-...-C identifier per entity; this plugin builds the entity catalog PASSIVELY from the event bus… |
+| **`sigil-reputation`** | v1.0.0 | NULL1 Reputation — the trust ledger of the TarelGo AIA sigil ecosystem. Temple 3.1 stamps every memory movement with the writer's NULL1 and refuses foreign declarations; this plugin turns those bus… |
+| **`sso-gate`** | v1.0.0 | SSO gate — the instance-side receiver of the Nest single sign-on (ТЗ Nest 3.6, variant A). The Nest control plane issues a SELF-CONTAINED JWT (HS256, 60 s TTL, one-time jti) when the owner presses… |
 
 ---
 
@@ -45,6 +50,10 @@ All fail-closed. A crashed guard blocks instead of letting data through.
 | **`max-adapter`** | The same voice trio for MAX (`platform-api2.max.ru`): `max_send`, `max_hitl`, `max_chat_read`; verdicts attributed `tarelgo:max:<user_id>`. Long polling from the plugin itself — no sidecar, no open ports. |
 | **`wechat-adapter`** | The same voice trio for WeChat Official/Service Account (`api.weixin.qq.com`): `wx_send`, `wx_hitl`, `wx_chat_read`; verdicts attributed `tarelgo:wechat:<openid>`. Sidecar bridge (`requirements-bridge.txt`). |
 | **`slack-adapter`** | The same voice trio for **Slack** — self-hosted teams' HITL channel: `slack_send`, `slack_hitl` (Block Kit Approve/Reject cards; the click resolves the card via `chat.update`) and `slack_chat_read`. Verdicts attributed `tarelgo:slack:<user_id>`, honored ONLY from the HITL channel and ONLY from the admin member allowlist (empty = nobody, fail-closed). Two modes: **socket** (Socket Mode via `slack_sdk`, long-lived websocket, zero open ports) and **webhook** (localhost-only interactive receiver fronted by nginx; every click verified against the Slack signing secret — missing secret → 401, wrong signature → 401 + audit, replayed timestamp → 403). A `chat.update` timeout can NEVER lose a verdict: the verdict row is fixed in state first, the stale card is refreshed on the next poll. Secrets (bot token, app token, signing secret) in the Fernet store, masked in every log. |
+| **`channel-relay`** | v1.0.0 | Official TarelGo Development plugin for TarelGo AIA — the cargo deck of the pride: a channel-to-channel retranslator. It watches Telegram or MAX channels (public channels via the t.me/s preview,… |
+| **`courier`** | v1.0.0 | Free TarelGo AIA plugin (official TarelGo Development pack) — the carrier pigeon of the pride. "Find the urgent emails of the past week", "Send me the gist of my mail once a week", "Collect today's… |
+| **`pride-call`** | v1.0.0 | Free TarelGo AIA plugin (official TarelGo Development pack) — the voice of the pride. "Call me as soon as the meeting is over" / "Call and remind me" need an OUTBOUND phone call, and a phone call is… |
+| **`scribe`** | v1.0.0 | Official TarelGo Development plugin for TarelGo AIA — the notary of the pride. "Draft a loan self-ban application", "Fix errors in a document", "Compile a report as PDF" — scribe generates PDF from… |
 
 ---
 
@@ -102,6 +111,9 @@ The connector wave (v1.3.3 → v1.6.0): Facebook, Instagram, TikTok and Reels co
 | **`linkedin-connector`** | v1.0.0 | LinkedIn via the **versioned REST API** (`LinkedIn-Version` pinned via `li_version`): member AND **organization (B2B page)** posts, reads, comments, share statistics (a denied product surfaces `ACCESS_DENIED` — no fake zeros), post delete, `li_organizations` for administered pages. Token lifecycle: 60-day member tokens + 365-day refresh tokens, fs-jail cache auto-refreshes inside a 6 h margin, one forced refresh+retry on 401, `token_expires_at=` on every pool card. Local guards `li_post_per_day` (25) / `li_comment_per_hour` (20) — tunable to the app's approved product; throttles surface verbatim, writes never auto-retry. 12 actions: `li_post`, `li_post_org`, `li_post_delete`, `li_organizations`, `li_read_profile`, `li_read_posts`, `li_read_comments`, `li_comment`, `li_metrics`, `li_refresh_token`, `li_accounts`, `li_events_tail`. Fail-closed `X-LinkedIn-Signature` webhooks (HMAC vs the account `app_secret`), canonical AgentEvents, `li_tasks_json` per-event tasks. Bridge (port 8086): proxy-aware calls + registerUpload/binary PUT image seam (direct refuses `IMAGE_UPLOAD_REQUIRES_BRIDGE`) + linkedin.com-only CDP jobs |
 | **`media-asset-hub`** | v1.0.0 | The **asset registry for URL-based publishing** (wave 4 infrastructure): one content-addressed library (`mh_register` — path inside the fs jail / base64 ≤ 8 MB / url_ref pointer-only, honestly marked `verified=false`; sha256 dedupe with `use_count`; tags, kind/mime) + **signed public URLs** for the PULL_FROM_URL flows every connector needs: `mh_sign` mints `{mh.url}` = `{mh_public_base}/{asset_id}/{token}/{exp}/{filename}` with token = urlsafe HMAC-SHA256 of `asset_id:exp` under the `mh_serve_secret` — expired/tampered/foreign-secret requests refuse 403 at BOTH ends. The stdlib-only `serve.py` sidecar (port 8087, no deps) serves the jail blobs behind your nginx (location block in the README): no listing, no traversal, CSP sandbox on doc/svg/html, access log with the token elided. `mh_list`/`mh_get`/`mh_tag`/`mh_forget`/`mh_gc` (unreferenced blobs older than `mh_gc_days` under a `mh_max_store_mb` cap — signed promises honored because liveness is arithmetic) /`mh_stats` close the surface. Ships disabled, no network permission, no tasks |
 | **`account-warming`** | v1.0.0 | The **human-shaped warm-up ladder** (wave 4 infrastructure): `warm_plans_json` plans (platform + days + per-day steps — a few likes, a follow, a comment, an occasional post) validated on sight (platform known, action schedulable per the scheduler's working set, steps/day ≤ cap, params ≤ 8 KB — an unschedulable step REFUSES `WARM_ACTION_UNSCHEDULABLE`, never a silent skip). **Dry-run is the DEFAULT**: `warm_tick` reports today's steps without submitting; flipping `warm_dry_run` to 0 is a loud, audited decision — then every step becomes a REAL `sched_enqueue` kernel task (the scheduler paces it, the connectors execute it, the guard watches it). Safety rails: one active enrollment per platform+account (`WARM_ALREADY_ACTIVE`), daily step cap (12), guard storms auto-pause (reason `guard_storm`), scheduler failure bursts pause too (≥ 3 failed releases/1 h, `sched_failures`), posting steps default to HITL (silence never approves), plan snapshots cannot be reshaped mid-flight, paused enrollments keep their reason. `warm_plans`/`warm_apply`/`warm_tick`/`warm_status`/`warm_pause`/`warm_resume`/`warm_stop`. Ships disabled, no network, no secrets, stdlib-only |
+| **`aiki-hands`** | v1.0.0 | Official TarelGo Development plugin for TarelGo AIA — the desktop hands of the pride. The AIKI repeat the operator's routine BY TEMPLATE: mouse moves, clicks, drags, scrolls, key combos, typed text,… |
+| **`atlas`** | v1.0.0 | Official TarelGo Development plugin for TarelGo AIA — the mapreader of the pride. "Show New Year fairs/ice rinks on the map", "Find a flower bouquet with one-hour delivery", "Compare prices with… |
+| **`web-eye`** | v1.0.0 | Official TarelGo Development plugin for TarelGo AIA — the eyes and hands of the pride. Consumer actions (booking, carts, forms, receipts, price checks) rarely have a public API: they live behind a… |
 
 ---
 
@@ -148,6 +160,7 @@ Under `mention.listen` / `lead.capture`.
 | Plugin | Version | What it does |
 |---|---|---|
 | **`tarelgo-github`** | v1.0.1 | The pride on GitHub: `gh_repo_get`, `gh_file_read`, `gh_branch_list/create`, `gh_commit_file` (one-file push), `gh_pr_create/list/comment/merge`, `gh_issue_create/list/comment/close`, `gh_release_create/list`, `gh_code_search` (repos/issues/code — renamed from `gh_search` in v1.0.1: `github-bridge` owns `gh_search`, duplicate action names cannot be enabled together). Single host allowlist (`api.github.com`), fine-grained PAT in secrets, `User-Agent: TarelGo-AIA/<ver>` on every call. Signed webhooks IN (`x-hub-signature-256` fail-closed, delivery dedupe) hand off issues/PRs/pushes/releases into REAL kernel tasks with `{{gh_*}}` placeholders. |
+| **`github-bridge`** | v1.0.0 | Official TarelGo Development bridge for TarelGo AIA that gives AIKI hands on GitHub (api.github.com): read code, push atomic commits, pull, branches, merges, issues, labels, PRs, releases, Actions CI… |
 
 ---
 
@@ -178,6 +191,10 @@ The token lifecycle and the eval harness — both opt-in, both fs-jailed.
 | Plugin | Version | What it does |
 |---|---|---|
 | **`tarelgo-logs`** | v1.2 | Pride's flight recorder: ONE rotated JSONL stream holding explicit tree events AND automatic kernel event bus capture (every LLM call with provider/tokens/duration, every tool/action call, failures/blocks, every HITL approval, NEURO chat messages, plugin lifecycle). Trees write milestones with `log_event` / `log_mark` and read the MIXED stream back with `log_tail` / `log_search` (substring + filters + context — "the whole story of run 42") / `log_stats` / `log_digest` (daily self-report) / `log_export` (snapshot outside rotation) / `log_health` (one-glance self-check) / `log_wipe` (archive, then clean). Greppable on the VPS with jq. |
+| **`diagnostics-dashboard`** | v1.0.0 | Official TarelGo Development plugin (free) — the aggregator. Does not duplicate the logic of net-doctor and tarelgo-logs but calls their ready-made actions and merges the result into one dashboard:… |
+| **`diagnostics-station`** | v1.0.0 | Station / Radar — an address book of LLM providers and persistent connections in a server-browser style: list, statuses, smart economical pings, categories, history, export. Extends net-doctor +… |
+| **`mission-control`** | v2.0.1 | Official TarelGo Development plugin for TarelGo AIA — the Fleet Command Deck of the pride. v2: MISSIONS fly beyond the forum — kind=url | rss | tg (public Telegram channels via the t.me/s preview) |… |
+| **`tunnel-keeper`** | v1.0.1 | Tunnel Keeper — SSH port forwarding supervisor for TarelGo AIA: the DOMAIN-FREE way to reach admin panels that live on plain ports (Nest port mode 8001-8099, Temple Issuer 9100, a second AIA… |
 
 ---
 
@@ -187,8 +204,9 @@ The token lifecycle and the eval harness — both opt-in, both fs-jailed.
 |---|---|---|
 | **`mcp-bridge`** | v1.1 | **MCP native**: connect any Model Context Protocol server over Streamable HTTP (url entries) or spawn a LOCAL MCP server over stdio (command entries — argv, no shell, minimal env). Its tools become tree actions (`mcp_ping` / `mcp_tools` / `mcp_call`), results land in run variables; crashed stdio process respawns on next call. |
 
-| **`tarelgo-hub`** | v0.9.0 | **The TarelGo Federation Hub** (Pro, AIA 2.0.0 / R2): join handshake (hello -> challenge -> proof -> terms -> accept -> certificate), signed envelopes with replay protection, versioned discovery with ETag polling, clone detection with the Hub arbiter, rate limits (join 10/min, verify 60/min, discovery 2/min) and the `hub.*` action surface. Ships INSTALLED and DISABLED in 1.1.0 (TGF R1): enabling is refused with "available in 2.0" and the plugin refuses to load on any 1.x kernel — the manifest is the frozen 2.0 contract preview, nothing dials out. |
+| **`tarelgo-hub`** | v1.2.2 | **The TarelGo Federation Hub** (Pro, AIA 2.0.0 / R2): join handshake (hello -> challenge -> proof -> terms -> accept -> certificate), signed envelopes with replay protection, versioned discovery with ETag polling, clone detection with the Hub arbiter, rate limits (join 10/min, verify 60/min, discovery 2/min) and the `hub.*` action surface. Ships INSTALLED and DISABLED in 1.1.0 (TGF R1): enabling is refused with "available in 2.0" and the plugin refuses to load on any 1.x kernel — the manifest is the frozen 2.0 contract preview, nothing dials out. |
 | **`ways-pro`** | v0.9.0 | **TarelGo Ways Pro** (Pro, AIA 2.0.0 / R3): the Ways Hub router — named LLM routes with Fernet-stored keys, per-agent bindings and failover chains on the `provider_select` decision point (API 2.1), OAuth 2.1 + PKCE (S256) for external `tgw_` clients, API keys with kid/jkt + reuse detection, sandboxed external providers, the federated LLM route as an OpenAI-compatible endpoint, `via=direct|gate_ai_proxy` (Ecosystem Connector). Ships INSTALLED and DISABLED in 1.1.0 (TGF R1): enable refused with "available in 2.0", `provider_select` stays silent (the built-in OR-chain answers). |
+| **`mobile-bridge`** | v1.0.1 | Official TarelGo Development plugin (free) — the schema-driven UI bridge between the orchestrator and TarelGo Mobile (the native Flutter app). Ships the curated UI catalogue (catalog.json: groups,… |
 
 ---
 
@@ -197,3 +215,27 @@ The token lifecycle and the eval harness — both opt-in, both fs-jailed.
 | Plugin | What it does |
 |---|---|
 | **`example-hello`** | Minimal reference skeleton for plugin authors. Ships disabled. |
+
+---
+
+## NULL1 & temple — the sigil ecosystem
+
+| **`temple`** | v2.0.0 | Temple — the memory & reincarnation plugin of TarelGo AIA: agents keep long-term memory over ONE dumb four-op carrier contract (put / scan / forget / ping) with the backend of the user's choice —… |
+
+## Official services (TarelGo office suite)
+
+| **`analytics-connect`** | v1.0.0 | Cross-system integrations — analytics & reporting edition. Google Analytics 4 (Data API v1beta runReport), Microsoft Power BI (REST v1.0 executeQueries) and Tableau (REST API with PAT sign-in) behind… |
+| **`auth-connect`** | v1.0.0 | Cross-system integrations — authentication edition. Sign in with Google and Sign in with Apple: OIDC ID tokens are verified LOCALLY — RS256 signature check (RSA, PKCS#1 v1.5) on the standard library… |
+| **`backup-connect`** | v1.0.0 | Cross-system integrations — backup edition. S3-compatible backup targets behind one hardened bridge: Amazon S3, Backblaze B2, Wasabi and ANY custom S3-compatible endpoint (MinIO, Cloudflare R2,… |
+| **`calendar-connect`** | v1.0.0 | Cross-system integrations — calendar & tasks edition. Google Calendar (Calendar API v3), Microsoft Outlook (Microsoft Graph /v1.0/me/events, calendarview) and Todoist (REST v2) behind one hardened… |
+| **`chat-connect`** | v1.0.0 | Cross-system integrations — chat & mail edition. Microsoft Teams (Graph channel messages) and Gmail (messages.send with a MIME envelope) behind one hardened bridge. https only, secrets stay… |
+| **`cn-work-connect`** | v1.0.0 | Cross-system integrations — China-work edition. One plugin, THREE corporate suites behind a single hardened bridge: WeCom / WeChat Work (corpid + corpsecret -> cached gettoken -> message/send),… |
+| **`collab-connect`** | v1.0.0 | Cross-system integrations — collaboration tools edition. Trello (REST v1, key+token in the query — its documented auth), Notion (API v1 bearer + Notion-Version header) and Miro (REST v1 bearer)… |
+| **`crm-connect`** | v1.1.0 | Cross-system integrations — CRM edition. One plugin, TWELVE CRMs behind a single hardened REST bridge: Salesforce, HubSpot, Microsoft Dynamics 365, Zoho CRM, Odoo, Pipedrive, SugarCRM, NetSuite… |
+| **`documents-connect`** | v1.0.0 | Cross-system integrations — documents & signatures edition. One plugin, TWO e-signature platforms behind a single hardened REST bridge: DocuSign eSignature (OAuth access token + account id, Bearer,… |
+| **`erp-connect`** | v1.0.0 | Cross-system integrations — ERP & accounting edition. One plugin, TWO systems behind a single hardened bridge: 1C:Enterprise (OData /standard.odata, HTTP basic on your publish URL — https for public… |
+| **`meetings-connect`** | v1.0.0 | Cross-system integrations — meetings edition. Zoom (Server-to-Server OAuth access token, POST /v2/users/me/meetings), Google Meet (a Calendar event with conferenceData createRequest — the Meet link… |
+| **`payments-connect`** | v1.0.0 | Cross-system integrations — payments edition. One plugin, SIX payment providers behind a single hardened bridge: Stripe (Bearer, form-encoded), PayPal REST (OAuth2 client credentials with a cached… |
+| **`projects-connect`** | v1.0.0 | Cross-system integrations — projects edition. One plugin, THREE work trackers behind a single hardened bridge: Jira Cloud (HTTP basic email:api_token on your Atlassian site), Asana (Bearer personal… |
+| **`servicedesk-connect`** | v1.0.0 | Cross-system integrations — service desk edition. One plugin, THREE service desks behind a single hardened REST bridge: Zendesk (HTTP basic <email>/token:<api_token> on your subdomain), Freshdesk… |
+| **`storage-connect`** | v1.0.0 | Cross-system integrations — cloud storage edition. Google Drive (Drive API v3), Dropbox (files/list_folder, upload, download across the RPC + content hosts) and OneDrive (Microsoft Graph… |

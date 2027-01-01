@@ -1,5 +1,7 @@
 # resource-limiter
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 The free, **default-on** resource governor of TarelGo AIA (Plugin API 2.0,
 Wave S2). Closes OWASP LLM10 — Unbounded Consumption: the kernel's
 depth/action fuses bound the TREE, this plugin bounds the SPEND.
@@ -51,3 +53,13 @@ agent_id, source}`; consumed by `security-audit`.
 - Cost is approximated by tokens — no per-model USD price table yet.
 - A kernel restart loses per-run counters (runs are short-lived); the
   daily budget persists.
+
+## Usage
+
+Enable the plugin on the **Plugins** page, grant the secrets,
+then call its actions from a run (action surface declared in
+`plugin.yaml`):
+
+```text
+The free, default-on resource governor of TarelGo AIA (OWASP LLM10, Unbounded Consumption). Per-run budgets: LLM calls, tool calls and tokens (estimated before each call, reconciled with the real usag
+```

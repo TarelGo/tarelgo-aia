@@ -1,6 +1,6 @@
 name: reels-connector
 version: 1.0.0
-api: ">=1.4"
+api: ">=2.1"
 description: TarelGo Reels Connector — focused Instagram Reels work (publish, like, comment, insights) with a per-account transport switch (direct Graph API or Dolphin Anty via a local bridge), strict container polling, quota codes, likes only via the Facebook Login path, fail-closed webhooks
 entry: plugin.py
 permissions:

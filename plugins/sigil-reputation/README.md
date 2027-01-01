@@ -1,5 +1,7 @@
 # sigil-reputation — NULL1 Reputation (the trust ledger of the pride)
 
+**Version:** 1.0.0 · **License:** MIT · **Author:** TarelGo
+
 Temple 3.1 stamps every memory movement with the writer's NULL1 and refuses
 a foreign declaration (anti-spoofing). The reputation ledger turns those
 bus events into one honest answer: **which NULL1s behave, which are worth a
@@ -65,3 +67,17 @@ Admin panel → **Settings → Plugins** → enable `sigil-reputation`. Works ou
 of the box next to temple 3.1 (no keys, no endpoints). For a weekly patrol:
 `sigil_rep_flagged` → `sigil_rep_decay` → publish the summary where your
 humans read it.
+
+## Usage
+
+Enable the plugin on the **Plugins** page, grant the secrets,
+then call its actions from a run (action surface declared in
+`plugin.yaml`):
+
+```text
+sigil_rep_show — Реестр одной NULL1: good/bad, вердикт clean|watch|flagged|trusted, последняя причина отказа
+sigil_rep_top — Лучшие NULL1 (trusted/clean) по good — кому можно доверять больше
+sigil_rep_flagged — Проблемные NULL1 (flagged/watch) по bad — для патрульных деревьев
+sigil_rep_decay — Полураспад счётчиков (factor 0..1, default 0.5) с пересчётом вердиктов — для patrol-деревьев
+sigil_rep_stats — Здоровье реестра: сколько NULL1 по вердиктам, суммы сигналов, пороги
+```

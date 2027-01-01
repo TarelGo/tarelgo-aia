@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — connector-scheduler plugin v1.0.0 (Plugin API 2.x, free pack).
 
 The anti-burst posting queue. Trails can already fire fb_post / ig_publish /

@@ -1,6 +1,6 @@
 name: dolphin-connector
 version: 1.1.0
-api: ">=1.2"
+api: ">=2.1"
 description: TarelGo Dolphin Connector — Dolphin Anty profiles over the local API — create/start-with-automation/stop/delete, attach_browser hand-off (port + wsEndpoint) and 1:1 account-to-profile bindings in NAMESPACES (facebook/instagram/tiktok/reels); structured error codes incl. AUTOMATION_NOT_ALLOWED
 entry: plugin.py
 permissions:

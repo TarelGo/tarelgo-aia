@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TarelGo. License: MIT.
+
 """TarelGo AIA — searxng-search: web research via your own SearXNG.
 
 One action `searxng_search` queries a self-hosted SearXNG metasearch
